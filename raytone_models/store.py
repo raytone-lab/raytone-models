@@ -99,7 +99,9 @@ def list_models(hf_home=None):
             if manifest:
                 present = set(files)
                 missing += [f for f in sorted(manifest) if f not in present and f not in missing]
-                expected = sum(int(v.get("size", 0)) for v in manifest.values())
+                # Imported snapshots can record the file size directly.
+                expected = sum(int(entry.get("size", 0) if isinstance(entry, dict) else entry)
+                               for entry in manifest.values())
                 complete = not missing
                 progress = 1.0 if complete else (size / expected if expected else 0.0)
             arch = _architecture(snap)

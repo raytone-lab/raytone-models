@@ -102,6 +102,14 @@ class StoreTests(unittest.TestCase):
         [m] = store.list_models(self.home)
         self.assertEqual((m.complete, m.progress), (True, 1.0))
 
+    def test_manifest_with_direct_file_sizes(self):
+        root = put(self.hub, "a/b", SHA, {"config.json": b"{}"})
+        (root / "trees").mkdir()
+        (root / "trees" / f"{SHA}.json").write_text(json.dumps({"files": {"config.json": 2, "model.safetensors": 6}}))
+        [m] = store.list_models(self.home)
+        self.assertEqual((m.expected_size, m.complete, m.progress), (8, False, 0.25))
+        self.assertEqual(m.missing, ["model.safetensors"])
+
     def test_without_a_manifest_completeness_is_unknown(self):
         put(self.hub, "a/b", SHA, {"config.json": b"{}"})
         self.assertIsNone(store.list_models(self.home)[0].complete)

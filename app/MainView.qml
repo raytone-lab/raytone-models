@@ -52,7 +52,6 @@ Rectangle {
                 Item { Layout.fillHeight: true }
                 Rectangle { Layout.fillWidth: true; height: 1; color: Theme.border; opacity: 0.6 }
                 Text { text: "LOCAL WORKSPACE"; color: Theme.muted; font.family: Theme.font; font.pixelSize: Theme.sizeDense; font.letterSpacing: 1.2; Layout.topMargin: 8 }
-                Text { text: "Jetson AGX Thor"; color: Theme.text; font.family: Theme.font; font.pixelSize: Theme.sizeBody; font.weight: Font.Bold }
                 Text {
                     text: view.backend.stats ? Math.round(view.backend.stats.memory.total / 1073741824) + " GiB unified memory" : "Unified memory"
                     color: Theme.muted; font.family: Theme.font; font.pixelSize: Theme.sizeCaption
@@ -80,8 +79,7 @@ Rectangle {
         anchors.right: parent.right
         anchors.bottom: parent.bottom
         anchors.margins: 20
-        message: view.backend.lastError || view.backend.notice
-        error: view.backend.lastError !== ""
-        onDismissed: { view.backend.lastError = ""; view.backend.notice = "" }
+        message: view.backend.notice
+        onDismissed: view.backend.notice = ""
     }
 }
