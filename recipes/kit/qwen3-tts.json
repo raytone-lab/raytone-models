@@ -1,0 +1,32 @@
+{
+  "schema": 1,
+  "id": "qwen3-tts",
+  "title": "Qwen3-TTS 1.7B CustomVoice",
+  "description": "Speech synthesis via /v1/audio/speech (OpenAI shape; nine speakers + alloy alias). bf16, sdpa. Engine raytone/qwen-tts rebuilt on 147 from the thor32-lineage build (tts_server v4, NGC pytorch 26.05 base).",
+  "platforms": [
+    "spark-n1x"
+  ],
+  "requires": {
+    "memory_gib": 12,
+    "disk_gib": 6
+  },
+  "source": "Qwen Qwen3-TTS-12Hz-1.7B-CustomVoice; kit weights (sha 38b1d597…)",
+  "components": [
+    {
+      "role": "tts",
+      "served_name": "qwen3-tts",
+      "model": {
+        "repo": "Qwen/Qwen3-TTS-12Hz-1.7B-CustomVoice",
+        "revision": "753ce01c9f62ecb5a05f680fa2887fde8f4f3af0"
+      },
+      "engine": "qwen-tts",
+      "image": "raytone/qwen-tts@sha256:d1f9a28ca0518b807338616a73ad18891b0709f0d62696325be6d90c5a0c1cc8",
+      "args": {},
+      "env": {},
+      "memory_gib": 12
+    }
+  ],
+  "agents": {
+    "default_model": "qwen3-tts"
+  }
+}

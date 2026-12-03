@@ -200,6 +200,18 @@ class RouterTests(unittest.TestCase):
                 self.assertEqual(status, 200)
                 self.assertEqual(json.loads(body), {"served_by": self.b.server_address[1], "path": path})
 
+    def test_embedding_model_is_discoverable_and_serves_only_embedding_requests(self):
+        spec = {"served_name": "bge-m3", "engine": "vllm", "role": "embedding", "port": self.b.server_address[1]}
+        (self.reg / "bge.json").write_text(json.dumps(spec))
+        self.current.write_text("bge-m3")
+        _, _, body = self.request("GET", "/v1/models")
+        self.assertIn("bge-m3", [m["id"] for m in json.loads(body)["data"]])
+        status, _, body = self.request("POST", "/v1/embeddings", {"model": "bge-m3", "input": "hello"})
+        self.assertEqual((status, json.loads(body)["served_by"]), (200, self.b.server_address[1]))
+        status, _, _ = self.request("POST", "/v1/chat/completions", {"model": "bge-m3"})
+        self.assertEqual(status, 404)
+        self.assertNotEqual(router.current_model(router.served(self.srv), self.reg, self.srv.ports, self.current), "bge-m3")
+
     def test_streams_are_relayed(self):
         status, ctype, body = self.request("POST", "/v1/chat/completions", {"model": "qwen3.8-27b", "stream": True})
         self.assertEqual(status, 200)

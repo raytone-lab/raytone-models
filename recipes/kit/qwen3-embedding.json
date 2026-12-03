@@ -1,0 +1,36 @@
+{
+  "schema": 1,
+  "id": "qwen3-embedding",
+  "title": "Qwen3 Embedding 0.6B",
+  "description": "vLLM pooling; board 10.0ms / C8 376.7 rps。",
+  "platforms": [
+    "spark-n1x"
+  ],
+  "requires": {
+    "memory_gib": 14,
+    "disk_gib": 4
+  },
+  "source": "weights from the LLM disk (spark leaderboard-verified); args per the 2026-11-30 measured board",
+  "components": [
+    {
+      "role": "embedding",
+      "served_name": "qwen3-embedding-0.6b",
+      "model": {
+        "repo": "Qwen/Qwen3-Embedding-0.6B",
+        "revision": "caa978c0b35471f184e0dcab5e20a2d212cafb4e"
+      },
+      "engine": "vllm",
+      "image": "raytone/vllm-inkling2@local",
+      "args": {
+        "gpu-memory-utilization": 0.35,
+        "enforce-eager": true,
+        "no-enable-flashinfer-autotune": true
+      },
+      "env": {},
+      "memory_gib": 12
+    }
+  ],
+  "agents": {
+    "default_model": "qwen3-embedding-0.6b"
+  }
+}

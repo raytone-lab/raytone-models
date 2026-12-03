@@ -1,0 +1,34 @@
+{
+  "schema": 1,
+  "id": "lfm25-24b",
+  "title": "LFM 2.5 24B A2B (bf16)",
+  "description": "vLLM native; board gmu 0.45 (C4 96.9 / C8 149.4).",
+  "platforms": [
+    "spark-n1x"
+  ],
+  "requires": {
+    "memory_gib": 46,
+    "disk_gib": 48
+  },
+  "source": "weights from the LLM disk (spark leaderboard-verified); args per the 2026-11-30 measured board",
+  "components": [
+    {
+      "role": "chat",
+      "served_name": "lfm2.5-24b",
+      "model": {
+        "repo": "liquid/LFM2.5-24B-A2B",
+        "revision": "a0032831fddbaa42c06c12b2a57412b99cae9666"
+      },
+      "engine": "vllm",
+      "image": "raytone/vllm-inkling2@local",
+      "args": {
+        "gpu-memory-utilization": 0.45
+      },
+      "env": {},
+      "memory_gib": 40
+    }
+  ],
+  "agents": {
+    "default_model": "lfm2.5-24b"
+  }
+}

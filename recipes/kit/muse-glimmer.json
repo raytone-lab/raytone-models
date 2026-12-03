@@ -1,0 +1,35 @@
+{
+  "schema": 1,
+  "id": "muse-glimmer",
+  "title": "Muse-Glimmer 30B (NVFP4)",
+  "description": "基础档（无 DFlash16 草稿；草稿经 speculative-config 另行验证后加）。board 139.5 为带草稿数字。",
+  "platforms": [
+    "spark-n1x"
+  ],
+  "requires": {
+    "memory_gib": 54,
+    "disk_gib": 24
+  },
+  "source": "weights from the LLM disk (spark leaderboard-verified); args per the 2026-11-30 measured board",
+  "components": [
+    {
+      "role": "chat",
+      "served_name": "muse-glimmer",
+      "model": {
+        "repo": "muse/muse-glimmer-nvfp4",
+        "revision": "dd25196532638a0209d7afbd22c447113dc58d3e"
+      },
+      "engine": "vllm",
+      "image": "raytone/vllm-inkling2@local",
+      "args": {
+        "gpu-memory-utilization": 0.42,
+        "max-model-len": 131072
+      },
+      "env": {},
+      "memory_gib": 48
+    }
+  ],
+  "agents": {
+    "default_model": "muse-glimmer"
+  }
+}

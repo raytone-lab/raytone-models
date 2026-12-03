@@ -17,6 +17,7 @@ from . import spec as spec_mod, store
 NAMESPACE = "raytone-recipe"
 SIGNER = "recipes@raytone.ai"
 SYSTEM_DIR = pathlib.Path("/usr/share/raytone-models/recipes")
+KIT_DIR = SYSTEM_DIR / "kit"
 ALLOWED_SIGNERS = pathlib.Path("/usr/share/raytone-models/allowed_signers")
 ID_RE = re.compile(r"^[a-z0-9][a-z0-9-]{0,63}$")
 REPO_RE = re.compile(r"^[A-Za-z0-9_.-]+/[A-Za-z0-9_.-]+$")
@@ -167,7 +168,7 @@ def read(path, allowed_signers=ALLOWED_SIGNERS):
     path = pathlib.Path(path)
     data = path.read_bytes()
     # Device-supplied keys apply only to recipes installed in the system directory.
-    if path.parent == SYSTEM_DIR and allowed_signers == ALLOWED_SIGNERS:
+    if path.parent in (SYSTEM_DIR, KIT_DIR) and allowed_signers == ALLOWED_SIGNERS:
         allowed_signers = ALLOWED_SIGNERS.with_name("system_recipe_signers")
     verify(data, str(path) + ".sig", allowed_signers, name=path.name)
     try:
@@ -288,13 +289,15 @@ def fetch_commands(recipe):
     return cmds
 
 
-def available(dirs=(SYSTEM_DIR,), allowed_signers=ALLOWED_SIGNERS):
+def available(dirs=(KIT_DIR, SYSTEM_DIR), allowed_signers=ALLOWED_SIGNERS):
     """Every signed recipe found, and why the others were left out."""
-    good, bad = [], []
+    good, bad = {}, []
     for d in dirs:
         for f in sorted(pathlib.Path(d).glob("*.json")):
             try:
-                good.append(read(f, allowed_signers))
+                recipe = read(f, allowed_signers)
+                # An ISO may already have installed this recipe in the legacy directory.
+                good.setdefault(recipe.id, recipe)
             except (RecipeError, OSError) as e:
                 bad.append({"file": str(f), "error": str(e)})
-    return good, bad
+    return list(good.values()), bad

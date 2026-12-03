@@ -17,7 +17,7 @@ NOT_CHAT = {"comfyui", "funasr", "qwen-tts", "acestep"}
 
 
 def serves_chat(engine, role=""):
-    return engine not in NOT_CHAT and role != "asr"
+    return engine not in NOT_CHAT and role not in ("asr", "embedding")
 
 
 def health_path(engine):

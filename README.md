@@ -82,6 +82,13 @@ Models live in `/var/lib/raytone-models/hf`, a Hugging Face cache. Engines start
 privileged helper (polkit: local, active, wheel) that runs only what its checks accept. Over SSH,
 where polkit does not let a remote session in, use `RAYTONE_MODELS_ELEVATE=sudo raytone-models ...`.
 
+For the Spark N1x offline kit, import its weight snapshots and trees, verify the image archives
+against their SHA-256 manifests, then load them with `docker load`. Record each local image's
+actual ID in `/etc/raytone-models/engines.json` (for example, the `funasr` entry's `image`
+is `raytone/funasr@sha256:…`). A recipe pinned to an image ID needs that exact build.
+Run `raytone-models recipes --json` to check signatures and model availability. The package
+installs its kit recipes under `recipes/kit/` so an upgrade can coexist with ISO-installed copies.
+
 ### Application updates
 
 Install the v0.1.1-rc.3 GitHub prerelease with

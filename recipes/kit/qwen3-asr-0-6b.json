@@ -1,0 +1,36 @@
+{
+  "schema": 1,
+  "id": "qwen3-asr-0-6b",
+  "title": "Qwen3-ASR 0.6B",
+  "description": "Local speech transcription via /v1/audio/transcriptions.",
+  "platforms": [
+    "spark-n1x"
+  ],
+  "requires": {
+    "memory_gib": 12,
+    "disk_gib": 2
+  },
+  "source": "Qwen Qwen3-ASR-0.6B",
+  "components": [
+    {
+      "role": "asr",
+      "served_name": "qwen3-asr-0.6b",
+      "model": {
+        "repo": "Qwen/Qwen3-ASR-0.6B",
+        "revision": "5eb144179a02acc5e5ba31e748d22b0cf3e303b0"
+      },
+      "engine": "vllm",
+      "image": "raytone/vllm-qwen-multimodal@sha256:7216e857bef6cc65ad68b47b13f672a6bc1d60c22a0398102810d94d23e91b9a",
+      "args": {
+        "gpu-memory-utilization": 0.08,
+        "max-model-len": 4096,
+        "max-num-seqs": 2,
+        "kv-cache-memory-bytes": "2G"
+      },
+      "env": {}
+    }
+  ],
+  "agents": {
+    "default_model": "qwen3-asr-0.6b"
+  }
+}

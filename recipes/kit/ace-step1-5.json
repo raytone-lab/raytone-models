@@ -1,0 +1,32 @@
+{
+  "schema": 1,
+  "id": "ace-step1-5",
+  "title": "Ace-Step 1.5 turbo (music)",
+  "description": "Music generation via /v1/music: Ace-Step 1.5 turbo (bf16) with its Qwen3-Embedding text encoder, VAE and 5Hz LM. Engine raytone/acestep rebuilt on 147.",
+  "platforms": [
+    "spark-n1x"
+  ],
+  "requires": {
+    "memory_gib": 16,
+    "disk_gib": 12
+  },
+  "source": "Ace-Step 1.5 weights from the kit bundle (ModelScope copy)",
+  "components": [
+    {
+      "role": "music",
+      "served_name": "ace-step1.5",
+      "model": {
+        "repo": "AceStep/Ace-Step1.5",
+        "revision": "43ddeb11a212a4efd19e4f1d6396ca70f45c7628"
+      },
+      "engine": "acestep",
+      "image": "raytone/acestep@sha256:224180d20818a9b5afe4112b4b09908bdf09b8d65f5eb05d64ebdb27f91c3ecc",
+      "args": {},
+      "env": {},
+      "memory_gib": 16
+    }
+  ],
+  "agents": {
+    "default_model": "ace-step1.5"
+  }
+}

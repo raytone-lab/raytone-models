@@ -1,0 +1,36 @@
+{
+  "schema": 1,
+  "id": "bge-m3",
+  "title": "BGE-M3 embeddings",
+  "description": "vLLM pooling; board 8.4ms 单条 / C8 149.8 rps。",
+  "platforms": [
+    "spark-n1x"
+  ],
+  "requires": {
+    "memory_gib": 10,
+    "disk_gib": 6
+  },
+  "source": "weights from the LLM disk (spark leaderboard-verified); args per the 2026-11-30 measured board",
+  "components": [
+    {
+      "role": "embedding",
+      "served_name": "bge-m3",
+      "model": {
+        "repo": "BAAI/bge-m3",
+        "revision": "d790e737453c38959ca181c43431c25924a53401"
+      },
+      "engine": "vllm",
+      "image": "raytone/vllm-inkling2@local",
+      "args": {
+        "gpu-memory-utilization": 0.35,
+        "enforce-eager": true,
+        "no-enable-flashinfer-autotune": true
+      },
+      "env": {},
+      "memory_gib": 8
+    }
+  ],
+  "agents": {
+    "default_model": "bge-m3"
+  }
+}
