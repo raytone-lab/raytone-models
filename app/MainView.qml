@@ -77,21 +77,47 @@ Rectangle {
                     }
                 }
                 Rectangle { Layout.fillWidth: true; height: 1; color: Theme.border; opacity: 0.6 }
-                Text { text: I18n.tr("LOCAL WORKSPACE"); color: Theme.muted; font.family: Theme.font; font.pixelSize: Theme.sizeDense; font.letterSpacing: I18n.rightToLeft ? 0 : 1.2; Layout.topMargin: 8 }
-                Text {
-                    text: view.backend.stats ? I18n.tr("%1 GiB unified memory", Math.round(view.backend.stats.memory.total / 1073741824))
-                                             : I18n.tr("Unified memory")
-                    color: Theme.muted; font.family: Theme.font; font.pixelSize: Theme.sizeCaption
-                }
-                RComboBox {
-                    objectName: "languageSelector"
-                    model: I18n.languages.map(option => option.label)
-                    currentIndex: I18n.languages.findIndex(option => option.code === I18n.language)
-                    Layout.preferredWidth: 116
-                    Layout.topMargin: 3
-                    openAbove: true
-                    Accessible.name: I18n.tr("Interface language")
-                    onActivated: index => I18n.select(I18n.languages[index].code)
+                RowLayout {
+                    Layout.fillWidth: true
+                    ColumnLayout {
+                        Layout.fillWidth: true
+                        spacing: 2
+                        Text {
+                            text: I18n.tr("LOCAL WORKSPACE")
+                            color: Theme.muted; font.family: Theme.font; font.pixelSize: Theme.sizeDense
+                            font.letterSpacing: I18n.rightToLeft ? 0 : 1.2
+                        }
+                        Text {
+                            Layout.fillWidth: true
+                            text: view.backend.stats ? I18n.tr("%1 GiB unified memory", Math.round(view.backend.stats.memory.total / 1073741824))
+                                                     : I18n.tr("Unified memory")
+                            color: Theme.muted; font.family: Theme.font; font.pixelSize: Theme.sizeCaption
+                            wrapMode: Text.Wrap
+                        }
+                    }
+                    ToolButton {
+                        id: settingsButton
+                        objectName: "settingsButton"
+                        text: I18n.tr("Settings")
+                        display: AbstractButton.IconOnly
+                        icon.source: "icons/settings.svg"
+                        icon.width: 20; icon.height: 20
+                        icon.color: hovered || visualFocus ? Theme.text : Theme.muted
+                        Layout.preferredWidth: 40; Layout.preferredHeight: 40
+                        Accessible.name: text
+                        hoverEnabled: true
+                        ToolTip.text: text
+                        ToolTip.delay: 500
+                        ToolTip.visible: hovered || visualFocus
+                        background: Rectangle {
+                            radius: Theme.radiusOption
+                            color: settingsButton.hovered || settingsButton.down ? Theme.raised : "transparent"
+                            border.width: settingsButton.visualFocus ? 2 : 0
+                            border.color: Theme.focus
+                        }
+                        ActionHover {}
+                        onClicked: settings.open()
+                    }
                 }
             }
         }
@@ -134,6 +160,12 @@ Rectangle {
                 }
             }
         }
+    }
+
+    SettingsDialog {
+        id: settings
+        backend: view.backend
+        onClosed: settingsButton.forceActiveFocus()
     }
 
     Toast {

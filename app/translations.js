@@ -2,6 +2,17 @@
 
 // English source strings double as the fallback for missing translations.
 var zhCN = Object.freeze({
+    "Settings": "设置",
+    "Check for updates": "检查更新",
+    "Software update": "软件更新",
+    "Installing…": "正在安装…",
+    "Checking…": "正在检查…",
+    "%1 → %2 · %3 MiB": "%1 → %2 · %3 MiB",
+    "Installed %1": "已安装 %1",
+    "Up to date · %1": "已是最新版本 · %1",
+    "Installed %1 · No stable release yet": "已安装 %1 · 暂无正式发布",
+    "Close": "关闭",
+    "Install update": "安装更新",
     "%1 active": "%1 个正在下载",
     "%1 at %2\n%3 will be freed. Running instances keep it until they stop.": "%1 · 版本 %2\n将释放 %3。运行中的实例会保留该模型，直到停止。",
     "%1 coding agent": "%1 个编程智能体",
@@ -199,6 +210,17 @@ var zhCN = Object.freeze({
 })
 
 var ar = Object.freeze({
+    "Settings": "الإعدادات",
+    "Check for updates": "التحقق من التحديثات",
+    "Software update": "تحديث البرنامج",
+    "Installing…": "جارٍ التثبيت…",
+    "Checking…": "جارٍ التحقق…",
+    "%1 → %2 · %3 MiB": "%1 ← %2 · %3 MiB",
+    "Installed %1": "تم تثبيت %1",
+    "Up to date · %1": "الإصدار محدّث · %1",
+    "Installed %1 · No stable release yet": "الإصدار المثبّت %1 · لا يوجد إصدار مستقر بعد",
+    "Close": "إغلاق",
+    "Install update": "تثبيت التحديث",
     "%1 active": "التنزيلات النشطة: %1",
     "%1 at %2\n%3 will be freed. Running instances keep it until they stop.": "%1، المراجعة %2\nستُحرر مساحة %3. تظل النسخ قيد التشغيل تستخدم النموذج حتى تتوقف.",
     "%1 coding agent": "%1 وكيل برمجة",

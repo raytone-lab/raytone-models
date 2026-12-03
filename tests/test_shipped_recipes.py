@@ -1,4 +1,4 @@
-"""The recipes this repository ships: each one is signed by the key in packaging/allowed_signers and
+"""The recipes this repository ships: each one is signed by the key in packaging/system_recipe_signers and
 loads; drafts load too (they are signed once they have been checked on the device)."""
 import json
 import pathlib
@@ -17,7 +17,7 @@ class ShippedRecipesTests(unittest.TestCase):
         self.assertTrue(files)
         for f in files:
             with self.subTest(f.name):
-                r = recipes.read(f, allowed_signers=ROOT / "packaging" / "allowed_signers")
+                r = recipes.read(f, allowed_signers=ROOT / "packaging" / "system_recipe_signers")
                 self.assertEqual(r.id, f.stem)
 
     def test_drafts_are_valid_recipes(self):

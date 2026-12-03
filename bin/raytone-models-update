@@ -1,0 +1,12 @@
+#!/usr/bin/python3 -I
+"""Administrative installer invoked by raytone-models update install."""
+import sys
+sys.path.insert(0, "/usr/lib/raytone-models")
+from raytone_models import updates
+
+if len(sys.argv) != 2:
+    sys.exit("Expected a release version.")
+try:
+    updates.install_package(sys.argv[1])
+except updates.ERRORS as exc:
+    sys.exit(str(exc))

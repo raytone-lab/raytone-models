@@ -43,6 +43,11 @@ Item {
     signal videoEnded()
 
     function parse(t) { try { return JSON.parse(String(t || "")) } catch (e) { return null } }
+    property var updateInfo: ({})
+    property string updateAction: ""
+    property bool updating: false
+    function checkUpdate() {}
+    function installUpdate() {}
     function refresh() {}
     function act(key, args, done) {}
     function fetchRecipe(id) {}

@@ -10,7 +10,7 @@ import time
 import urllib.parse
 import uuid
 
-from . import live, video
+from . import activity, live, video
 
 
 class RequestError(Exception):
@@ -92,19 +92,21 @@ class Jobs:
                 raise RequestError(503, str(exc)) from exc
             job_id = "video_" + uuid.uuid4().hex
             path = self.directory / job_id
-            path.mkdir(mode=0o700, parents=True)
             job = dict(id=job_id, object="video", model=name, status="queued", progress=0,
                        created_at=int(time.time()), size=size, seconds=seconds)
-            _write(path, job)
+            lease = activity.acquire()
             self.active = job_id
             try:
-                threading.Thread(target=self._run, args=(path, job.copy(), base, wf), daemon=True).start()
-            except RuntimeError:
+                path.mkdir(mode=0o700, parents=True)
+                _write(path, job)
+                threading.Thread(target=self._run, args=(path, job.copy(), base, wf, lease), daemon=True).start()
+            except (RuntimeError, OSError):
+                lease.close()
                 self.active = None
                 raise
             return job
 
-    def _run(self, path, job, base, wf):
+    def _run(self, path, job, base, wf, lease):
         try:
             job.update(status="in_progress")
             _write(path, job)
@@ -119,6 +121,7 @@ class Jobs:
                     _write(path, job)
                 finally:
                     self.active = None
+                    lease.close()
 
     def get(self, job_id):
         if not re.fullmatch(r"video_[0-9a-f]{32}", job_id):

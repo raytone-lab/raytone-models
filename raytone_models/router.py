@@ -16,6 +16,7 @@ import shutil
 import threading
 import time
 
+from . import activity
 from . import engines, video_api
 from . import ollama as ollama_mod
 from . import spec as spec_mod
@@ -245,24 +246,30 @@ class Handler(http.server.BaseHTTPRequestHandler):
         if not self.server.slots.acquire(blocking=False):
             return self._error(503, "too many requests in flight", "overloaded")
         try:
-            if path == "/v1/videos":
-                # Browsers can submit multipart forms without a CORS preflight.
-                origins = self.headers.get_all("Origin") or []
-                host = self.headers["Host"]
-                if origins and origins not in ([f"http://{host}"], [f"https://{host}"]):
-                    return self._error(403, "cross-origin video requests are not accepted")
-                if length > 128 * 1024:
-                    return self._error(413, "video prompt too large")
-                try:
-                    data = video_api.fields(self.headers.get("Content-Type", ""), self.rfile.read(length))
-                    job = self.server.video_jobs.create(data, instances(self.server.registry, self.server.ports, videos=True))
-                    self._json(200, job)
-                except video_api.RequestError as exc:
-                    self._error(exc.status, str(exc))
-            else:
-                self._post(path, length)
+            with activity.acquire():
+                self._dispatch_post(path, length)
+        except activity.BusyError as exc:
+            self._error(503, str(exc), "updating")
         finally:
             self.server.slots.release()
+
+    def _dispatch_post(self, path, length):
+        if path == "/v1/videos":
+            # Browsers can submit multipart forms without a CORS preflight.
+            origins = self.headers.get_all("Origin") or []
+            host = self.headers["Host"]
+            if origins and origins not in ([f"http://{host}"], [f"https://{host}"]):
+                return self._error(403, "cross-origin video requests are not accepted")
+            if length > 128 * 1024:
+                return self._error(413, "video prompt too large")
+            try:
+                data = video_api.fields(self.headers.get("Content-Type", ""), self.rfile.read(length))
+                job = self.server.video_jobs.create(data, instances(self.server.registry, self.server.ports, videos=True))
+                self._json(200, job)
+            except video_api.RequestError as exc:
+                self._error(exc.status, str(exc))
+        else:
+            self._post(path, length)
 
     def _video_result(self, path):
         job_id, sep, suffix = path[len("/v1/videos/"):].partition("/")

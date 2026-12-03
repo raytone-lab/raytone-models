@@ -34,7 +34,7 @@ import sys
 import time
 import urllib.request
 
-from . import agents, downloads, engines, hf, live, ollama as ollama_mod, recipes, router, spec as spec_mod, store, video
+from . import activity, updates, agents, downloads, engines, hf, live, ollama as ollama_mod, recipes, router, spec as spec_mod, store, video
 
 HELPER = "/usr/lib/raytone-models/raytone-models-helper"
 ENGINES_FILE = pathlib.Path(__file__).with_name("engines.json")
@@ -556,6 +556,13 @@ def parse(argv):
     sub = p.add_subparsers(dest="command", required=True)
     for name in ("models", "instances", "agents"):
         sub.add_parser(name).add_argument("--json", action="store_true")
+    update = sub.add_parser("update").add_subparsers(dest="action", required=True)
+    for action in ("check", "install"):
+        command = update.add_parser(action)
+        if action == "install":
+            command.add_argument("version")
+            command.add_argument("--desktop", action="store_true", help="authorize in a desktop terminal")
+        command.add_argument("--json", action="store_true")
     s = sub.add_parser("start")
     s.add_argument("model")
     s.add_argument("--engine", required=True, choices=sorted(spec_mod.ENGINES))
@@ -675,7 +682,14 @@ def main(argv=None, env=None):
     a = parse(sys.argv[1:] if argv is None else argv)
     env = env or Env()
     try:
-        if a.command == "models":
+        if a.command == "update":
+            try:
+                result = updates.check() if a.action == "check" else updates.apply(a.version, a.desktop)
+            except updates.ERRORS as exc:
+                _print({"status": "error", "error": str(exc)}, a.json)
+                return 1
+            _print(result, a.json)
+        elif a.command == "models":
             _print(_models(env), a.json)
         elif a.command == "instances":
             _print(_instances(env), a.json)
@@ -734,7 +748,12 @@ def main(argv=None, env=None):
         elif a.command == "chat":
             return live.chat(f"http://127.0.0.1:{router.DEFAULT_PORT}", live.read_request())
         elif a.command == "video":
-            return cmd_video(a, env)
+            try:
+                with activity.acquire():
+                    return cmd_video(a, env)
+            except activity.BusyError as exc:
+                _print({"error": str(exc)}, True)
+                return 1
         elif a.command == "recipes":
             _print(cmd_recipes(env), a.json)
         elif a.command == "recipe":

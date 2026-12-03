@@ -40,6 +40,40 @@ Item {
         try { return JSON.parse(String(text || "")) } catch (e) { return fallback }
     }
 
+    property var updateInfo: ({})
+    property string updateAction: ""
+    readonly property bool updating: updateProc.running
+
+    function checkUpdate() {
+        if (updateProc.running) return
+        updateAction = "check"
+        updateInfo = {}
+        updateProc.command = [cli, "update", "check", "--json"]
+        updateProc.running = true
+    }
+
+    function installUpdate() {
+        if (updateProc.running || updateInfo.status !== "available") return
+        updateAction = "install"
+        // Package replacement can reload this QML. The user service finishes independently.
+        updateProc.command = ["systemd-run", "--user", "--wait", "--pipe", "--collect", "--quiet",
+                              "--", cli, "update", "install", updateInfo.version, "--desktop", "--json"]
+        updateProc.running = true
+    }
+
+    Process {
+        id: updateProc
+        stdout: StdioCollector {
+            id: updateOutput
+            waitForEnd: true
+        }
+        stderr: StdioCollector { id: updateError; waitForEnd: true }
+        onExited: function(code) {
+            root.updateInfo = root.parse(updateOutput.text, null) || {
+                status: "error", error: String(updateError.text).trim() || I18n.tr("That did not work (exit %1)", code) }
+        }
+    }
+
     function refresh() {
         if (!recipesProc.running) recipesProc.running = true
         if (!modelsProc.running) modelsProc.running = true

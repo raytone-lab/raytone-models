@@ -166,6 +166,9 @@ def read(path, allowed_signers=ALLOWED_SIGNERS):
     """A recipe file, read once: the bytes verified are the bytes parsed."""
     path = pathlib.Path(path)
     data = path.read_bytes()
+    # Device-supplied keys apply only to recipes installed in the system directory.
+    if path.parent == SYSTEM_DIR and allowed_signers == ALLOWED_SIGNERS:
+        allowed_signers = ALLOWED_SIGNERS.with_name("system_recipe_signers")
     verify(data, str(path) + ".sig", allowed_signers, name=path.name)
     try:
         return load(json.loads(data))
