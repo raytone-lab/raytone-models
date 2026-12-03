@@ -100,6 +100,8 @@ Rectangle {
                         objectName: "settingsGlyph"
                         text: "\u2699\uFE0E"
                         font.family: "Noto Sans Symbols"
+                        Layout.preferredHeight: 22
+                        verticalAlignment: Text.AlignVCenter
                         font.pixelSize: 18
                         font.underline: activeFocus
                         color: activeFocus ? Theme.focus : Theme.muted
