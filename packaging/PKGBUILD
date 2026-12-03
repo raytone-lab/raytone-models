@@ -28,6 +28,7 @@ package() {
   install -Dm0644 "$src/systemd/raytone-models-router.service" "$pkgdir/usr/lib/systemd/user/raytone-models-router.service"
   install -Dm0644 "$src/polkit/org.raytone.models.policy" "$pkgdir/usr/share/polkit-1/actions/org.raytone.models.policy"
   install -Dm0644 "$src/polkit/50-raytone-models.rules" "$pkgdir/usr/share/polkit-1/rules.d/50-raytone-models.rules"
+  install -dm0750 "$pkgdir/etc/sudoers.d"
   install -Dm0440 "$startdir/raytone-models-updater.sudoers" "$pkgdir/etc/sudoers.d/60-raytone-models-updater"
   # the app: a Quickshell configuration, started by raytone-models-app
   local app="$pkgdir/usr/share/raytone-models/app"
