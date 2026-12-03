@@ -23,6 +23,17 @@ class UpdateTests(unittest.TestCase):
              patch.object(updates, "request", return_value=io.BytesIO(json.dumps(asset()).encode())):
             self.assertEqual(updates.check()["status"], "available")
 
+    def test_candidate_finds_stable_release_of_same_or_newer_patch(self):
+        import json
+        for version, status in [("0.1.9rc2", "available"), ("0.1.10rc1", "available"),
+                                ("0.1.10", "current"), ("0.1.11rc1", "current")]:
+            with self.subTest(version=version), \
+                 patch.object(updates, "run", return_value=f"raytone-models {version}-1"), \
+                 patch.object(updates, "request", return_value=io.BytesIO(json.dumps(asset()).encode())):
+                result = updates.check()
+                self.assertEqual(result["current"], "v" + version.replace("rc", "-rc."))
+                self.assertEqual(result["status"], status)
+
     def test_accepts_only_expected_release_asset(self):
         for key, value in [("digest", ""), ("url", "https://example.org/package"), ("size", -1),
                            ("name", "something-else.pkg.tar.zst")]:

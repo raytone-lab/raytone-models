@@ -15,7 +15,7 @@ through them in a desktop session is still to do.
 - **The app** (`raytone-models-app`, one Quickshell window in Raytone's navy and gold, dark or
   light with the Omarchy theme): Recipes, Local models, Discover (search Hugging Face, pick a
   GGUF variant, with an estimate of whether it fits the memory), Running (memory, tokens/s), Chat,
-  Video, Agents, Engines. Choose English, 简体中文, or العربية in Settings (the gear at the bottom of the sidebar).
+  Video, Agents, Engines. Choose English, 简体中文, or العربية under **Settings** at the bottom of the sidebar.
   Arabic text reads right to left, with the same sidebar and control positions as other languages.
   The app starts in the system language when supported and remembers your selection.
 - **The CLI** (`raytone-models`): everything the app does; listings take `--json`, chat and video
@@ -84,12 +84,12 @@ where polkit does not let a remote session in, use `RAYTONE_MODELS_ELEVATE=sudo 
 
 ### Application updates
 
-On an older installation, download the `raytone-models-0.1.1-1-any.pkg.tar.zst` asset from
-the v0.1.1 Release and run `sudo pacman -U ./raytone-models-0.1.1-1-any.pkg.tar.zst`.
+To test v0.1.1-rc.1, download its Arch package from the GitHub prerelease and run
+`sudo pacman -U ./raytone-models-0.1.1rc1-1-any.pkg.tar.zst`.
 Once active requests have finished, restart an already running router with
 `systemctl --user try-restart raytone-models-router` and reopen the app.
 
-Open **Settings** (the gear in the sidebar) and select **Check for updates**. Review the version, size and notes, then select
+Open **Settings** at the bottom of the sidebar and select **Check for updates**. Review the version, size and notes, then select
 **Install update**. Enter your administrator password in the system terminal. The updater
 checks GitHub's SHA-256 asset digest, installs the package through pacman, and health-checks
 the running router. Active chat and video requests in the desktop session defer installation.

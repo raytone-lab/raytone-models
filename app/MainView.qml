@@ -95,28 +95,25 @@ Rectangle {
                             wrapMode: Text.Wrap
                         }
                     }
-                    ToolButton {
-                        id: settingsButton
-                        objectName: "settingsButton"
+                    Text {
+                        id: settingsLink
+                        objectName: "settingsLink"
                         text: I18n.tr("Settings")
-                        display: AbstractButton.IconOnly
-                        icon.source: "icons/settings.svg"
-                        icon.width: 20; icon.height: 20
-                        icon.color: hovered || visualFocus ? Theme.text : Theme.muted
-                        Layout.preferredWidth: 40; Layout.preferredHeight: 40
+                        font.family: Theme.font
+                        font.pixelSize: Theme.sizeControl
+                        font.underline: activeFocus || hover.hovered
+                        color: activeFocus ? Theme.focus : hover.hovered ? Theme.text : Theme.muted
+                        topPadding: 10; bottomPadding: 10
+                        leftPadding: 4; rightPadding: 4
+                        activeFocusOnTab: true
+                        Accessible.role: Accessible.Link
                         Accessible.name: text
-                        hoverEnabled: true
-                        ToolTip.text: text
-                        ToolTip.delay: 500
-                        ToolTip.visible: hovered || visualFocus
-                        background: Rectangle {
-                            radius: Theme.radiusOption
-                            color: settingsButton.hovered || settingsButton.down ? Theme.raised : "transparent"
-                            border.width: settingsButton.visualFocus ? 2 : 0
-                            border.color: Theme.focus
-                        }
-                        ActionHover {}
-                        onClicked: settings.open()
+                        Accessible.onPressAction: settings.open()
+                        Keys.onReturnPressed: event => { settings.open(); event.accepted = true }
+                        Keys.onEnterPressed: event => { settings.open(); event.accepted = true }
+                        Keys.onSpacePressed: event => { settings.open(); event.accepted = true }
+                        ActionHover { id: hover }
+                        TapHandler { onTapped: settings.open() }
                     }
                 }
             }
@@ -165,7 +162,7 @@ Rectangle {
     SettingsDialog {
         id: settings
         backend: view.backend
-        onClosed: settingsButton.forceActiveFocus()
+        onClosed: settingsLink.forceActiveFocus()
     }
 
     Toast {

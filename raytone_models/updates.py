@@ -55,10 +55,12 @@ def run(args):
 
 def installed():
     name, version = run(["/usr/bin/pacman", "-Q", "raytone-models"]).split()
-    tag = "v" + version.split("-")[0]
-    if name != "raytone-models" or not VERSION.fullmatch(tag):
+    base, rc, candidate = version.split("-", 1)[0].partition("rc")
+    tag = "v" + base
+    if (name != "raytone-models" or not VERSION.fullmatch(tag)
+            or (rc and not re.fullmatch(r"[1-9][0-9]*", candidate))):
         raise UpdateError("Unrecognized installed Raytone Models version.")
-    return tag
+    return f"{tag}-rc.{candidate}" if rc else tag
 
 
 def release(data, source):
@@ -100,7 +102,9 @@ def check():
         if exc.code == 404 and source == LATEST:
             return {"current": current, "status": "unpublished"}
         raise
-    newer = int(info["version"].split(".")[-1]) > int(current.split(".")[-1])
+    base, rc, _ = current.partition("-rc.")
+    newer = (info["version"] == base and bool(rc)
+             or int(info["version"].split(".")[-1]) > int(base.split(".")[-1]))
     return {**info, "current": current, "status": "available" if newer else "current"}
 
 
