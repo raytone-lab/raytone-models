@@ -42,6 +42,21 @@ Dialog {
             Layout.fillWidth: true
             Text {
                 Layout.fillWidth: true
+                text: I18n.tr("Automatic updates"); color: Theme.text; font.family: Theme.font
+            }
+            Switch {
+                objectName: "automaticUpdatesSwitch"
+                checked: settings.backend.automaticUpdates
+                enabled: !(settings.backend.updating && settings.backend.updateAction === "install")
+                Accessible.name: I18n.tr("Automatic updates")
+                onToggled: settings.backend.setAutomaticUpdates(checked)
+                ActionHover {}
+            }
+        }
+        RowLayout {
+            Layout.fillWidth: true
+            Text {
+                Layout.fillWidth: true
                 text: I18n.tr("Software update"); color: Theme.text; font.family: Theme.font
             }
             RButton {
@@ -64,7 +79,7 @@ Dialog {
                     return I18n.tr("%1 → %2 · %3 MiB", info.current, info.version, (info.size / 1048576).toFixed(1))
                 if (info.status === "installed") return I18n.tr("Installed %1", info.current)
                 if (info.status === "current") return I18n.tr("Up to date · %1", info.current)
-                if (info.status === "unpublished") return I18n.tr("Installed %1 · No stable release yet", info.current)
+                if (info.status === "unpublished") return I18n.tr("Installed %1 · No matching release yet", info.current)
                 return info.error || ""
             }
         }
@@ -88,7 +103,7 @@ Dialog {
                 visible: settings.info.status === "available"
                 enabled: !settings.backend.updating
                 variant: "primary"; text: I18n.tr("Install update")
-                onClicked: settings.backend.installUpdate()
+                onClicked: settings.backend.installUpdate(settings.info.version)
             }
         }
     }

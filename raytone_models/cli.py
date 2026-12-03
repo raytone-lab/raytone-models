@@ -559,6 +559,7 @@ def parse(argv):
     update = sub.add_parser("update").add_subparsers(dest="action", required=True)
     for action in ("check", "install"):
         command = update.add_parser(action)
+        command.add_argument("--automatic", action="store_true", help="exclude alpha releases")
         if action == "install":
             command.add_argument("version")
             command.add_argument("--desktop", action="store_true", help="authorize in a desktop terminal")
@@ -684,7 +685,10 @@ def main(argv=None, env=None):
     try:
         if a.command == "update":
             try:
-                result = updates.check() if a.action == "check" else updates.apply(a.version, a.desktop)
+                result = updates.check(a.automatic) if a.action == "check" else updates.apply(a.version, a.desktop, a.automatic)
+            except activity.BusyError as exc:
+                _print({"status": "busy", "error": str(exc)}, a.json)
+                return 1
             except updates.ERRORS as exc:
                 _print({"status": "error", "error": str(exc)}, a.json)
                 return 1

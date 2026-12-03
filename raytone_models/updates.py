@@ -1,4 +1,4 @@
-"""Check the stable GitHub Release and install its exact Arch package."""
+"""Select a published GitHub Release and install its exact Arch package."""
 import hashlib
 import http.client
 import json
@@ -9,19 +9,22 @@ import ssl
 import subprocess
 import tempfile
 import time
-import urllib.error
 import urllib.parse
 import urllib.request
 
 from . import activity
 
 REPO = "https://api.github.com/repos/raytone-lab/raytone-models"
-LATEST = REPO + "/releases/latest"
+RELEASES = REPO + "/releases"
+PAGE_SIZE = 20
 SOURCE_FILE = Path("/etc/raytone-models/update-source")
 INSTALLER = "/usr/lib/raytone-models/raytone-models-update"
 UNIT = "raytone-models-router.service"
 MAX_PACKAGE = 64 * 1024 * 1024
-VERSION = re.compile(r"v0\.1\.(0|[1-9][0-9]{0,8})")
+NUMBER = r"(?:0|[1-9][0-9]{0,8})"
+VERSION = re.compile(rf"v0\.1\.({NUMBER})(?:-(alpha|beta|rc)(?:\.([1-9][0-9]{{0,8}}))?)?")
+PACKAGE_VERSION = re.compile(rf"(0\.1\.{NUMBER})(?:(alpha|beta|rc)([1-9][0-9]{{0,8}})?)?")
+STAGES = {"alpha": 0, "beta": 1, "rc": 2, None: 3}
 
 
 class UpdateError(RuntimeError):
@@ -55,19 +58,27 @@ def run(args):
 
 def installed():
     name, version = run(["/usr/bin/pacman", "-Q", "raytone-models"]).split()
-    base, rc, candidate = version.split("-", 1)[0].partition("rc")
-    tag = "v" + base
-    if (name != "raytone-models" or not VERSION.fullmatch(tag)
-            or (rc and not re.fullmatch(r"[1-9][0-9]*", candidate))):
+    match = PACKAGE_VERSION.fullmatch(version.split("-", 1)[0])
+    if name != "raytone-models" or not match:
         raise UpdateError("Unrecognized installed Raytone Models version.")
-    return f"{tag}-rc.{candidate}" if rc else tag
+    base, stage, number = match.groups()
+    return "v" + base + (f"-{stage}" if stage else "") + (f".{number}" if number else "")
+
+
+def package_version(tag):
+    return tag[1:].replace("-", "").replace("alpha.", "alpha").replace("beta.", "beta").replace("rc.", "rc")
+
+
+def version_key(tag):
+    patch, stage, number = VERSION.fullmatch(tag).groups()
+    return int(patch), STAGES[stage], int(number or 0)
 
 
 def release(data, source):
     tag = data["tag_name"]
-    if not VERSION.fullmatch(tag) or data["draft"] or data["prerelease"]:
-        raise UpdateError("Expected a stable v0.1.x release.")
-    filename = f"raytone-models-{tag[1:]}-1-any.pkg.tar.zst"
+    if not VERSION.fullmatch(tag) or data["draft"]:
+        raise UpdateError("Expected a published v0.1.x release.")
+    filename = f"raytone-models-{package_version(tag)}-1-any.pkg.tar.zst"
     assets = [a for a in data["assets"] if a["name"] == filename]
     if len(assets) != 1:
         raise UpdateError(f"Release {tag} is missing its Arch package.")
@@ -80,31 +91,51 @@ def release(data, source):
     target = urllib.parse.urlsplit(url)
     if target.scheme != "https" or target.netloc != urllib.parse.urlsplit(source).netloc:
         raise UpdateError("Unexpected release asset address.")
-    if source == LATEST and not re.fullmatch(re.escape(REPO) + r"/releases/assets/[0-9]+", url):
+    if source == RELEASES and not re.fullmatch(re.escape(REPO) + r"/releases/assets/[0-9]+", url):
         raise UpdateError("Unexpected GitHub release asset.")
     return {"version": tag, "filename": filename, "sha256": digest[7:], "size": size,
             "url": url, "notes": str(data.get("body") or "")[:3000]}
 
 
-def check():
+def release_items(source):
+    page = 1
+    while True:
+        url = f"{source}?per_page={PAGE_SIZE}&page={page}" if source == RELEASES else source
+        with request(url, "application/vnd.github+json") as response:
+            raw = response.read(4 * 1024 * 1024 + 1)
+        if len(raw) > 4 * 1024 * 1024:
+            raise UpdateError("Release metadata exceeds the size limit.")
+        data = json.loads(raw)
+        # Also accept the single-release JSON used by existing local test feeds.
+        items = data if isinstance(data, list) else [data]
+        yield from items
+        if source != RELEASES or len(items) < PAGE_SIZE:
+            return
+        page += 1
+
+
+def check(automatic=False):
     current = installed()
     try:
         source = SOURCE_FILE.read_text().strip()
     except FileNotFoundError:
-        source = LATEST
-    try:
-        with request(source, "application/vnd.github+json") as response:
-            data = response.read(512 * 1024 + 1)
-        if len(data) > 512 * 1024:
-            raise UpdateError("Release metadata exceeds the size limit.")
-        info = release(json.loads(data), source)
-    except urllib.error.HTTPError as exc:
-        if exc.code == 404 and source == LATEST:
-            return {"current": current, "status": "unpublished"}
-        raise
-    base, rc, _ = current.partition("-rc.")
-    newer = (info["version"] == base and bool(rc)
-             or int(info["version"].split(".")[-1]) > int(base.split(".")[-1]))
+        source = RELEASES
+    best = None
+    for item in release_items(source):
+        tag = item["tag_name"]
+        match = VERSION.fullmatch(tag)
+        if not match or item["draft"]:
+            continue
+        stage = match[2]
+        # The older v0.1.1 preview has a stable-looking tag but predates rc.1.
+        if (stage is None and item["prerelease"]) or (automatic and stage == "alpha"):
+            continue
+        if best is None or version_key(tag) > version_key(best["tag_name"]):
+            best = item
+    if best is None:
+        return {"current": current, "status": "unpublished"}
+    info = release(best, source)
+    newer = version_key(info["version"]) > version_key(current)
     return {**info, "current": current, "status": "available" if newer else "current"}
 
 
@@ -124,51 +155,64 @@ def download(info, directory):
     return path
 
 
-def install_package(version):
+def install_package(version, automatic=False):
     """Privileged entry point. Accept only a version, resolve the asset again from system configuration."""
     if not VERSION.fullmatch(version):
         raise UpdateError("Invalid version.")
-    info = check()
+    info = check(automatic=automatic)
     if info["status"] != "available" or info["version"] != version:
         raise UpdateError("Release changed or is already installed. Check for updates again.")
     with tempfile.TemporaryDirectory(prefix="raytone-models-", dir="/var/tmp") as directory:
         path = download(info, Path(directory))
-        expected = f"raytone-models {version[1:]}-1"
+        expected = f"raytone-models {package_version(version)}-1"
         if run(["/usr/bin/pacman", "-Qp", str(path)]) != expected:
             raise UpdateError("Package name or version does not match the release.")
+        if int(run(["/usr/bin/vercmp", package_version(version), package_version(installed())])) <= 0:
+            raise UpdateError("The package is already installed or superseded.")
         run(["/usr/bin/pacman", "-U", "--noconfirm", "--needed", str(path)])
     if installed() != version:
         raise UpdateError("Installed version does not match the release.")
 
 
-def authorize(version, desktop):
-    if desktop:
-        # foot returns the child exit status. sudo reads its password directly from
-        # the terminal. Keep diagnostics for the dialog even after the terminal closes.
-        with tempfile.TemporaryDirectory(prefix="raytone-update-") as directory:
-            error = Path(directory) / "error"
-            script = 'exec /usr/bin/sudo -- "$1" "$2" 2>"$3"'
-            try:
-                run(["/usr/bin/foot", "--app-id=org.raytone.models.update", "--title=Raytone Models Update",
-                     "--", "/bin/sh", "-c", script, "update", INSTALLER, version, str(error)])
-            except UpdateError as exc:
-                detail = error.read_text().strip() if error.is_file() else ""
-                raise UpdateError(detail or str(exc)) from None
-        return
-    elevation = os.environ.get("RAYTONE_MODELS_ELEVATE", "sudo" if os.isatty(0) else "pkexec")
-    if elevation not in ("pkexec", "sudo"):
-        raise UpdateError("Unsupported authorization method.")
-    run(["/usr/bin/" + elevation, INSTALLER, version])
+def desktop_install(version, automatic):
+    # Acquire sudo credentials before taking the activity lock. Live requests can
+    # continue while the password prompt is open. The worker checks idle again.
+    with activity.acquire(update=True):
+        pass
+    with tempfile.TemporaryDirectory(prefix="raytone-update-") as directory:
+        result = Path(directory) / "result"
+        script = ('/usr/bin/sudo -v || exit 1; '
+                  'result=$2; version=$1; shift 2; exec /usr/bin/raytone-models update install "$version" --json "$@" > "$result"')
+        proc = subprocess.run(["/usr/bin/foot", "--app-id=org.raytone.models.update",
+                               "--title=Raytone Models Update", "--", "/bin/sh", "-c",
+                               script, "update", version, str(result), *(["--automatic"] if automatic else [])],
+                              env={**os.environ, "RAYTONE_MODELS_ELEVATE": "sudo"})
+        if not result.is_file():
+            raise UpdateError("Update authorization was cancelled or unavailable.")
+        outcome = json.loads(result.read_text())
+        if outcome.get("status") == "busy":
+            raise activity.BusyError(outcome["error"])
+        if proc.returncode or outcome.get("status") != "installed":
+            raise UpdateError(outcome.get("error") or "Package installation failed.")
+        return outcome
 
 
-def apply(version, desktop=False):
+def apply(version, desktop=False, automatic=False):
     if not VERSION.fullmatch(version):
         raise UpdateError("Select a v0.1.x release.")
+    if desktop:
+        return desktop_install(version, automatic)
     with activity.acquire(update=True):
         active = subprocess.run(["systemctl", "--user", "is-active", UNIT], capture_output=True, text=True)
         if active.stdout.strip() not in {"active", "inactive", "failed"}:
             raise UpdateError("Cannot determine whether the model router is running.")
-        authorize(version, desktop)
+        elevation = os.environ.get("RAYTONE_MODELS_ELEVATE", "sudo" if os.isatty(0) else "pkexec")
+        if elevation not in ("pkexec", "sudo"):
+            raise UpdateError("Unsupported authorization method.")
+        args = ["/usr/bin/" + elevation, INSTALLER, version]
+        if automatic:
+            args.append("--automatic")
+        run(args)
         # try-restart preserves an inactive router.
         run(["systemctl", "--user", "daemon-reload"])
         run(["systemctl", "--user", "try-restart", UNIT])

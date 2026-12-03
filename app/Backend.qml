@@ -1,4 +1,5 @@
 import QtQuick
+import QtCore
 import Quickshell.Io
 import "."
 
@@ -44,21 +45,65 @@ Item {
     property string updateAction: ""
     readonly property bool updating: updateProc.running
 
-    function checkUpdate() {
+    Settings {
+        id: updatePrefs
+        location: StandardPaths.writableLocation(StandardPaths.GenericConfigLocation) + "/raytone-models/updates.ini"
+        property bool automatic: true
+        property double nextCheck: 0
+        property string pendingVersion: ""
+    }
+    property alias automaticUpdates: updatePrefs.automatic
+    property bool automaticRequest: false
+    property string installingVersion: ""
+    readonly property double checkInterval: 24 * 60 * 60 * 1000
+
+    function setAutomaticUpdates(enabled) {
+        updatePrefs.automatic = enabled
+        updatePrefs.pendingVersion = ""
+        updatePrefs.sync()
+    }
+
+    function checkUpdate(automatic = false) {
         if (updateProc.running) return
+        automaticRequest = automatic
         updateAction = "check"
         updateInfo = {}
-        updateProc.command = [cli, "update", "check", "--json"]
+        updatePrefs.pendingVersion = ""
+        updatePrefs.nextCheck = Date.now() + checkInterval
+        updatePrefs.sync()
+        const args = [cli, "update", "check", "--json"]
+        if (automatic) args.push("--automatic")
+        updateProc.command = args
         updateProc.running = true
     }
 
-    function installUpdate() {
-        if (updateProc.running || updateInfo.status !== "available") return
+    function installUpdate(version, automatic = false) {
+        if (updateProc.running || !version) return
+        automaticRequest = automatic
+        installingVersion = version
         updateAction = "install"
+        updatePrefs.pendingVersion = ""
+        updatePrefs.sync()
         // Package replacement can reload this QML. The user service finishes independently.
-        updateProc.command = ["systemd-run", "--user", "--wait", "--pipe", "--collect", "--quiet",
-                              "--", cli, "update", "install", updateInfo.version, "--desktop", "--json"]
+        const args = ["systemd-run", "--user", "--wait", "--pipe", "--collect", "--quiet",
+                      "--", cli, "update", "install", version, "--desktop", "--json"]
+        if (automatic) args.push("--automatic")
+        updateProc.command = args
         updateProc.running = true
+    }
+
+    function runAutomaticUpdate() {
+        if (!automaticUpdates || updating || busy || chatProc.running || videoProc.running) return
+        if (updatePrefs.pendingVersion) {
+            installUpdate(updatePrefs.pendingVersion, true)
+        } else if (Date.now() >= updatePrefs.nextCheck) {
+            checkUpdate(true)
+        }
+    }
+
+    Timer {
+        interval: 60000; running: true; repeat: true; triggeredOnStart: true
+        onTriggered: root.runAutomaticUpdate()
     }
 
     Process {
@@ -71,6 +116,16 @@ Item {
         onExited: function(code) {
             root.updateInfo = root.parse(updateOutput.text, null) || {
                 status: "error", error: String(updateError.text).trim() || I18n.tr("That did not work (exit %1)", code) }
+            if (root.automaticRequest && root.automaticUpdates) {
+                if (root.updateAction === "check" && root.updateInfo.status === "available") {
+                    updatePrefs.pendingVersion = root.updateInfo.version
+                    updatePrefs.sync()
+                    Qt.callLater(root.runAutomaticUpdate)
+                } else if (root.updateAction === "install" && root.updateInfo.status === "busy") {
+                    updatePrefs.pendingVersion = root.installingVersion
+                    updatePrefs.sync()
+                }
+            }
         }
     }
 

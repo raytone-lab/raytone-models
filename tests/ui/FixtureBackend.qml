@@ -46,8 +46,10 @@ Item {
     property var updateInfo: ({})
     property string updateAction: ""
     property bool updating: false
+    property bool automaticUpdates: true
+    function setAutomaticUpdates(enabled) { automaticUpdates = enabled }
     function checkUpdate() {}
-    function installUpdate() {}
+    function installUpdate(version) {}
     function refresh() {}
     function act(key, args, done) {}
     function fetchRecipe(id) {}

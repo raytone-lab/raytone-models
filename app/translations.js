@@ -3,6 +3,7 @@
 // English source strings double as the fallback for missing translations.
 var zhCN = Object.freeze({
     "Settings": "设置",
+    "Automatic updates": "自动升级",
     "Check for updates": "检查更新",
     "Software update": "软件更新",
     "Installing…": "正在安装…",
@@ -10,7 +11,7 @@ var zhCN = Object.freeze({
     "%1 → %2 · %3 MiB": "%1 → %2 · %3 MiB",
     "Installed %1": "已安装 %1",
     "Up to date · %1": "已是最新版本 · %1",
-    "Installed %1 · No stable release yet": "已安装 %1 · 暂无正式发布",
+    "Installed %1 · No matching release yet": "已安装 %1 · 暂无符合条件的版本",
     "Close": "关闭",
     "Install update": "安装更新",
     "%1 active": "%1 个正在下载",
@@ -211,6 +212,7 @@ var zhCN = Object.freeze({
 
 var ar = Object.freeze({
     "Settings": "الإعدادات",
+    "Automatic updates": "التحديثات التلقائية",
     "Check for updates": "التحقق من التحديثات",
     "Software update": "تحديث البرنامج",
     "Installing…": "جارٍ التثبيت…",
@@ -218,7 +220,7 @@ var ar = Object.freeze({
     "%1 → %2 · %3 MiB": "%1 ← %2 · %3 MiB",
     "Installed %1": "تم تثبيت %1",
     "Up to date · %1": "الإصدار محدّث · %1",
-    "Installed %1 · No stable release yet": "الإصدار المثبّت %1 · لا يوجد إصدار مستقر بعد",
+    "Installed %1 · No matching release yet": "الإصدار المثبّت %1 · لا يوجد إصدار مطابق بعد",
     "Close": "إغلاق",
     "Install update": "تثبيت التحديث",
     "%1 active": "التنزيلات النشطة: %1",

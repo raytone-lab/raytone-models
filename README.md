@@ -84,22 +84,24 @@ where polkit does not let a remote session in, use `RAYTONE_MODELS_ELEVATE=sudo 
 
 ### Application updates
 
-To test v0.1.1-rc.1, download its Arch package from the GitHub prerelease and run
-`sudo pacman -U ./raytone-models-0.1.1rc1-1-any.pkg.tar.zst`.
-Once active requests have finished, restart an already running router with
-`systemctl --user try-restart raytone-models-router` and reopen the app.
+Install the v0.1.1-rc.2 GitHub prerelease with
+`sudo pacman -U ./raytone-models-0.1.1rc2-1-any.pkg.tar.zst`.
+The rc.1 client checks only stable releases, so this first step is manual.
+Once active requests finish, run `systemctl --user try-restart raytone-models-router` and reopen the app.
 
-Open **Settings** (⚙) at the bottom of the sidebar and select **Check for updates**. Review the version, size and notes, then select
-**Install update**. Enter your administrator password in the system terminal. The updater
-checks GitHub's SHA-256 asset digest, installs the package through pacman, and health-checks
-the running router. Active chat and video requests in the desktop session defer installation.
-From a terminal use `raytone-models update check --json`, then
-`raytone-models update install v0.1.x` with the exact version shown.
+**Automatic updates** is enabled by default in Settings (⚙). While the app is open it checks
+at startup if due and at most once a day. It selects the highest newer beta, RC or stable
+version and starts installation when idle. Enter your administrator password in the system terminal.
+Turning the switch off selects manual updates. **Check for updates** always allows alpha versions
+and lets you review the package before selecting **Install update**.
+Terminal equivalents are `raytone-models update check --json` (or add `--automatic` to exclude
+alpha) and `raytone-models update install TAG`.
 
-Publish a stable GitHub Release tagged `v0.1.x` with one `raytone-models-0.1.x-1-any.pkg.tar.zst`
-asset built from that tag (`cd packaging && PKGEXT=.pkg.tar.zst makepkg`). The client reads the
-latest stable release over HTTPS. Retain the previous package for recovery with `sudo pacman -U`
-followed by the router restart above. Package authenticity relies on the HTTPS release source.
+Tag releases as `v0.1.x`, optionally followed by `-alpha`, `-beta` or `-rc` and a sequence
+such as `.2`. For `v0.1.2-beta.2`, publish `raytone-models-0.1.2beta2-1-any.pkg.tar.zst`.
+Build from the tagged source with `cd packaging && PKGEXT=.pkg.tar.zst makepkg`.
+The installer verifies the GitHub asset's SHA-256 over HTTPS, installs via pacman, then
+health-checks the running router. Retain the previous package for recovery with `sudo pacman -U`.
 For isolated testing, an administrator can set `/etc/raytone-models/update-source` to an HTTPS
 endpoint with the same release JSON, and install an internal CA at `/etc/raytone-models/update-ca.pem`.
 Remove the test configuration to resume the public channel.

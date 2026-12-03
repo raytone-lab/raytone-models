@@ -1,5 +1,6 @@
 import hashlib
 import io
+import json
 import os
 from pathlib import Path
 import tempfile
@@ -18,13 +19,11 @@ def asset():
 
 class UpdateTests(unittest.TestCase):
     def test_check_compares_patch_numerically(self):
-        import json
         with patch.object(updates, "installed", return_value="v0.1.9"), \
              patch.object(updates, "request", return_value=io.BytesIO(json.dumps(asset()).encode())):
             self.assertEqual(updates.check()["status"], "available")
 
     def test_candidate_finds_stable_release_of_same_or_newer_patch(self):
-        import json
         for version, status in [("0.1.9rc2", "available"), ("0.1.10rc1", "available"),
                                 ("0.1.10", "current"), ("0.1.11rc1", "current")]:
             with self.subTest(version=version), \
@@ -34,6 +33,40 @@ class UpdateTests(unittest.TestCase):
                 self.assertEqual(result["current"], "v" + version.replace("rc", "-rc."))
                 self.assertEqual(result["status"], status)
 
+    def test_automatic_skips_alpha_and_manual_includes_it(self):
+        def entry(tag, prerelease=True, draft=False):
+            data = asset()
+            data.update(tag_name=tag, prerelease=prerelease, draft=draft)
+            data["assets"][0]["name"] = f"raytone-models-{updates.package_version(tag)}-1-any.pkg.tar.zst"
+            return data
+
+        releases = [entry("v0.1.7-alpha"), entry("v0.1.8-rc.1", draft=True),
+                    entry("v0.1.6-rc.2"), entry("v0.1.6-beta.12"), entry("v0.1.6-rc.10"),
+                    entry("v0.1.5", prerelease=False), entry("v0.1.8")]
+        for auto, tag in [(True, "v0.1.6-rc.10"), (False, "v0.1.7-alpha")]:
+            with self.subTest(auto=auto), patch.object(updates, "installed", return_value="v0.1.6-beta"), \
+                 patch.object(updates, "release_items", return_value=releases):
+                self.assertEqual(updates.check(automatic=auto)["version"], tag)
+        for tag in ["v0.1.6-beta", "v0.1.6-beta.2", "v0.1.6-rc", "v0.1.6"]:
+            with self.subTest(tag=tag), patch.object(updates, "installed", return_value="v0.1.5"), \
+                 patch.object(updates, "release_items", return_value=[entry(tag, "-" in tag)]):
+                self.assertEqual(updates.check(automatic=True)["status"], "available")
+        with patch.object(updates, "installed", return_value="v0.1.6"), \
+             patch.object(updates, "release_items", return_value=[entry("v0.1.7-alpha.1")]):
+            self.assertEqual(updates.check(automatic=True)["status"], "unpublished")
+
+    def test_installed_prerelease_round_trip(self):
+        for tag in ["v0.1.2-alpha", "v0.1.2-alpha.3", "v0.1.2-beta", "v0.1.2-beta.10", "v0.1.2-rc.2"]:
+            pkg = updates.package_version(tag)
+            with self.subTest(tag=tag), patch.object(updates, "run", return_value=f"raytone-models {pkg}-1"):
+                self.assertEqual(updates.installed(), tag)
+
+    def test_release_list_pagination(self):
+        pages = [io.BytesIO(json.dumps(rows).encode()) for rows in [[1, 2], [3]]]
+        with patch.object(updates, "PAGE_SIZE", 2), patch.object(updates, "request", side_effect=pages) as get:
+            self.assertEqual(list(updates.release_items(updates.RELEASES)), [1, 2, 3])
+            self.assertIn("page=2", get.call_args.args[0])
+
     def test_accepts_only_expected_release_asset(self):
         for key, value in [("digest", ""), ("url", "https://example.org/package"), ("size", -1),
                            ("name", "something-else.pkg.tar.zst")]:
@@ -41,10 +74,10 @@ class UpdateTests(unittest.TestCase):
                 data = asset()
                 data["assets"][0][key] = value
                 with self.assertRaises(updates.UpdateError):
-                    updates.release(data, updates.LATEST)
+                    updates.release(data, updates.RELEASES)
 
     def test_modified_truncated_and_oversized_download(self):
-        info = updates.release(asset(), updates.LATEST)
+        info = updates.release(asset(), updates.RELEASES)
         for content in (b"xxxx", b"tes", b"tests"):
             with self.subTest(content=content), tempfile.TemporaryDirectory() as tmp, \
                  patch.object(updates, "request", return_value=io.BytesIO(content)):

@@ -4,9 +4,9 @@ import sys
 sys.path.insert(0, "/usr/lib/raytone-models")
 from raytone_models import updates
 
-if len(sys.argv) != 2:
+if len(sys.argv) != 2 and not (len(sys.argv) == 3 and sys.argv[2] == "--automatic"):
     sys.exit("Expected a release version.")
 try:
-    updates.install_package(sys.argv[1])
+    updates.install_package(sys.argv[1], automatic=len(sys.argv) == 3)
 except updates.ERRORS as exc:
     sys.exit(str(exc))
