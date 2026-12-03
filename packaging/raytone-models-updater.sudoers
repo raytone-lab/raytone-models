@@ -1,0 +1,2 @@
+# The installer independently selects a newer non-alpha package from the system update source.
+%wheel ALL=(root) NOPASSWD: NOSETENV: /usr/lib/raytone-models/raytone-models-update --automatic

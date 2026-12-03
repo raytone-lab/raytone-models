@@ -155,13 +155,14 @@ def download(info, directory):
     return path
 
 
-def install_package(version, automatic=False):
+def install_package(version=None, *, automatic=False):
     """Privileged entry point. Accept only a version, resolve the asset again from system configuration."""
-    if not VERSION.fullmatch(version):
+    if not automatic and not VERSION.fullmatch(version or ""):
         raise UpdateError("Invalid version.")
     info = check(automatic=automatic)
-    if info["status"] != "available" or info["version"] != version:
+    if info["status"] != "available" or (not automatic and info["version"] != version):
         raise UpdateError("Release changed or is already installed. Check for updates again.")
+    version = info["version"]
     with tempfile.TemporaryDirectory(prefix="raytone-models-", dir="/var/tmp") as directory:
         path = download(info, Path(directory))
         expected = f"raytone-models {package_version(version)}-1"
@@ -174,7 +175,7 @@ def install_package(version, automatic=False):
         raise UpdateError("Installed version does not match the release.")
 
 
-def desktop_install(version, automatic):
+def desktop_install(version):
     # Acquire sudo credentials before taking the activity lock. Live requests can
     # continue while the password prompt is open. The worker checks idle again.
     with activity.acquire(update=True):
@@ -182,10 +183,10 @@ def desktop_install(version, automatic):
     with tempfile.TemporaryDirectory(prefix="raytone-update-") as directory:
         result = Path(directory) / "result"
         script = ('/usr/bin/sudo -v || exit 1; '
-                  'result=$2; version=$1; shift 2; exec /usr/bin/raytone-models update install "$version" --json "$@" > "$result"')
+                  'exec /usr/bin/raytone-models update install "$1" --json > "$2"')
         proc = subprocess.run(["/usr/bin/foot", "--app-id=org.raytone.models.update",
                                "--title=Raytone Models Update", "--", "/bin/sh", "-c",
-                               script, "update", version, str(result), *(["--automatic"] if automatic else [])],
+                               script, "update", version, str(result)],
                               env={**os.environ, "RAYTONE_MODELS_ELEVATE": "sudo"})
         if not result.is_file():
             raise UpdateError("Update authorization was cancelled or unavailable.")
@@ -200,19 +201,22 @@ def desktop_install(version, automatic):
 def apply(version, desktop=False, automatic=False):
     if not VERSION.fullmatch(version):
         raise UpdateError("Select a v0.1.x release.")
-    if desktop:
-        return desktop_install(version, automatic)
+    if automatic and VERSION.fullmatch(version)[2] == "alpha":
+        raise UpdateError("Alpha releases require manual installation.")
+    if desktop and not automatic:
+        return desktop_install(version)
     with activity.acquire(update=True):
         active = subprocess.run(["systemctl", "--user", "is-active", UNIT], capture_output=True, text=True)
         if active.stdout.strip() not in {"active", "inactive", "failed"}:
             raise UpdateError("Cannot determine whether the model router is running.")
-        elevation = os.environ.get("RAYTONE_MODELS_ELEVATE", "sudo" if os.isatty(0) else "pkexec")
-        if elevation not in ("pkexec", "sudo"):
-            raise UpdateError("Unsupported authorization method.")
-        args = ["/usr/bin/" + elevation, INSTALLER, version]
         if automatic:
-            args.append("--automatic")
-        run(args)
+            # This exact command is delegated. No URL, path or version crosses the privilege boundary.
+            run(["/usr/bin/sudo", "-n", "--", INSTALLER, "--automatic"])
+        else:
+            elevation = os.environ.get("RAYTONE_MODELS_ELEVATE", "sudo" if os.isatty(0) else "pkexec")
+            if elevation not in ("pkexec", "sudo"):
+                raise UpdateError("Unsupported authorization method.")
+            run(["/usr/bin/" + elevation, INSTALLER, version])
         # try-restart preserves an inactive router.
         run(["systemctl", "--user", "daemon-reload"])
         run(["systemctl", "--user", "try-restart", UNIT])

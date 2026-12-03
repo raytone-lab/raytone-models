@@ -93,6 +93,19 @@ class UpdateTests(unittest.TestCase):
                 with self.assertRaises(activity.BusyError):
                     activity.acquire()
 
+    def test_automatic_install_refuses_alpha_before_authorization(self):
+        with patch.object(updates, "run") as run, self.assertRaises(updates.UpdateError):
+            updates.apply("v0.1.2-alpha", desktop=True, automatic=True)
+        run.assert_not_called()
+
+    def test_delegated_installer_always_checks_automatic_feed(self):
+        with patch.object(updates, "check", return_value={"status": "current"}) as check, \
+             patch.object(updates, "download") as download:
+            with self.assertRaises(updates.UpdateError):
+                updates.install_package(automatic=True)
+            check.assert_called_once_with(automatic=True)
+            download.assert_not_called()
+
     def test_changed_or_current_release_does_not_install(self):
         with patch.object(updates, "check", return_value={"status": "current"}), \
              patch.object(updates, "download") as download:

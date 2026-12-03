@@ -91,7 +91,9 @@ Once active requests finish, run `systemctl --user try-restart raytone-models-ro
 
 **Automatic updates** is enabled by default in Settings (⚙). While the app is open it checks
 at startup if due and at most once a day. It selects the highest newer beta, RC or stable
-version and starts installation when idle. Enter your administrator password in the system terminal.
+version and installs when idle. Installing the package grants local wheel members permission to run
+only the fixed automatic updater without a password. It independently validates the release source,
+asset, package identity and version. Manual installs still request administrator authorization.
 Turning the switch off selects manual updates. **Check for updates** always allows alpha versions
 and lets you review the package before selecting **Install update**.
 Terminal equivalents are `raytone-models update check --json` (or add `--automatic` to exclude
