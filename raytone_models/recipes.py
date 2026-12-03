@@ -28,7 +28,7 @@ COMPONENT = {"role", "served_name", "model", "draft", "engine", "image", "args",
 # because a recipe can carry both at once -- the Studio trio runs MiniMax H3 for
 # video and Z-Image Turbo for stills -- while the engine behind them is the same
 # one, which spec.py already calls "video and image generation".
-ROLES = {"chat", "coder", "vision", "video", "image", "embedding", "draft"}
+ROLES = {"chat", "coder", "vision", "video", "image", "embedding", "draft", "asr", "tts", "music"}
 
 
 class RecipeError(ValueError):

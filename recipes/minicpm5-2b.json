@@ -1,0 +1,32 @@
+{
+  "schema": 1,
+  "id": "minicpm5-2b",
+  "title": "MiniCPM5-2B Q4_K_M on llama.cpp",
+  "description": "OpenBMB's MiniCPM5-2B, the official Q4_K_M GGUF (1.56 GB, 1.45 GiB), on llama.cpp with a 32768 context that llama.cpp's default 4 slots share (no parallel argument, the same arguments the Models page sends): a small chat model for chat and one- or two-step tool calls, thinking off. Measured 2026-11-28 and 2026-11-29 with llama.cpp b11221: quick test 37/47 on a Tesla T4 and 38/47 on GB10; compass v20.18 with default sampling 14/55 on the T4 and 10/55 on GB10, against 19/55 and 16/55 for the same model's Q8_0; 96 tok/s single stream on the T4, 129 on GB10, and 129 on an RTX Spark N1X through Raytone Models. Not for writing code or multi-step autonomous tasks. Requests should send min_p=0 (the model card's advice against repetition) and chat_template_kwargs.enable_thinking=false.",
+  "platforms": ["dgx-spark-gb10", "rtx-spark-n1x"],
+  "requires": {"memory_gib": 8, "disk_gib": 2},
+  "source": "Weights openbmb/MiniCPM5-2B-GGUF at commit 8ad02b786ab81e33d465e1c80562640c55ab2877, only MiniCPM5-2B-Q4_K_M.gguf (sha256 ec2d5801640099e97d8d7e8003ad4d81f336e757811f03a26173dddf386602fd). Engine raytone/llamacpp built on this machine. Arguments are the ones the Models page sends for a GGUF model.",
+  "components": [
+    {
+      "role": "chat",
+      "served_name": "minicpm5-2b",
+      "model": {
+        "repo": "openbmb/MiniCPM5-2B-GGUF",
+        "revision": "8ad02b786ab81e33d465e1c80562640c55ab2877",
+        "include": ["MiniCPM5-2B-Q4_K_M.gguf"]
+      },
+      "engine": "llamacpp",
+      "image": "raytone/llamacpp@local",
+      "args": {
+        "model-file": "MiniCPM5-2B-Q4_K_M.gguf",
+        "ctx-size": 32768,
+        "n-gpu-layers": 999,
+        "flash-attn": "on",
+        "jinja": true
+      },
+      "env": {},
+      "memory_gib": 8
+    }
+  ],
+  "agents": {"default_model": "minicpm5-2b"}
+}

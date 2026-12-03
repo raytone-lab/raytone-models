@@ -16,7 +16,16 @@ ColumnLayout {
     readonly property var unsupported: page.backend.agents.filter(function (a) { return !a.supported })
     readonly property var chatModels: Logic.chatModels(page.backend.instances)
     readonly property var current: chatModels.filter(function (i) { return i.current === true })[0] || null
+    // Page width excludes the rail and window margins.
+    readonly property bool compact: width < 1040
     spacing: 14
+
+    component AgentButton: RButton {
+        leftPadding: page.compact ? 10 : 16
+        rightPadding: leftPadding
+        Layout.preferredWidth: page.compact ? Math.ceil(contentItem.implicitWidth) + leftPadding + rightPadding : implicitWidth
+        Layout.minimumWidth: Layout.preferredWidth
+    }
 
     PageHeader {
         title: I18n.tr("Agents")
@@ -31,6 +40,8 @@ ColumnLayout {
         Text {
             text: I18n.tr("%1 · model local → %2", "http://127.0.0.1:8090/v1",
                           page.current ? page.current.served_name : I18n.tr("no model running yet"))
+            Layout.fillWidth: true
+            wrapMode: Text.Wrap
             color: Theme.muted; font.family: Theme.mono; font.pixelSize: Theme.sizeControl
         }
     }
@@ -50,6 +61,7 @@ ColumnLayout {
             width: agentsScroll.width
             spacing: 12
             GridLayout {
+                uniformCellWidths: true
                 columns: 2
                 columnSpacing: 14
                 rowSpacing: 14
@@ -72,13 +84,17 @@ ColumnLayout {
                         readonly property bool canOpen: modelData.web === true || command !== null
                         Layout.fillWidth: true
                         Layout.preferredWidth: 1
-                        padding: 16
+                        Layout.fillHeight: true
+                        fillContentHeight: true
+                        padding: page.compact ? 12 : 16
                         RowLayout {
+                            spacing: page.compact ? 4 : 5
                             Layout.fillWidth: true
                             ColumnLayout {
                                 spacing: 6
                                 Layout.fillWidth: true
                                 Text {
+                                    maximumLineCount: 2; elide: Text.ElideRight
                                     text: a.displayName; color: Theme.text; font.family: Theme.font
                                     font.pixelSize: Theme.sizeCard; font.weight: Font.Bold
                                     Layout.fillWidth: true; wrapMode: Text.Wrap; horizontalAlignment: Text.AlignLeft
@@ -98,13 +114,13 @@ ColumnLayout {
                                     Layout.fillWidth: true
                                 }
                             }
-                            RButton {
+                            AgentButton {
                                 visible: a.connected && !a.workspaceOnly
                                 text: I18n.tr("Revert")
                                 enabled: page.backend.busy === ""
                                 onClicked: page.backend.act("agent:" + a.modelData.id, ["agent", "revert", a.modelData.id, "--json"], "%1 settings restored", a.modelData.name)
                             }
-                            RButton {
+                            AgentButton {
                                 visible: a.workspaceOnly || (a.connected ? a.canOpen : a.modelData.connectable === true)
                                 variant: a.connected ? "secondary" : "primary"
                                 text: !a.connected && page.backend.busy === "agent:" + a.modelData.id

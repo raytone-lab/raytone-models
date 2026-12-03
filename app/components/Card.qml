@@ -8,6 +8,7 @@ Rectangle {
     default property alias content: column.data
     property alias spacing: column.spacing
     property int padding: 20
+    property bool fillContentHeight: false
     property bool highlighted: false
     radius: Theme.radiusCard
     color: highlighted ? Theme.raised : Theme.surface
@@ -19,6 +20,7 @@ Rectangle {
         spacing: 8
         anchors.left: parent.left
         anchors.right: parent.right
+        anchors.bottom: card.fillContentHeight ? parent.bottom : undefined
         anchors.top: parent.top
         anchors.margins: card.padding
     }

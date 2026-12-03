@@ -43,6 +43,22 @@ ColumnLayout {
         flickableDirection: Flickable.VerticalFlick
         boundsBehavior: Flickable.StopAtBounds
         clip: true
+        WheelHandler {
+            parent: recipesScroll
+            target: null
+            acceptedDevices: PointerDevice.Mouse | PointerDevice.TouchPad
+            onWheel: event => {
+                const delta = event.pixelDelta.y || event.angleDelta.y / 120
+                            * Qt.styleHints.wheelScrollLines * wheelFont.lineSpacing
+                if (!delta) return
+                const top = recipesScroll.originY
+                const end = top + Math.max(0, recipesScroll.contentHeight + recipesScroll.bottomMargin - recipesScroll.height)
+                recipesScroll.cancelFlick()
+                recipesScroll.contentY = Math.max(top, Math.min(end, recipesScroll.contentY - delta))
+                event.accepted = true
+            }
+        }
+        FontMetrics { id: wheelFont; font.family: Theme.font; font.pixelSize: Theme.sizeBody }
         ScrollBar.vertical: RScrollBar {}
         GridLayout {
             id: grid
@@ -66,6 +82,7 @@ ColumnLayout {
                     Layout.fillHeight: true
                     Layout.columnSpan: index === 0 ? 2 : 1
                     Layout.preferredWidth: 1
+                    fillContentHeight: true
                     highlighted: modelData.running
                     spacing: 10
                     RowLayout {
@@ -83,9 +100,9 @@ ColumnLayout {
                         Pill {
                             text: card.changing ? (card.action === "stop" ? I18n.tr("Stopping…") : I18n.tr("Starting…"))
                                 : card.modelData.running ? I18n.tr("Running") : card.fetching ? I18n.tr("Downloading…")
-                                : card.action === "conflict" ? I18n.tr("Conflict") : card.action === "apply" ? I18n.tr("Ready") : I18n.tr("Not downloaded")
+                                : card.action === "conflict" ? I18n.tr("Conflict") : card.modelData.state === "ready" ? I18n.tr("Ready") : I18n.tr("Not downloaded")
                             kind: card.changing || card.fetching ? "pending"
-                                : card.modelData.running ? "ready"
+                                : card.modelData.running || card.modelData.state === "ready" && card.action !== "conflict" ? "ready"
                                 : card.action === "conflict" ? "error" : "neutral"
                         }
                     }
@@ -105,6 +122,12 @@ ColumnLayout {
                         maximumLineCount: 2
                         elide: Text.ElideRight
                         Layout.fillWidth: true
+                        verticalAlignment: Text.AlignTop
+                        readonly property int titleHeight: card.index === 0 ? implicitHeight : 2 * Math.ceil(titleMetrics.height) + 1
+                        Layout.minimumHeight: titleHeight
+                        Layout.preferredHeight: titleHeight
+                        Layout.maximumHeight: titleHeight
+                        FontMetrics { id: titleMetrics; font: titleText.font }
                         HoverHandler { id: titleHover }
                         ToolTip.visible: titleHover.hovered && titleText.truncated
                         ToolTip.text: titleText.text
@@ -145,6 +168,7 @@ ColumnLayout {
                         // Flow instead moves the figures to the next line whole and leaves the list
                         // the full width, which is also the existing look when it all fits.
                         Layout.fillWidth: true
+                        Layout.fillHeight: true
                         spacing: 18
                         Text {
                             // width, not Layout.fillWidth: a Flow positions its children at their
@@ -215,7 +239,8 @@ ColumnLayout {
                             contentItem: Item {
                                 Rectangle {
                                     id: track
-                                    anchors.centerIn: parent
+                                    anchors.right: parent.right
+                                    anchors.verticalCenter: parent.verticalCenter
                                     width: 42
                                     height: 22
                                     opacity: runSwitch.enabled ? 1 : 0.55

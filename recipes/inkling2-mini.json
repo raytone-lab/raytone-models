@@ -1,0 +1,39 @@
+{
+  "schema": 1,
+  "id": "inkling2-mini",
+  "title": "Inkling-2 Mini (MXFP4 MoE) on vLLM, 256K context",
+  "description": "Thinking Machines' Inkling-2 Mini on the local raytone/vllm-inkling2 image, 262144 context. Needs an explicit kv-cache-memory-bytes 16G (256K needs 11.81 GiB of KV; with gpu-memory-utilization alone vLLM refused to boot when other instances or page cache held memory: at 0.45/0.50/0.60 the free-memory gate or KV planning failed). gpu-memory-utilization 0.35 only passes the startup gate, the explicit KV budget bypasses profiling. Steady usage about 42 GiB; the container cap is 74 GiB. Checked on the GB10 developer kit 2026-11-28: ready about 3 minutes after start, 355014 KV tokens = 1.35x concurrency at 262144 per request. If the free-memory gate bites because page cache is full, drop caches or stop the video instance first.",
+  "platforms": [
+    "thor-t5000"
+  ],
+  "requires": {
+    "memory_gib": 74,
+    "disk_gib": 23
+  },
+  "source": "Weights thinkingmachines/Inkling-2-Mini imported 2026-11-27; engine image built on this machine (raytone/vllm-inkling2, see /etc/raytone-models/engines.json)",
+  "components": [
+    {
+      "role": "chat",
+      "served_name": "inkling2-mini",
+      "model": {
+        "repo": "thinkingmachines/Inkling-2-Mini",
+        "revision": "7a67ae2314b44ef05c87fd1d4d311c58aaeb18f6"
+      },
+      "engine": "vllm",
+      "image": "raytone/vllm-inkling2@local",
+      "args": {
+        "gpu-memory-utilization": 0.35,
+        "kv-cache-memory-bytes": "16G",
+        "max-model-len": 262144,
+        "enable-auto-tool-choice": true,
+        "tool-call-parser": "inkling",
+        "reasoning-parser": "inkling"
+      },
+      "env": {},
+      "memory_gib": 74
+    }
+  ],
+  "agents": {
+    "default_model": "inkling2-mini"
+  }
+}

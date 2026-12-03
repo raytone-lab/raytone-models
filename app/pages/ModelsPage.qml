@@ -22,6 +22,15 @@ ColumnLayout {
             if (g.mmproj) gargs.splice(gargs.length - 1, 0, "--arg", "mmproj-file=" + g.mmproj)
             return gargs
         }
+        if (/^iic\/funasr/i.test(m.repo))
+            return ["start", m.repo + "@" + m.revision, "--engine", "funasr",
+                    "--name", "funasr-zh", "--arg", "device=cpu", "--json"]
+        if (/^Qwen\/Qwen3-TTS/i.test(m.repo))
+            return ["start", m.repo + "@" + m.revision, "--engine", "qwen-tts",
+                    "--name", "Qwen3-TTS", "--memory-gib", "12", "--json"]
+        if (/^AceStep\/Ace-Step/i.test(m.repo))
+            return ["start", m.repo + "@" + m.revision, "--engine", "acestep",
+                    "--name", "Ace-Step1.5", "--memory-gib", "16", "--json"]
         var args = ["start", m.repo + "@" + m.revision, "--engine", "vllm", "--name", name,
                     "--arg", "gpu-memory-utilization=0.6", "--arg", "max-model-len=65536", "--arg", "enable-prefix-caching", "--json"]
         if (/qwen3\.?8/i.test(m.repo))
@@ -64,7 +73,7 @@ ColumnLayout {
                 readonly property var storeState: Logic.modelState(modelData)
                 readonly property bool draft: modelData.role === "draft"
                 readonly property bool runnable: storeState.kind === "ready" && !draft
-                                                 && (modelData.format === "safetensors" || (modelData.format === "gguf" && Logic.ggufFiles(modelData) !== null))
+                                                 && (modelData.format === "safetensors" || (modelData.format === "gguf" && Logic.ggufFiles(modelData) !== null)|| /^iic\/funasr/i.test(modelData.repo))
                 width: list.width
                 implicitHeight: 64
                 color: index % 2 ? "transparent" : Qt.rgba(0, 0, 0, 0)

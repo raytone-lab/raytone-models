@@ -180,7 +180,7 @@ def _instances(env):
         port = d.get("port")
         out.append({"id": d.get("id"), "served_name": d.get("served_name"), "engine": d.get("engine"), "port": port,
                     "role": _role(d),
-                    "chat": d.get("engine") not in engines.NOT_CHAT,
+                    "chat": engines.serves_chat(d.get("engine"), d.get("role")),
                     "context": next((a[k] for a in [d.get("args") or {}]
                                      for k in ("max-model-len", "context-length", "ctx-size") if k in a), None),
                     "ready": bool(port) and env.probe(f"http://127.0.0.1:{port}{engines.health_path(d.get('engine'))}")})
@@ -247,7 +247,7 @@ def cmd_start(a, env):
     except spec_mod.SpecError as e:
         raise SystemExit(f"refused: {e}") from None
     out = env.helper(["start"], stdin=s.to_json())
-    if s.engine not in engines.NOT_CHAT:
+    if engines.serves_chat(s.engine, s.role):
         _set_current(env, s.served_name)
     return out
 
@@ -380,7 +380,7 @@ def cmd_recipe(a, env):
             if other is not None and other != s.served_name:
                 raise SystemExit(f"instance {s.id} serves {other}, not {s.served_name}; stop it first")
         out = [env.helper(["start"], stdin=s.to_json()) for s in specs]
-        chat = [s.served_name for s in specs if s.engine not in engines.NOT_CHAT]
+        chat = [s.served_name for s in specs if engines.serves_chat(s.engine, s.role)]
         if chat:
             _set_current(env, chat[0])
         return out

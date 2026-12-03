@@ -62,7 +62,7 @@ def instances(registry, ports, *, videos=False):
         if videos:
             if d.get("engine") != "comfyui" or d.get("role") != "video":
                 continue
-        elif d.get("engine") in engines.NOT_CHAT:
+        elif not engines.serves_chat(d.get("engine"), d.get("role")):
             continue
         if (isinstance(name, str) and spec_mod.NAME_RE.fullmatch(name) and isinstance(port, int)
                 and not isinstance(port, bool) and port in ports):

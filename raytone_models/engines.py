@@ -11,9 +11,13 @@ from . import spec as spec_mod
 
 CONTAINER_PORT = 8000
 # where each engine says it is up; the OpenAI-compatible ones answer /v1/models
-HEALTH = {"comfyui": "/system_stats"}
+HEALTH = {"comfyui": "/system_stats", "funasr": "/asr/health", "qwen-tts": "/health", "acestep": "/health"}
 # engines that serve no OpenAI API: never listed to agents or routed to by the router
-NOT_CHAT = {"comfyui"}
+NOT_CHAT = {"comfyui", "funasr", "qwen-tts", "acestep"}
+
+
+def serves_chat(engine, role=""):
+    return engine not in NOT_CHAT and role != "asr"
 
 
 def health_path(engine):
@@ -64,6 +68,33 @@ def docker_argv(spec, *, store, cache, user, groups):
     if spec.memory_gib:
         argv += [f"--memory={spec.memory_gib}g", f"--memory-swap={spec.memory_gib}g"]
     argv += [f"--env={k}={v}" for k, v in sorted(spec.env.items())]
+    if spec.engine == "funasr":
+        # asr_server v4 reads ASR_* env only (no CLI args): port, the model root
+        # (the store snapshot keeps the iic/<name> layout), a writable upload dir
+        # (the engine user owns /cache), and the engine args as env
+        argv += [f"--env=ASR_PORT={CONTAINER_PORT}",
+                 f"--env=ASR_MODEL_ROOT=/hf/hub/{spec.model}",
+                 "--env=ASR_UPLOAD_DIR=/cache/uploads"]
+        if "device" in spec.args:
+            argv.append(f"--env=ASR_DEVICE={spec.args['device']}")
+        if spec.args.get("preload") is True:
+            argv.append("--env=ASR_PRELOAD=1")
+    if spec.engine == "qwen-tts":
+        # tts_server v4 reads TTS_* env (no CLI args). Defaults are owned here and
+        # skipped for any name the instance set: docker takes the last --env= for
+        # a name, and spec.env was already appended above, so user values must not
+        # be repeated after them.
+        defaults = {"TTS_PORT": str(CONTAINER_PORT),
+                    "TTS_MODEL_DIR": f"/hf/hub/{spec.model}",
+                    "TTS_DEVICE": "cuda:0", "TTS_DTYPE": "bfloat16",
+                    "TTS_ATTN_IMPL": "sdpa"}
+        argv += [f"--env={k}={v}" for k, v in sorted(defaults.items()) if k not in spec.env]
+    if spec.engine == "acestep":
+        # ace_server reads ACE_* env (no CLI args); defaults owned here
+        defaults = {"ACE_PORT": str(CONTAINER_PORT),
+                    "ACE_MODEL_ROOT": f"/hf/hub/{spec.model}",
+                    "ACE_DEVICE": "cuda:0"}
+        argv += [f"--env={k}={v}" for k, v in sorted(defaults.items()) if k not in spec.env]
     # a locally built image has no registry digest; its image ID pins it
     argv.append(spec.image.split("@", 1)[1] if spec_mod.is_local(spec.image) else spec.image)
     if spec.engine == "vllm":
@@ -89,6 +120,17 @@ def docker_argv(spec, *, store, cache, user, groups):
     if spec.engine == "comfyui":
         argv += ["raytone-comfyui", "--models", f"/hf/hub/{spec.model}", "--port", str(CONTAINER_PORT)]
         argv += _engine_args(spec.args)
+        return argv
+    if spec.engine == "funasr":
+        # the venv interpreter, not the system python3 (which has no funasr)
+        argv += ["/opt/asr/bin/python", "/app/asr_server.py"]
+        return argv
+    if spec.engine == "qwen-tts":
+        # NGC base: system python3 already carries torch; the server module by path
+        argv += ["python3", "/app/tts_server.py"]
+        return argv
+    if spec.engine == "acestep":
+        argv += ["python3", "/app/ace_server.py"]
         return argv
     raise ValueError(f"no adapter for engine {spec.engine}")
 

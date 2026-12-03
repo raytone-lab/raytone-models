@@ -40,13 +40,19 @@ Rectangle {
                 anchors.margins: 14
                 anchors.topMargin: 24
                 spacing: 7
-                Image {
-                    source: Theme.dark ? Theme.logoOnDark : Theme.logoOnLight
-                    sourceSize.width: 140
-                    fillMode: Image.PreserveAspectFit
-                    Layout.preferredWidth: 140
-                    Layout.leftMargin: 10
-                    Accessible.name: "Raytone"
+                Item {
+                    Layout.preferredWidth: 156
+                    Layout.preferredHeight: 46
+                    Layout.leftMargin: 2
+                    Image {
+                        anchors.centerIn: parent
+                        width: 140
+                        height: 34
+                        source: Theme.dark ? Theme.logoOnDark : Theme.logoOnLight
+                        sourceSize.width: Math.ceil(width * Screen.devicePixelRatio)
+                        fillMode: Image.PreserveAspectFit
+                        Accessible.name: "Raytone"
+                    }
                 }
                 Text { text: I18n.tr("AI LAB / MODELS"); color: Theme.muted; font.family: Theme.font; font.pixelSize: Theme.sizeDense; font.letterSpacing: I18n.rightToLeft ? 0 : 2.6; Layout.leftMargin: 12; Layout.bottomMargin: 22; Layout.topMargin: 4 }
                 PageScroll {

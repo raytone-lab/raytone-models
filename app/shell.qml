@@ -29,6 +29,16 @@ ShellRoot {
             sequences: [StandardKey.Close]
             onActivated: Qt.quit()
         }
-        MainView { anchors.fill: parent; backend: backend }
+        MainView {
+            id: mainView
+            anchors.fill: parent
+            backend: backend
+            Binding {
+                target: mainView.Window.window
+                property: "minimumWidth"
+                value: 1000
+                when: mainView.Window.window !== null
+            }
+        }
     }
 }

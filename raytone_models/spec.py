@@ -146,6 +146,9 @@ ENGINES = {
             "allow-auto-truncate": _flag,
             "enable-fp32-lm-head": _flag,
             "disable-shared-experts-fusion": _flag,
+            # load-stage only: ARM nodes mmap-safetensors first-touch ~5MB/s (55min cold
+            # load measured); disabling mmap cuts it to disk speed, no throughput impact
+            "weight-loader-disable-mmap": _flag,
             "disable-radix-cache": _flag,
             "disable-cuda-graph": _flag,
             "enable-linear-replayssm-spec": _flag,
@@ -195,6 +198,41 @@ ENGINES = {
             "reserve-vram": _float(0.0, 64.0),
         },
         "env": {},
+    },
+    # ASR (FunASR paraformer stack, CPU); image built on this machine.
+    # model = one store snapshot whose tree keeps the modelscope iic/<name> layout;
+    # the adapter derives ASR_MODEL_ROOT from spec.model (four model dirs below it).
+    "funasr": {
+        "images": ("raytone/funasr",),
+        "local": True,
+        "args": {
+            "device": _choice("cpu", "cuda"),
+            "preload": _flag,
+        },
+        "env": {},
+    },
+    # TTS (Qwen3-TTS 12Hz 1.7B CustomVoice, bf16); image built on this machine.
+    # the adapter derives TTS_MODEL_DIR from spec.model and defaults attn to sdpa
+    # (fa2 unverified on this silicon); TTS_* env may override per instance.
+    "qwen-tts": {
+        "images": ("raytone/qwen-tts",),
+        "local": True,
+        "args": {},
+        "env": {
+            "TTS_ATTN_IMPL": _choice("sdpa", "flash_attention_2", "eager"),
+            "TTS_DTYPE": _choice("bfloat16", "float16", "float32"),
+            "TTS_DEVICE": _choice("cuda:0", "cpu"),
+        },
+    },
+    # Music generation (Ace-Step 1.5 turbo); image built on this machine.
+    # the adapter derives ACE_MODEL_ROOT from spec.model.
+    "acestep": {
+        "images": ("raytone/acestep",),
+        "local": True,
+        "args": {},
+        "env": {
+            "ACE_DEVICE": _choice("cuda:0", "cpu"),
+        },
     },
 }
 
