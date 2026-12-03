@@ -18,6 +18,10 @@ def asset():
 
 
 class UpdateTests(unittest.TestCase):
+    def setUp(self):
+        directory = self.enterContext(tempfile.TemporaryDirectory())
+        self.enterContext(patch.object(updates, "SOURCE_FILE", Path(directory) / "update-source"))
+
     def test_check_compares_patch_numerically(self):
         with patch.object(updates, "installed", return_value="v0.1.9"), \
              patch.object(updates, "request", return_value=io.BytesIO(json.dumps(asset()).encode())):
