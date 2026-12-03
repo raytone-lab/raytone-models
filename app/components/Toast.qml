@@ -31,7 +31,12 @@ Rectangle {
         text: "×"
         color: Theme.muted
         font.pixelSize: 16
-        MouseArea { anchors.fill: parent; anchors.margins: -6; onClicked: toast.dismissed() }
+        MouseArea {
+            anchors.fill: parent
+            anchors.margins: -6
+            cursorShape: Qt.PointingHandCursor
+            onClicked: toast.dismissed()
+        }
     }
     Timer { running: toast.visible && !toast.error; interval: 4000; onTriggered: toast.dismissed() }
 }

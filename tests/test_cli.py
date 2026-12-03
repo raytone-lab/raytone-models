@@ -210,6 +210,33 @@ class CliTests(unittest.TestCase):
         h3 = next(n for n in wf.values() if n["class_type"] == "MiniMaxH3ImageToVideo")
         self.assertEqual((h3["inputs"]["length"], h3["inputs"]["width"]), (73, 864))
 
+    def test_pi_video_auto_and_explicit_mode_use_available_weights(self):
+        from tests.test_video import FakeComfy, nodes
+        from raytone_models import video
+        fake = FakeComfy()
+        self.addCleanup(fake.server_close)
+        self.addCleanup(fake.shutdown)
+        fake.loras = [video.FILES["lora4"], video.FILES["lora2"]]
+        (self.reg / "pi.json").write_text(json.dumps({"id": "pi", "served_name": "my-video",
+                                                     "port": fake.server_address[1], "engine": "comfyui"}))
+        self.env.probe = lambda url: True
+        self.env.videos_dir = pathlib.Path(self.tmp.name)
+        self.env.video_poll = 0.01
+        [instance] = json.loads(self.run_cli("instances", "--json")[1])
+        self.assertEqual(instance["accelerated_steps"], [2, 4])
+        args = ["video", "--model", "my-video", "--prompt", "a red fox"]
+        for extra, steps in [([], 2), (["--steps", "4"], 4)]:
+            rc, out = self.run_cli(*args, *extra)
+            self.assertEqual(rc, 0, out)
+            wf = fake.prompts[-1]["prompt"]
+            self.assertEqual(nodes(wf, "LoraLoaderModelOnly")[0]["inputs"]["lora_name"], video.FILES[f"lora{steps}"])
+            self.assertEqual(nodes(wf, "ManualSigmas")[0]["inputs"]["sigmas"], video.PI_SIGMAS[steps])
+        fake.loras.remove(video.FILES["lora4"])
+        rc, out = self.run_cli(*args, "--steps", "4")
+        self.assertNotEqual(rc, 0)
+        self.assertIn("no longer available", out)
+        self.assertEqual(len(fake.prompts), 2)
+
     def test_768p_only_where_the_fan_allows_it(self):
         from tests.test_video import FakeComfy
         fake = FakeComfy()

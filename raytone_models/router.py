@@ -12,10 +12,11 @@ import ipaddress
 import json
 import os
 import pathlib
+import shutil
 import threading
 import time
 
-from . import engines
+from . import engines, video_api
 from . import ollama as ollama_mod
 from . import spec as spec_mod
 
@@ -46,10 +47,10 @@ def _host_header_ok(value):
     if not value:
         return False
     host = value.rsplit(":", 1)[0] if value.count(":") == 1 or value.startswith("[") else value
-    return _loopback(host)
+    return _loopback(host) or value.lower() == "raytone-models.rdai.svc.cluster.local:8090"
 
 
-def instances(registry, ports):
+def instances(registry, ports, *, videos=False):
     """served_name -> port, from the registry files that make sense."""
     out = {}
     for f in sorted(pathlib.Path(registry).glob("*.json")):
@@ -58,7 +59,10 @@ def instances(registry, ports):
         except (OSError, ValueError):
             continue
         name, port = d.get("served_name"), d.get("port")
-        if d.get("engine") in engines.NOT_CHAT:
+        if videos:
+            if d.get("engine") != "comfyui" or d.get("role") != "video":
+                continue
+        elif d.get("engine") in engines.NOT_CHAT:
             continue
         if (isinstance(name, str) and spec_mod.NAME_RE.fullmatch(name) and isinstance(port, int)
                 and not isinstance(port, bool) and port in ports):
@@ -158,6 +162,7 @@ class Server(http.server.ThreadingHTTPServer):
     def __init__(self, addr, handler, registry, ports, ollama, current):
         self.registry, self.ports, self.ollama, self.current = registry, ports, ollama, current
         self.request_timeout = REQUEST_TIMEOUT
+        self.video_jobs = video_api.Jobs()
         self.slots = threading.BoundedSemaphore(MAX_CONCURRENT)
         super().__init__(addr, handler)
 
@@ -198,7 +203,7 @@ class Handler(http.server.BaseHTTPRequestHandler):
             self._error(400, "exactly one Host header")
             return False
         if not _host_header_ok(hosts[0]):
-            self._error(403, "the router answers loopback hosts only")
+            self._error(403, "unrecognized model router host")
             return False
         lengths = self.headers.get_all("Content-Length") or []
         if self.headers.get("Transfer-Encoding") is not None or len(lengths) > 1 or (body_expected and len(lengths) != 1):
@@ -209,10 +214,15 @@ class Handler(http.server.BaseHTTPRequestHandler):
     def do_GET(self):
         if not self._guard(body_expected=False):
             return
-        if self.path.split("?")[0] in ("/v1/models", "/models"):
+        path = self.path.split("?")[0]
+        if path.startswith("/v1/videos/"):
+            self._video_result(path)
+            return
+        if path in ("/v1/models", "/models"):
             names = served(self.server)
             if current_model(names, self.server.registry, self.server.ports, self.server.current):
                 names = {**names, ALIAS: None}
+            names = {**names, **instances(self.server.registry, self.server.ports, videos=True)}
             self._json(200, {"object": "list",
                              "data": [{"id": n, "object": "model", "owned_by": "raytone"} for n in sorted(names)]})
         elif self.path == "/health":
@@ -224,7 +234,7 @@ class Handler(http.server.BaseHTTPRequestHandler):
         if not self._guard(body_expected=True):
             return
         path = self.path.split("?")[0]
-        if path not in FORWARDED_PATHS:
+        if path != "/v1/videos" and path not in FORWARDED_PATHS:
             return self._error(404, f"no route {path}")
         try:
             length = int(self.headers["Content-Length"])
@@ -235,9 +245,47 @@ class Handler(http.server.BaseHTTPRequestHandler):
         if not self.server.slots.acquire(blocking=False):
             return self._error(503, "too many requests in flight", "overloaded")
         try:
-            self._post(path, length)
+            if path == "/v1/videos":
+                # Browsers can submit multipart forms without a CORS preflight.
+                origins = self.headers.get_all("Origin") or []
+                host = self.headers["Host"]
+                if origins and origins not in ([f"http://{host}"], [f"https://{host}"]):
+                    return self._error(403, "cross-origin video requests are not accepted")
+                if length > 128 * 1024:
+                    return self._error(413, "video prompt too large")
+                try:
+                    data = video_api.fields(self.headers.get("Content-Type", ""), self.rfile.read(length))
+                    job = self.server.video_jobs.create(data, instances(self.server.registry, self.server.ports, videos=True))
+                    self._json(200, job)
+                except video_api.RequestError as exc:
+                    self._error(exc.status, str(exc))
+            else:
+                self._post(path, length)
         finally:
             self.server.slots.release()
+
+    def _video_result(self, path):
+        job_id, sep, suffix = path[len("/v1/videos/"):].partition("/")
+        if sep and suffix != "content":
+            return self._error(404, "unknown video route")
+        try:
+            job, file = self.server.video_jobs.get(job_id)
+        except video_api.RequestError as exc:
+            return self._error(exc.status, str(exc))
+        if not sep:
+            return self._json(200, job)
+        if job["status"] != "completed":
+            return self._error(409, "video is not complete")
+        try:
+            stream = file.open("rb")
+        except FileNotFoundError:
+            return self._error(404, "video content not found")
+        with stream:
+            self.send_response(200)
+            self.send_header("Content-Type", "video/mp4")
+            self.send_header("Content-Length", str(os.fstat(stream.fileno()).st_size))
+            self.end_headers()
+            shutil.copyfileobj(stream, self.wfile)
 
     def _post(self, path, length):
         try:

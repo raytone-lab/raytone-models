@@ -7,15 +7,16 @@ import subprocess
 import unittest
 
 JS = pathlib.Path(__file__).resolve().parents[1] / "app" / "logic.js"
+TRANSLATIONS = JS.with_name("translations.js")
 GIB = 1 << 30
 TOTAL = 122 * GIB
 
 
-def call(fn, *args):
+def call(fn, *args, source=JS):
     # logic.js is UTF-8 and has an em dash in it; read_text() and text=True without
     # this use the console locale codec, so on a non-UTF-8 console every test in
     # this file errors before it runs anything
-    src = JS.read_text(encoding="utf-8").replace(".pragma library", "")
+    src = source.read_text(encoding="utf-8").replace(".pragma library", "")
     prog = src + f"\nprocess.stdout.write(JSON.stringify({fn}(...{json.dumps(list(args))})));"
     return json.loads(subprocess.run(["node", "-e", prog], capture_output=True, encoding="utf-8", check=True).stdout)
 
@@ -60,21 +61,60 @@ class AppLogicTests(unittest.TestCase):
         self.assertEqual(call("repoOrg", "RadixArk/Qwen3.8-27B-NVFP4-BF16-LMHead"), "RadixArk")
 
     def test_model_state(self):
-        self.assertEqual(call("modelState", {"complete": True, "incomplete": 0, "missing": []}), "ready")
+        self.assertEqual(call("modelState", {"complete": True, "incomplete": 0, "missing": []}), {"kind": "ready"})
         self.assertEqual(call("modelState", {"complete": False, "progress": 0.362, "incomplete": 0, "missing": ["a"]}),
-                         "incomplete 36%")
-        self.assertEqual(call("modelState", {"complete": None, "incomplete": 0, "missing": []}), "unverified")
+                         {"kind": "incomplete", "percent": 36})
+        self.assertEqual(call("modelState", {"complete": None, "incomplete": 0, "missing": []}), {"kind": "unverified"})
         # partial blobs left by an interrupted earlier attempt do not make a complete model unready
-        self.assertEqual(call("modelState", {"complete": True, "incomplete": 8, "missing": []}), "ready")
+        self.assertEqual(call("modelState", {"complete": True, "incomplete": 8, "missing": []}), {"kind": "ready"})
         # the variant that was downloaded is what counts, not the whole repo
         self.assertEqual(call("modelState", {"complete": False, "progress": 0.03, "incomplete": 0, "missing": ["x"],
-                                             "download": {"state": "done"}}), "ready")
+                                             "download": {"state": "done"}}), {"kind": "ready"})
         self.assertEqual(call("modelState", {"complete": False, "progress": 0.03, "incomplete": 1, "missing": ["x"],
-                                             "download": {"state": "running", "progress": 0.4}}), "downloading 40%")
+                                             "download": {"state": "running", "progress": 0.4}}),
+                         {"kind": "downloading", "percent": 40})
         # From Codex's review: a recipe's files verified here are ready, whatever partial blobs of
         # other variants lie in the repo
         self.assertEqual(call("modelState", {"complete": False, "progress": 0.19, "incomplete": 1, "missing": ["x"],
-                                             "download": {"state": "done", "recipe": "raytone-studio"}}), "ready")
+                                             "download": {"state": "done", "recipe": "raytone-studio"}}), {"kind": "ready"})
+
+    def test_language_preference_and_system_fallback(self):
+        self.assertEqual(call("languageFor", "", "zh_CN", source=TRANSLATIONS), "zh-CN")
+        self.assertEqual(call("languageFor", "", "ar_SA", source=TRANSLATIONS), "ar")
+        self.assertEqual(call("languageFor", "ar", "zh_CN", source=TRANSLATIONS), "ar")
+        self.assertEqual(call("languageFor", "en", "ar_SA", source=TRANSLATIONS), "en")
+        self.assertEqual(call("languageFor", "en", "zh_CN", source=TRANSLATIONS), "en")
+        self.assertEqual(call("languageFor", "zh-CN", "en_US", source=TRANSLATIONS), "zh-CN")
+        self.assertEqual(call("languageFor", "unsupported", "fr_FR", source=TRANSLATIONS), "en")
+
+    def test_translation_does_not_change_unknown_source_text(self):
+        self.assertEqual(call("translate", "zh-CN", "Local models", source=TRANSLATIONS), "本地模型")
+        self.assertEqual(call("translate", "en", "Local models", source=TRANSLATIONS), "Local models")
+        self.assertEqual(call("translate", "ar", "Local models", source=TRANSLATIONS), "النماذج المحلية")
+        for text in ("org/model-123", "constructor"):
+            self.assertEqual(call("translate", "zh-CN", text, source=TRANSLATIONS), text)
+            self.assertEqual(call("translate", "ar", text, source=TRANSLATIONS), text)
+
+    def test_arabic_cardinal_categories(self):
+        for count, expected in ((0, "zero"), (1, "one"), (2, "two"), (3, "few"), (10, "few"),
+                                (11, "many"), (99, "many"), (100, "other"), (102, "other"),
+                                (103, "few"), (111, "many"), (1.5, "other")):
+            with self.subTest(count=count):
+                self.assertEqual(call("arabicCardinal", count, source=TRANSLATIONS), expected)
+        self.assertEqual(call("plural", "ar", 2, "%1 model", "%1 models", source=TRANSLATIONS), "نموذجان")
+        self.assertEqual(call("plural", "en", 2, "%1 model", "%1 models", source=TRANSLATIONS), "%1 models")
+
+    def test_interpolation_preserves_embedded_placeholders_and_bidi_values(self):
+        values = ["repo/model%2", "http://127.0.0.1:8090/v1"]
+        self.assertEqual(call("interpolate", "%1 · %2", values, False, source=TRANSLATIONS),
+                         "repo/model%2 · http://127.0.0.1:8090/v1")
+        self.assertEqual(call("interpolate", "%1 · %2", values, True, source=TRANSLATIONS),
+                         "\u2068repo/model%2\u2069 · \u2068http://127.0.0.1:8090/v1\u2069")
+
+    def test_raytone_ai_keeps_its_product_name_in_all_languages(self):
+        for language, label in (("en", "Raytone AI"), ("zh-CN", "睿动 AI"), ("ar", "رايتون للذكاء الاصطناعي")):
+            with self.subTest(language=language):
+                self.assertEqual(call("translate", language, "Raytone AI", source=TRANSLATIONS), label)
 
     def test_chat_models_leave_out_video_engines(self):
         inst = [{"served_name": "q", "ready": True, "chat": True}, {"served_name": "h3", "ready": True, "chat": False},

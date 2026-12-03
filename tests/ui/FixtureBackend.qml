@@ -31,7 +31,7 @@ Item {
     property bool loadingRepo: false
     property string busy: ""
     property string lastError: ""
-    property string notice: ""
+    property var notice: []
     property var fetching: ({})
     signal chatDelta(string text)
     signal chatReasoning(string text)
@@ -52,7 +52,7 @@ Item {
     function stopChat() {}
     function copy(t) {}
     function launchAgent(c) {}
-    function video(p, s, n, t) {}
+    function video(prompt, size, seconds, model, steps) {}
     function stopVideo() {}
     function open(p) {}
 

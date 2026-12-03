@@ -162,6 +162,30 @@ class RouterTests(unittest.TestCase):
         r = c.getresponse()
         return r.status, r.getheader("Content-Type"), r.read()
 
+    def test_video_job_submits_polls_and_downloads(self):
+        from tests.test_video import FakeComfy
+        fake = FakeComfy()
+        self.addCleanup(fake.server_close)
+        self.addCleanup(fake.shutdown)
+        self.srv.video_jobs = router.video_api.Jobs(self.reg / "jobs")
+        spec = {"served_name": "pi-h3", "engine": "comfyui", "role": "video", "port": fake.server_address[1]}
+        (self.reg / "pi-h3.json").write_text(json.dumps(spec))
+        status, _, body = self.request("POST", "/v1/videos", {"model": "pi-h3", "prompt": "a sailboat"})
+        self.assertEqual(status, 200, body)
+        self.assertEqual(self.request("POST", "/v1/videos", {"model": "pi-h3", "prompt": "test"},
+                                      headers={"Origin": "https://outside.example"})[0], 403)
+        path = "/v1/videos/" + json.loads(body)["id"]
+        deadline = time.monotonic() + 8
+        while time.monotonic() < deadline:
+            status, _, body = self.request("GET", path)
+            if json.loads(body)["status"] == "completed":
+                break
+            time.sleep(0.1)
+        self.assertEqual(json.loads(body)["status"], "completed")
+        status, mime, body = self.request("GET", path + "/content")
+        self.assertEqual((status, mime, body), (200, "video/mp4", b"\x00\x00\x00 ftypmp4"))
+        self.assertEqual(self.request("GET", "/v1/videos/unknown/content")[0], 404)
+
     def test_models_lists_every_instance(self):
         self.ollama_names = []
         status, _, body = self.request("GET", "/v1/models")

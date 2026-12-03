@@ -15,6 +15,7 @@ Button {
     font.weight: Font.DemiBold
     hoverEnabled: true
     Accessible.name: text
+    ActionHover {}
 
     contentItem: Text {
         text: control.text

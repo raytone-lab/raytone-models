@@ -14,7 +14,7 @@
     raytone-models downloads [--json]      raytone-models download-cancel ID
     raytone-models delete REPO[@COMMIT]    raytone-models hf-token set|clear   (token on stdin)
     raytone-models stats|engines [--json]  raytone-models chat   (request JSON on stdin, JSON lines out)
-    raytone-models video --prompt TEXT [--size 480p|768p] [--seconds N] [--seed N] [--no-turbo]  (JSON lines out)
+    raytone-models video --prompt TEXT [--size 480p|768p] [--seconds N] [--seed N] [--steps 2|4|8 | --no-turbo]  (JSON lines out)
     raytone-models recipes [--json]
     raytone-models recipe apply|stop|fetch ID [--json]
     raytone-models router [--port 8090]
@@ -189,6 +189,11 @@ def _instances(env):
     now = router.current_model({o["served_name"] for o in out if o["chat"]}, env.registry, spec_mod.INSTANCE_PORTS, env.current)
     for o in out:
         o["current"] = o["served_name"] == now
+        if o["role"] == "video" and o["ready"] and o["engine"] == "comfyui":
+            try:
+                o["accelerated_steps"] = video.accelerated_steps(f"http://127.0.0.1:{o['port']}")
+            except video.VideoError:
+                o["accelerated_steps"] = []
     return out
 
 
@@ -479,8 +484,22 @@ def cmd_video(a, env):
     stopped = []
     previous = signal.signal(signal.SIGTERM, lambda *_: stopped.append(True))
     try:
-        wf = video.workflow(a.prompt, size=a.size, seconds=a.seconds, seed=a.seed, turbo=not a.no_turbo)
-        video.generate(f"http://127.0.0.1:{found[0]['port']}", wf, env.videos_dir, poll=env.video_poll, emit=emit,
+        base = f"http://127.0.0.1:{found[0]['port']}"
+        steps = a.steps
+        if a.no_turbo:
+            turbo = False
+        else:
+            available = video.accelerated_steps(base)
+            if not available:
+                raise video.VideoError("No acceleration weights are available for this model.")
+            if steps is None:
+                steps = available[0]
+            if steps not in available:
+                raise video.VideoError("The selected mode is no longer available. Choose an available mode and retry.")
+            turbo = True if steps == 8 else None
+        wf = video.workflow(a.prompt, size=a.size, seconds=a.seconds, seed=a.seed,
+                            turbo=turbo, steps=steps if turbo is None else None)
+        video.generate(base, wf, env.videos_dir, poll=env.video_poll, emit=emit,
                        stop=lambda: bool(stopped))
     except video.VideoError as e:
         emit({"error": str(e)})
@@ -601,7 +620,9 @@ def parse(argv):
     v.add_argument("--size", default="480p", choices=sorted(video.SIZES))
     v.add_argument("--seconds", type=float, default=5)
     v.add_argument("--seed", type=int, default=0)
-    v.add_argument("--no-turbo", action="store_true")
+    mode = v.add_mutually_exclusive_group()
+    mode.add_argument("--steps", type=int, choices=(2, 4, 8), help="accelerated steps (default: fastest supported)")
+    mode.add_argument("--no-turbo", action="store_true", help="use the legacy 20-step workflow")
     sub.add_parser("recipes").add_argument("--json", action="store_true")
     rc = sub.add_parser("recipe")
     rc.add_argument("action", choices=["apply", "stop", "fetch"])

@@ -9,7 +9,8 @@ license=(MIT)
 depends=(python docker polkit quickshell wl-clipboard)
 backup=(etc/raytone-models/helper.json)
 optdepends=('python-huggingface-hub: downloads from Hugging Face'
-            'python-hf-xet: faster Hugging Face downloads')
+            'python-hf-xet: faster Hugging Face downloads'
+            'noto-fonts-cjk: Chinese glyphs when the system has no CJK font')
 
 package() {
   local src="$startdir/.." lib="$pkgdir/usr/lib/raytone-models"
@@ -30,7 +31,7 @@ package() {
   # the app: a Quickshell configuration, started by raytone-models-app
   local app="$pkgdir/usr/share/raytone-models/app"
   install -d "$app/components" "$app/pages" "$app/brand" "$app/icons"
-  install -m 0644 "$src"/app/*.qml "$src"/app/qmldir "$src"/app/logic.js "$app/"
+  install -m 0644 "$src"/app/*.qml "$src"/app/*.js "$src"/app/qmldir "$app/"
   install -m 0644 "$src"/app/components/*.qml "$app/components/"
   install -m 0644 "$src"/app/pages/*.qml "$app/pages/"
   install -m 0644 "$src"/app/brand/*.svg "$app/brand/"

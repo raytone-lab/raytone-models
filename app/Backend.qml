@@ -1,5 +1,6 @@
 import QtQuick
 import Quickshell.Io
+import "."
 
 // Everything the app knows comes from `raytone-models ... --json`; the app keeps no model state of
 // its own. Lists refresh while the window is open; one action runs at a time.
@@ -23,7 +24,7 @@ Item {
     property bool loadingRepo: false
     property string busy: ""           // the key of the action in flight
     property string lastError: ""
-    property string notice: ""
+    property var notice: []            // source text followed by its format arguments
     property var fetching: ({})        // recipe id -> true while `recipe fetch` runs
 
     signal chatDelta(string text)
@@ -50,11 +51,11 @@ Item {
     }
 
     // One action at a time; the key names it for the button that started it.
-    function act(key, args, doneNotice) {
+    function act(key, args, ...doneNotice) {
         if (actionProc.running) return
         busy = key
         lastError = ""
-        actionProc.doneNotice = doneNotice || ""
+        actionProc.doneNotice = doneNotice
         actionProc.command = [cli].concat(args)
         actionProc.running = true
     }
@@ -99,10 +100,11 @@ Item {
         if (chatProc.running) chatProc.signal(15)
     }
 
-    function video(prompt, size, seconds, turbo) {
+    function video(prompt, size, seconds, model, steps) {
         if (videoProc.running) return
-        var args = [cli, "video", "--prompt", prompt, "--size", size, "--seconds", String(seconds)]
-        if (!turbo) args.push("--no-turbo")
+        var args = [cli, "video", "--prompt", prompt, "--size", size, "--seconds", String(seconds), "--model", model]
+        if (steps === 20) args.push("--no-turbo")
+        else args.push("--steps", String(steps))
         videoProc.command = args
         videoProc.running = true
     }
@@ -231,7 +233,7 @@ Item {
     }
     Process {
         id: actionProc
-        property string doneNotice: ""
+        property var doneNotice: []
         // the CLI reports some failures as {"error": ...} on stdout (JSON-lines commands)
         stdout: StdioCollector {
             waitForEnd: true
@@ -246,8 +248,8 @@ Item {
         }
         onExited: function(exitCode) {
             root.busy = ""
-            if (exitCode !== 0 && !root.lastError) root.lastError = "That did not work (exit " + exitCode + ")"
-            if (exitCode === 0 && doneNotice) root.notice = doneNotice
+            if (exitCode !== 0 && !root.lastError) root.lastError = I18n.tr("That did not work (exit %1)", exitCode)
+            if (exitCode === 0 && doneNotice.length) root.notice = doneNotice
             root.refresh()
         }
     }
@@ -282,7 +284,7 @@ Item {
             }
         }
         onExited: function(exitCode) {
-            if (!reported && exitCode !== 0) root.videoError("the video command ended without a result (exit " + exitCode + ")")
+            if (!reported && exitCode !== 0) root.videoError(I18n.tr("the video command ended without a result (exit %1)", exitCode))
             root.videoEnded()
         }
     }
@@ -291,9 +293,9 @@ Item {
         id: webProc
         stderr: StdioCollector { waitForEnd: true; onStreamFinished: if (String(text).trim()) root.lastError = String(text).trim().split("
 ").pop() }
-        onExited: function(exitCode) { if (exitCode !== 0 && !root.lastError) root.lastError = "That did not work (exit " + exitCode + ")" }
+        onExited: function(exitCode) { if (exitCode !== 0 && !root.lastError) root.lastError = I18n.tr("That did not work (exit %1)", exitCode) }
     }
-    Process { id: copyProc; onExited: function(code) { if (code === 0) root.notice = "Endpoint copied" } }
+    Process { id: copyProc; onExited: function(code) { if (code === 0) root.notice = ["Endpoint copied"] } }
     Process { id: launchProc }
 
     Component {

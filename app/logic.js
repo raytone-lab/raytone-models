@@ -86,14 +86,15 @@ function servedName(repo) {
 
 
 function modelState(m) {
-    if (m.complete === true) return "ready"
+    if (m.complete === true) return { kind: "ready" }
     // a variant download: what was asked for is what counts, not the revision's full manifest
     if (m.download && m.download.state === "running")
-        return "downloading " + Math.floor(100 * Number(m.download.progress || 0)) + "%"
-    if (m.download && m.download.state === "done" && (!m.incomplete || m.download.recipe)) return "ready"
-    if (m.complete === false) return "incomplete " + Math.floor(100 * Number(m.progress || 0)) + "%"
-    if (m.incomplete) return "downloading"
-    return "unverified"
+        return { kind: "downloading", percent: Math.floor(100 * Number(m.download.progress || 0)) }
+    if (m.download && m.download.state === "done" && (!m.incomplete || m.download.recipe))
+        return { kind: "ready" }
+    if (m.complete === false) return { kind: "incomplete", percent: Math.floor(100 * Number(m.progress || 0)) }
+    if (m.incomplete) return { kind: "downloading" }
+    return { kind: "unverified" }
 }
 
 // What omarchy-launch-tui gets for an agent: its command, or for an agent that reads its endpoint

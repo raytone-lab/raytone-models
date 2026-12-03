@@ -31,8 +31,15 @@ Rectangle {
             font.family: Theme.font
             font.pixelSize: Theme.sizeNav
             font.weight: item.current ? Font.Bold : Font.DemiBold
+            horizontalAlignment: Text.AlignLeft
             Layout.fillWidth: true
         }
     }
-    MouseArea { id: mouse; anchors.fill: parent; hoverEnabled: true; onClicked: item.clicked() }
+    MouseArea {
+        id: mouse
+        anchors.fill: parent
+        hoverEnabled: true
+        cursorShape: item.current ? Qt.ArrowCursor : Qt.PointingHandCursor
+        onClicked: item.clicked()
+    }
 }

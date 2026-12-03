@@ -15,7 +15,9 @@ through them in a desktop session is still to do.
 - **The app** (`raytone-models-app`, one Quickshell window in Raytone's navy and gold, dark or
   light with the Omarchy theme): Recipes, Local models, Discover (search Hugging Face, pick a
   GGUF variant, with an estimate of whether it fits the memory), Running (memory, tokens/s), Chat,
-  Video, Agents, Engines.
+  Video, Agents, Engines. Choose English, 简体中文, or العربية at the bottom of the sidebar.
+  Arabic text reads right to left, with the same sidebar and control positions as other languages.
+  The app starts in the system language when supported and remembers your selection.
 - **The CLI** (`raytone-models`): everything the app does; listings take `--json`, chat and video
   stream JSON lines. The app keeps no state of its own; it runs the CLI.
 - **Engines**: vLLM, SGLang, llama.cpp and ComfyUI each run in a container as an unprivileged user

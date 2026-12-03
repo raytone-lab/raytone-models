@@ -25,14 +25,14 @@ ColumnLayout {
     }
 
     PageHeader {
-        title: "Running"
-        subtitle: "Local inference, visible and under your control."
-        Pill { text: page.backend.instances.filter(function (i) { return i.ready }).length + " running"; kind: "ready"; visible: page.backend.instances.length > 0 }
+        title: I18n.tr("Running")
+        subtitle: I18n.tr("Local inference, visible and under your control.")
+        Pill { text: I18n.tr("%1 running", page.backend.instances.filter(function (i) { return i.ready }).length); kind: "ready"; visible: page.backend.instances.length > 0 }
     }
 
     Text {
         visible: page.backend.instances.length === 0
-        text: "No models running. Apply a recipe, or run a local model."
+        text: I18n.tr("No models running. Apply a recipe, or run a local model.")
         color: Theme.muted; font.family: Theme.font; font.pixelSize: Theme.sizeBody
     }
 
@@ -47,32 +47,33 @@ ColumnLayout {
                 ColumnLayout {
                     spacing: 4
                     Layout.fillWidth: true
-                    Text { text: "SERVED MODEL"; color: Theme.muted; font.family: Theme.font; font.pixelSize: Theme.sizeDense; font.letterSpacing: 1.4; font.weight: Font.Bold }
+                    Text { text: I18n.tr("SERVED MODEL"); color: Theme.muted; font.family: Theme.font; font.pixelSize: Theme.sizeDense; font.letterSpacing: I18n.rightToLeft ? 0 : 1.4; font.weight: Font.Bold }
                     Text { text: inst.modelData.served_name; color: Theme.text; font.family: Theme.font; font.pixelSize: Theme.sizeFeatured; font.weight: Font.Bold }
                 }
                 Item { Layout.fillWidth: true }
-                Pill { text: inst.modelData.ready ? "Ready" : "Starting"; kind: inst.modelData.ready ? "ready" : "pending" }
-                Pill { text: "Agents use this"; kind: "ready"; visible: inst.modelData.current === true }
+                Pill { text: inst.modelData.ready ? I18n.tr("Ready") : I18n.tr("Starting"); kind: inst.modelData.ready ? "ready" : "pending" }
+                Pill { text: I18n.tr("Agents use this"); kind: "ready"; visible: inst.modelData.current === true }
                 RButton {
                     // agents ask for "local"; the router sends it to the current model
                     visible: inst.modelData.chat !== false && inst.modelData.current !== true && inst.modelData.ready
-                    text: "Use for agents"
+                    text: I18n.tr("Use for agents")
                     enabled: page.backend.busy === ""
-                    onClicked: page.backend.act("use:" + inst.modelData.id, ["use", inst.modelData.served_name, "--json"], "Agents now use " + inst.modelData.served_name)
+                    onClicked: page.backend.act("use:" + inst.modelData.id, ["use", inst.modelData.served_name, "--json"], "Agents now use %1", inst.modelData.served_name)
                 }
                 RButton {
                     variant: "danger"
-                    text: page.backend.busy === "stop:" + inst.modelData.id ? "Stopping…" : "Stop"
+                    text: page.backend.busy === "stop:" + inst.modelData.id ? I18n.tr("Stopping…") : I18n.tr("Stop")
                     enabled: page.backend.busy === ""
-                    onClicked: page.backend.act("stop:" + inst.modelData.id, ["stop", inst.modelData.id, "--json"], "Stopped " + inst.modelData.served_name)
+                    onClicked: page.backend.act("stop:" + inst.modelData.id, ["stop", inst.modelData.id, "--json"], "Stopped %1", inst.modelData.served_name)
                 }
             }
             RowLayout {
                 spacing: 60
                 Repeater {
-                    model: [["Engine", inst.modelData.engine === "vllm" ? "vLLM" : inst.modelData.engine],
-                            ["Local port", String(inst.modelData.port)],
-                            ["Context length", inst.modelData.context ? Number(inst.modelData.context).toLocaleString(Qt.locale("en_US"), "f", 0) + " tokens" : "—"]]
+                    model: [[I18n.tr("Engine"), inst.modelData.engine === "vllm" ? "vLLM" : inst.modelData.engine],
+                            [I18n.tr("Local port"), String(inst.modelData.port)],
+                            [I18n.tr("Context length"), inst.modelData.context
+                                ? I18n.tr("%1 tokens", Number(inst.modelData.context).toLocaleString(I18n.locale, "f", 0)) : "—"]]
                     delegate: ColumnLayout {
                         required property var modelData
                         spacing: 2
@@ -91,10 +92,10 @@ ColumnLayout {
         Card {
             Layout.fillWidth: true
             Layout.preferredWidth: 1
-            Text { text: "GENERATION SPEED"; color: Theme.muted; font.family: Theme.font; font.pixelSize: Theme.sizeCaption; font.weight: Font.Bold }
+            Text { text: I18n.tr("GENERATION SPEED"); color: Theme.muted; font.family: Theme.font; font.pixelSize: Theme.sizeCaption; font.weight: Font.Bold }
             RowLayout {
                 Text { text: page.rate === null ? "—" : String(page.rate); color: Theme.text; font.family: Theme.font; font.pixelSize: Theme.sizeTelemetry; font.weight: Font.DemiBold }
-                Text { text: page.rate === null ? "Waiting for telemetry" : "tokens/s"; color: Theme.muted; font.family: Theme.font; font.pixelSize: Theme.sizeBody; Layout.alignment: Qt.AlignBottom; bottomPadding: 8 }
+                Text { text: page.rate === null ? I18n.tr("Waiting for telemetry") : I18n.tr("tokens/s"); color: Theme.muted; font.family: Theme.font; font.pixelSize: Theme.sizeBody; Layout.alignment: Qt.AlignBottom; bottomPadding: 8 }
             }
             Row {
                 spacing: 6
@@ -112,24 +113,25 @@ ColumnLayout {
                     }
                 }
             }
-            Text { text: "Last minute, sampled every 2 s"; color: Theme.muted; font.family: Theme.font; font.pixelSize: Theme.sizeCaption }
+            Text { text: I18n.tr("Last minute, sampled every 2 s"); color: Theme.muted; font.family: Theme.font; font.pixelSize: Theme.sizeCaption }
         }
         Card {
             id: memCard
             Layout.fillWidth: true
             Layout.preferredWidth: 1
             readonly property real used: page.mem ? page.mem.total - page.mem.available : 0
-            Text { text: "UNIFIED MEMORY"; color: Theme.muted; font.family: Theme.font; font.pixelSize: Theme.sizeCaption; font.weight: Font.Bold }
+            Text { text: I18n.tr("UNIFIED MEMORY"); color: Theme.muted; font.family: Theme.font; font.pixelSize: Theme.sizeCaption; font.weight: Font.Bold }
             RowLayout {
                 Text { text: page.mem ? (memCard.used / 1073741824).toFixed(1) : "—"; color: Theme.text; font.family: Theme.font; font.pixelSize: Theme.sizeTelemetry; font.weight: Font.DemiBold }
                 Text { text: page.mem ? "/ " + (page.mem.total / 1073741824).toFixed(0) + " GiB" : ""; color: Theme.muted; font.family: Theme.font; font.pixelSize: Theme.sizeBody; Layout.alignment: Qt.AlignBottom; bottomPadding: 8 }
             }
             ProgressLine { Layout.fillWidth: true; value: page.mem ? memCard.used / page.mem.total : 0 }
             Text {
-                text: page.mem ? Math.round(100 * memCard.used / page.mem.total) + "% in use · " + (page.mem.available / 1073741824).toFixed(1) + " GiB available" : ""
+                text: page.mem ? I18n.tr("%1% in use · %2 GiB available", Math.round(100 * memCard.used / page.mem.total),
+                                          (page.mem.available / 1073741824).toFixed(1)) : ""
                 color: Theme.muted; font.family: Theme.font; font.pixelSize: Theme.sizeCaption
             }
-            Text { text: "CPU and GPU share this memory on the Jetson AGX Thor."; color: Theme.muted; font.family: Theme.font; font.pixelSize: Theme.sizeCaption }
+            Text { text: I18n.tr("CPU and GPU share this memory on the Jetson AGX Thor."); color: Theme.muted; font.family: Theme.font; font.pixelSize: Theme.sizeCaption }
         }
     }
 
@@ -140,12 +142,12 @@ ColumnLayout {
             ColumnLayout {
                 spacing: 4
                 Layout.fillWidth: true
-                Text { text: "LOCAL ROUTER · OPENAI- AND ANTHROPIC-COMPATIBLE"; color: Theme.muted; font.family: Theme.font; font.pixelSize: Theme.sizeDense; font.letterSpacing: 1.4; font.weight: Font.Bold }
+                Text { text: I18n.tr("LOCAL ROUTER · OPENAI- AND ANTHROPIC-COMPATIBLE"); color: Theme.muted; font.family: Theme.font; font.pixelSize: Theme.sizeDense; font.letterSpacing: I18n.rightToLeft ? 0 : 1.4; font.weight: Font.Bold }
                 Text { text: "http://127.0.0.1:8090/v1"; color: Theme.text; font.family: Theme.mono; font.pixelSize: Theme.sizeCard; font.weight: Font.DemiBold }
-                Text { text: "model \"local\" is always the current model"; color: Theme.muted; font.family: Theme.mono; font.pixelSize: Theme.sizeControl }
+                Text { text: I18n.tr("model \"local\" is always the current model"); color: Theme.muted; font.family: Theme.mono; font.pixelSize: Theme.sizeControl }
             }
             Item { Layout.fillWidth: true }
-            RButton { text: "Copy"; onClicked: page.backend.copy("http://127.0.0.1:8090/v1") }
+            RButton { text: I18n.tr("Copy"); onClicked: page.backend.copy("http://127.0.0.1:8090/v1") }
         }
     }
 

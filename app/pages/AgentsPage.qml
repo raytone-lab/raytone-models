@@ -19,28 +19,35 @@ ColumnLayout {
     spacing: 14
 
     PageHeader {
-        title: "Agents"
-        subtitle: "Connect once: every agent uses whichever model runs. Revert puts their settings back exactly."
-        Pill { text: page.backend.agents.length + " coding agents"; kind: "neutral" }
+        title: I18n.tr("Agents")
+        subtitle: I18n.tr("Connect once: every agent uses whichever model runs. Revert puts their settings back exactly.")
+        Pill { text: I18n.plural(page.backend.agents.length, "%1 coding agent", "%1 coding agents"); kind: "neutral" }
     }
 
     Card {
         Layout.fillWidth: true
         padding: 16
-        Text { text: "One local endpoint for every agent"; color: Theme.text; font.family: Theme.font; font.pixelSize: Theme.sizeNav; font.weight: Font.Bold }
+        Text { text: I18n.tr("One local endpoint for every agent"); color: Theme.text; font.family: Theme.font; font.pixelSize: Theme.sizeNav; font.weight: Font.Bold }
         Text {
-            text: "http://127.0.0.1:8090/v1 · model local → " + (page.current ? page.current.served_name : "no model running yet")
+            text: I18n.tr("%1 · model local → %2", "http://127.0.0.1:8090/v1",
+                          page.current ? page.current.served_name : I18n.tr("no model running yet"))
             color: Theme.muted; font.family: Theme.mono; font.pixelSize: Theme.sizeControl
         }
     }
 
-    ScrollView {
+    Flickable {
+        id: agentsScroll
         Layout.fillWidth: true
         Layout.fillHeight: true
-        contentWidth: availableWidth
+        contentWidth: width
+        contentHeight: agentsCol.implicitHeight
+        flickableDirection: Flickable.VerticalFlick
+        boundsBehavior: Flickable.StopAtBounds
         clip: true
+        ScrollBar.vertical: RScrollBar {}
         ColumnLayout {
-            width: parent.width
+            id: agentsCol
+            width: agentsScroll.width
             spacing: 12
             GridLayout {
                 columns: 2
@@ -53,6 +60,8 @@ ColumnLayout {
                         id: a
                         required property var modelData
                         readonly property var command: Logic.launchArgs(modelData.id)
+                        readonly property string displayName: modelData.id === "codesphere" ? I18n.tr("Raytone AI") : modelData.name
+                        readonly property bool workspaceOnly: modelData.web_only === true
                         // === true, like every other bool read off a row in this app: a row the CLI
                         // has no adapter to ask used to omit this key, which reaches QML as
                         // undefined, fails to assign to bool, and leaves a button at its default --
@@ -60,6 +69,7 @@ ColumnLayout {
                         // PATH, so a checkout's QML can still meet an older installed CLI. Reading
                         // it once here makes the destructive button fail closed instead.
                         readonly property bool connected: modelData.connected === true
+                        readonly property bool canOpen: modelData.web === true || command !== null
                         Layout.fillWidth: true
                         Layout.preferredWidth: 1
                         padding: 16
@@ -68,53 +78,54 @@ ColumnLayout {
                             ColumnLayout {
                                 spacing: 6
                                 Layout.fillWidth: true
-                                Text { text: a.modelData.name; color: Theme.text; font.family: Theme.font; font.pixelSize: Theme.sizeCard; font.weight: Font.Bold }
+                                Text {
+                                    text: a.displayName; color: Theme.text; font.family: Theme.font
+                                    font.pixelSize: Theme.sizeCard; font.weight: Font.Bold
+                                    Layout.fillWidth: true; wrapMode: Text.Wrap; horizontalAlignment: Text.AlignLeft
+                                }
                                 // Nothing of a web-only entry is configured here, so "Connected"
                                 // would be a claim about a state that does not exist: say what it is.
                                 Pill {
-                                    visible: a.modelData.web_only !== true
-                                    text: a.connected ? "Connected" : "Not connected"
+                                    visible: !a.workspaceOnly
+                                    text: a.connected ? I18n.tr("Connected") : I18n.tr("Not connected")
                                     kind: a.connected ? "ready" : "neutral"
                                 }
                                 Text {
-                                    visible: a.modelData.web_only === true
-                                    text: a.modelData.note
+                                    visible: a.workspaceOnly
+                                    text: a.modelData.id === "codesphere" ? I18n.tr("This machine's workspace") : I18n.tr(a.modelData.note || "")
                                     color: Theme.muted; font.family: Theme.font; font.pixelSize: Theme.sizeCaption
                                     wrapMode: Text.Wrap
                                     Layout.fillWidth: true
                                 }
                             }
-                            Item { Layout.fillWidth: true }
                             RButton {
-                                visible: a.connected && a.modelData.web_only !== true
-                                text: "Revert"
+                                visible: a.connected && !a.workspaceOnly
+                                text: I18n.tr("Revert")
                                 enabled: page.backend.busy === ""
-                                onClicked: page.backend.act("agent:" + a.modelData.id, ["agent", "revert", a.modelData.id, "--json"], a.modelData.name + " settings restored")
+                                onClicked: page.backend.act("agent:" + a.modelData.id, ["agent", "revert", a.modelData.id, "--json"], "%1 settings restored", a.modelData.name)
                             }
                             RButton {
-                                visible: a.connected && a.command !== null && a.modelData.web_only !== true
-                                text: a.modelData.web ? "TUI" : "Launch"
-                                onClicked: page.backend.launchAgent(a.command)
-                            }
-                            RButton {
-                                // the only button a web-only entry has, so it is the primary one
-                                visible: a.modelData.web === true && (a.modelData.web_only === true || a.connected)
-                                variant: a.modelData.web_only === true ? "primary" : "secondary"
-                                text: "Web"
-                                onClicked: page.backend.launchWeb(a.modelData.id)
-                            }
-                            RButton {
-                                visible: a.modelData.connectable === true && !a.connected
-                                variant: "primary"
-                                text: page.backend.busy === "agent:" + a.modelData.id ? "Connecting…" : "Connect"
+                                visible: a.workspaceOnly || (a.connected ? a.canOpen : a.modelData.connectable === true)
+                                variant: a.connected ? "secondary" : "primary"
+                                text: !a.connected && page.backend.busy === "agent:" + a.modelData.id
+                                      ? I18n.tr("Connecting…") : I18n.tr("Connect")
+                                Accessible.name: I18n.tr("Connect to %1", a.displayName)
                                 enabled: page.backend.busy === ""
-                                onClicked: page.backend.act("agent:" + a.modelData.id, ["agent", "connect", a.modelData.id, "--json"], a.modelData.name + " connected")
+                                onClicked: {
+                                    if (a.workspaceOnly || (a.connected && a.modelData.web === true))
+                                        page.backend.launchWeb(a.modelData.id)
+                                    else if (a.connected)
+                                        page.backend.launchAgent(a.command)
+                                    else
+                                        page.backend.act("agent:" + a.modelData.id, ["agent", "connect", a.modelData.id, "--json"],
+                                                         "%1 connected", a.displayName)
+                                }
                             }
                         }
                     }
                 }
             }
-            Text { text: "Supported later"; color: Theme.text; font.family: Theme.font; font.pixelSize: Theme.sizeNav; font.weight: Font.Bold; topPadding: 6 }
+            Text { text: I18n.tr("Supported later"); color: Theme.text; font.family: Theme.font; font.pixelSize: Theme.sizeNav; font.weight: Font.Bold; topPadding: 6 }
             GridLayout {
                 columns: 3
                 columnSpacing: 12
@@ -128,11 +139,11 @@ ColumnLayout {
                         Layout.preferredWidth: 1
                         padding: 14
                         Text { text: modelData.name; color: Theme.text; font.family: Theme.font; font.pixelSize: Theme.sizeNav; font.weight: Font.Bold }
-                        Text { text: modelData.note || "Connection support planned"; color: Theme.muted; font.family: Theme.font; font.pixelSize: Theme.sizeCaption; wrapMode: Text.Wrap; Layout.fillWidth: true }
+                        Text { text: I18n.tr(modelData.note || "Connection support planned"); color: Theme.muted; font.family: Theme.font; font.pixelSize: Theme.sizeCaption; wrapMode: Text.Wrap; Layout.fillWidth: true }
                     }
                 }
             }
-            Text { text: "Unavailable"; color: Theme.text; font.family: Theme.font; font.pixelSize: Theme.sizeNav; font.weight: Font.Bold; topPadding: 6 }
+            Text { text: I18n.tr("Unavailable"); color: Theme.text; font.family: Theme.font; font.pixelSize: Theme.sizeNav; font.weight: Font.Bold; topPadding: 6 }
             GridLayout {
                 columns: 3
                 columnSpacing: 12
@@ -147,7 +158,7 @@ ColumnLayout {
                         padding: 14
                         color: Theme.raised
                         Text { text: modelData.name; color: Theme.text; font.family: Theme.font; font.pixelSize: Theme.sizeNav; font.weight: Font.Bold }
-                        Text { text: modelData.reason; color: Theme.muted; font.family: Theme.font; font.pixelSize: Theme.sizeCaption; wrapMode: Text.Wrap; Layout.fillWidth: true }
+                        Text { text: I18n.tr(modelData.reason || ""); color: Theme.muted; font.family: Theme.font; font.pixelSize: Theme.sizeCaption; wrapMode: Text.Wrap; Layout.fillWidth: true }
                     }
                 }
             }

@@ -30,14 +30,14 @@ ColumnLayout {
     }
 
     PageHeader {
-        title: "Local models"
-        subtitle: "Everything in the model store, at the commits you downloaded."
-        Pill { text: page.backend.models.length + " models"; kind: "neutral" }
+        title: I18n.tr("Local models")
+        subtitle: I18n.tr("Everything in the model store, at the commits you downloaded.")
+        Pill { text: I18n.plural(page.backend.models.length, "%1 model", "%1 models"); kind: "neutral" }
     }
 
     Text {
         visible: page.backend.models.length === 0
-        text: "Your model store is empty. Find a model on Discover, or download a recipe."
+        text: I18n.tr("Your model store is empty. Find a model on Discover, or download a recipe.")
         color: Theme.muted
         font.family: Theme.font
         font.pixelSize: Theme.sizeBody
@@ -56,14 +56,14 @@ ColumnLayout {
             anchors.margins: 1
             clip: true
             model: page.backend.models
-            ScrollBar.vertical: ScrollBar {}
+            ScrollBar.vertical: RScrollBar {}
             delegate: Rectangle {
                 id: row
                 required property var modelData
                 required property int index
-                readonly property string state: Logic.modelState(modelData)
+                readonly property var storeState: Logic.modelState(modelData)
                 readonly property bool draft: modelData.role === "draft"
-                readonly property bool runnable: state === "ready" && !draft
+                readonly property bool runnable: storeState.kind === "ready" && !draft
                                                  && (modelData.format === "safetensors" || (modelData.format === "gguf" && Logic.ggufFiles(modelData) !== null))
                 width: list.width
                 implicitHeight: 64
@@ -77,7 +77,7 @@ ColumnLayout {
                     ColumnLayout {
                         spacing: 2
                         Layout.fillWidth: true
-                        Text { text: Logic.modelName(row.modelData.repo); color: Theme.text; font.family: Theme.font; font.pixelSize: Theme.sizeNav; font.weight: Font.DemiBold; elide: Text.ElideRight; Layout.fillWidth: true }
+                        Text { text: Logic.modelName(row.modelData.repo); color: Theme.text; font.family: Theme.font; font.pixelSize: Theme.sizeNav; font.weight: Font.DemiBold; elide: Text.ElideRight; Layout.fillWidth: true; horizontalAlignment: Text.AlignLeft }
                         Text {
                             text: Logic.repoOrg(row.modelData.repo) + " · " + Logic.shortRev(row.modelData.revision)
                             color: Theme.muted; font.family: Theme.mono; font.pixelSize: Theme.sizeCaption
@@ -85,31 +85,35 @@ ColumnLayout {
                     }
                     Text { text: Logic.gib(row.modelData.size); color: Theme.text; font.family: Theme.font; font.pixelSize: Theme.sizeControl; Layout.preferredWidth: 80; horizontalAlignment: Text.AlignRight }
                     Text { text: row.modelData.format; color: Theme.muted; font.family: Theme.font; font.pixelSize: Theme.sizeControl; Layout.preferredWidth: 78 }
-                    Text { text: row.modelData.quant || "Not specified"; color: Theme.muted; font.family: Theme.font; font.pixelSize: Theme.sizeControl; Layout.preferredWidth: 118; elide: Text.ElideRight }
+                    Text { text: row.modelData.quant || I18n.tr("Not specified"); color: Theme.muted; font.family: Theme.font; font.pixelSize: Theme.sizeControl; Layout.preferredWidth: 118; elide: Text.ElideRight }
                     Pill {
-                        text: row.draft ? "draft" : row.state
-                        kind: row.draft ? "neutral" : row.state === "ready" ? "ready" : row.state === "unverified" ? "neutral" : "pending"
+                        text: row.draft ? I18n.tr("draft")
+                            : row.storeState.percent === undefined ? I18n.tr(row.storeState.kind)
+                            : row.storeState.kind === "downloading" ? I18n.tr("downloading %1%", row.storeState.percent)
+                            : I18n.tr("incomplete %1%", row.storeState.percent)
+                        kind: row.draft ? "neutral" : row.storeState.kind === "ready" ? "ready"
+                            : row.storeState.kind === "unverified" ? "neutral" : "pending"
                         Layout.preferredWidth: 110
                     }
                     RButton {
                         dense: true
                         variant: "primary"
-                        text: page.backend.busy === "run:" + row.modelData.repo ? "Starting…" : "Run"
+                        text: page.backend.busy === "run:" + row.modelData.repo ? I18n.tr("Starting…") : I18n.tr("Run")
                         enabled: row.runnable && page.backend.busy === ""
                         ToolTip.visible: hovered && !row.runnable
-                        ToolTip.text: row.draft ? "A speculative-decoding draft: it runs inside a recipe, next to its model"
-                                    : row.modelData.format === "gguf" ? "No GGUF model file in this download"
+                        ToolTip.text: row.draft ? I18n.tr("A speculative-decoding draft: it runs inside a recipe, next to its model")
+                                    : row.modelData.format === "gguf" ? I18n.tr("No GGUF model file in this download")
                                     // Z-Image Turbo is text-to-image, not video: what these have in
                                     // common is the engine, and ComfyUI needs a workflow to be any use.
                                     // The app drives one from a recipe, and Apply is how a recipe starts.
-                                    : row.modelData.format === "diffusion" ? "Start this diffusion model with Apply, on Recipes"
-                                    : "Not downloaded completely"
-                        onClicked: page.backend.act("run:" + row.modelData.repo, page.runArgs(row.modelData), "Starting " + Logic.modelName(row.modelData.repo))
+                                    : row.modelData.format === "diffusion" ? I18n.tr("Start this diffusion model with Apply, on Recipes")
+                                    : I18n.tr("Not downloaded completely")
+                        onClicked: page.backend.act("run:" + row.modelData.repo, page.runArgs(row.modelData), "Starting %1", Logic.modelName(row.modelData.repo))
                     }
                     RButton {
                         dense: true
                         variant: "danger"
-                        text: "Delete"
+                        text: I18n.tr("Delete")
                         enabled: page.backend.busy === ""
                         onClicked: { page.pendingDelete = row.modelData; confirm.open() }
                     }
@@ -123,7 +127,7 @@ ColumnLayout {
         Layout.fillWidth: true
         visible: page.backend.ollamaModels.length > 0
         spacing: 6
-        Text { text: "OLLAMA LIBRARY"; color: Theme.muted; font.family: Theme.font; font.pixelSize: Theme.sizeDense; font.weight: Font.Bold; font.letterSpacing: 1.4 }
+        Text { text: I18n.tr("OLLAMA LIBRARY"); color: Theme.muted; font.family: Theme.font; font.pixelSize: Theme.sizeDense; font.weight: Font.Bold; font.letterSpacing: I18n.rightToLeft ? 0 : 1.4 }
         ListView {
             id: olist
             Layout.fillWidth: true
@@ -131,25 +135,25 @@ ColumnLayout {
             clip: true
             spacing: 2
             model: page.backend.ollamaModels
-            ScrollBar.vertical: ScrollBar {}
+            ScrollBar.vertical: RScrollBar {}
             delegate: RowLayout {
                 id: orow
                 required property var modelData
                 width: olist.width
                 height: 36
                 spacing: 14
-                Text { text: orow.modelData.name; color: Theme.text; font.family: Theme.font; font.pixelSize: Theme.sizeNav; font.weight: Font.DemiBold; Layout.fillWidth: true; elide: Text.ElideRight }
+                Text { text: orow.modelData.name; color: Theme.text; font.family: Theme.font; font.pixelSize: Theme.sizeNav; font.weight: Font.DemiBold; Layout.fillWidth: true; elide: Text.ElideRight; horizontalAlignment: Text.AlignLeft }
                 Text { text: Logic.gib(orow.modelData.size); color: Theme.text; font.family: Theme.font; font.pixelSize: Theme.sizeControl; Layout.preferredWidth: 80; horizontalAlignment: Text.AlignRight }
                 Text { text: (orow.modelData.parameters || "") + " " + (orow.modelData.quant || ""); color: Theme.muted; font.family: Theme.font; font.pixelSize: Theme.sizeControl; Layout.preferredWidth: 118 }
-                Pill { text: orow.modelData.loaded ? "running" : "on disk"; kind: orow.modelData.loaded ? "ready" : "neutral"; Layout.preferredWidth: 110 }
+                Pill { text: orow.modelData.loaded ? I18n.tr("running") : I18n.tr("on disk"); kind: orow.modelData.loaded ? "ready" : "neutral"; Layout.preferredWidth: 110 }
                 RButton {
                     dense: true
                     variant: orow.modelData.loaded ? "danger" : "primary"
-                    text: page.backend.busy === "ollama:" + orow.modelData.name ? "…" : (orow.modelData.loaded ? "Stop" : "Run")
+                    text: page.backend.busy === "ollama:" + orow.modelData.name ? "…" : (orow.modelData.loaded ? I18n.tr("Stop") : I18n.tr("Run"))
                     enabled: page.backend.busy === ""
                     onClicked: page.backend.act("ollama:" + orow.modelData.name,
                                                 ["ollama", orow.modelData.loaded ? "stop" : "run", orow.modelData.name, "--json"],
-                                                (orow.modelData.loaded ? "Stopped " : "Running ") + orow.modelData.name)
+                                                orow.modelData.loaded ? "Stopped %1" : "Running %1", orow.modelData.name)
                 }
             }
         }
@@ -160,19 +164,23 @@ ColumnLayout {
         modal: true
         anchors.centerIn: Overlay.overlay
         width: 460
-        title: "Delete this model?"
-        standardButtons: Dialog.Cancel | Dialog.Ok
+        title: I18n.tr("Delete this model?")
         background: Rectangle { radius: Theme.radiusCard; color: Theme.surface; border.color: Theme.border }
-        header: Text { text: "Delete this model?"; color: Theme.text; font.family: Theme.font; font.pixelSize: Theme.sizeCard; font.weight: Font.Bold; padding: 20 }
+        header: Text { text: I18n.tr("Delete this model?"); color: Theme.text; font.family: Theme.font; font.pixelSize: Theme.sizeCard; font.weight: Font.Bold; padding: 20 }
         contentItem: Text {
-            text: page.pendingDelete ? page.pendingDelete.repo + " at " + Logic.shortRev(page.pendingDelete.revision)
-                                       + "\n" + Logic.gib(page.pendingDelete.size) + " will be freed. Running instances keep it until they stop."
-                                     : ""
+            text: page.pendingDelete ? I18n.tr("%1 at %2\n%3 will be freed. Running instances keep it until they stop.",
+                                              page.pendingDelete.repo, Logic.shortRev(page.pendingDelete.revision),
+                                              Logic.gib(page.pendingDelete.size)) : ""
             color: Theme.muted; font.family: Theme.font; font.pixelSize: Theme.sizeBody; wrapMode: Text.Wrap; padding: 20
+        }
+        footer: DialogButtonBox {
+            alignment: Qt.AlignRight
+            RButton { text: I18n.tr("Cancel"); DialogButtonBox.buttonRole: DialogButtonBox.RejectRole }
+            RButton { text: I18n.tr("Delete"); variant: "danger"; DialogButtonBox.buttonRole: DialogButtonBox.AcceptRole }
         }
         // this revision only, as the dialog says; other revisions of the repo stay
         onAccepted: if (page.pendingDelete) page.backend.act("delete:" + page.pendingDelete.repo,
                                                            ["delete", page.pendingDelete.repo + "@" + page.pendingDelete.revision, "--json"],
-                                                           "Deleted " + Logic.repoName(page.pendingDelete.repo))
+                                                           "Deleted %1", Logic.repoName(page.pendingDelete.repo))
     }
 }

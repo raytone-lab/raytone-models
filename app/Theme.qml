@@ -3,6 +3,7 @@ pragma Singleton
 import QtQuick
 import Quickshell
 import Quickshell.Io
+import "."
 
 // Raytone Models tokens (design/DESIGN.md), dark or light as the current Omarchy theme declares.
 QtObject {
@@ -29,8 +30,9 @@ QtObject {
     readonly property color errorText: dark ? "#F4B3B8" : "#9E3547"
     readonly property color errorFill: dark ? "#432C3C" : "#FBE9EC"
 
-    // No font download: Inter when installed, then the platform's sans (with its CJK fallback).
-    readonly property string font: Qt.fontFamilies().indexOf("Inter") >= 0 ? "Inter"
+    // Use the installed Arabic UI face when available, with the platform fallback for other scripts.
+    readonly property string font: I18n.rightToLeft && Qt.fontFamilies().includes("Noto Sans Arabic") ? "Noto Sans Arabic"
+                                 : Qt.fontFamilies().indexOf("Inter") >= 0 ? "Inter"
                                  : (Qt.fontFamilies().indexOf("Noto Sans") >= 0 ? "Noto Sans" : "sans-serif")
     readonly property string mono: Qt.fontFamilies().indexOf("JetBrainsMono Nerd Font") >= 0 ? "JetBrainsMono Nerd Font"
                                  : "monospace"

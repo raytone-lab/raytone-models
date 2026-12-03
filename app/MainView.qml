@@ -11,10 +11,21 @@ Rectangle {
     property var backend
     property int current: 0
     color: Theme.background
+    // Keep the same control positions in every language. Text items shape their own content.
+    LayoutMirroring.enabled: false
+    LayoutMirroring.childrenInherit: true
     readonly property var pages: [
-        { label: "Recipes", icon: "recipes" }, { label: "Local models", icon: "models" }, { label: "Discover", icon: "discover" },
-        { label: "Running", icon: "running" }, { label: "Chat", icon: "chat" }, { label: "Video", icon: "video" },
-        { label: "Agents", icon: "agents" }, { label: "Engines", icon: "engines" }]
+        { label: I18n.tr("Recipes"), icon: "recipes" }, { label: I18n.tr("Local models"), icon: "models" }, { label: I18n.tr("Discover"), icon: "discover" },
+        { label: I18n.tr("Running"), icon: "running" }, { label: I18n.tr("Chat"), icon: "chat" }, { label: I18n.tr("Video"), icon: "video" },
+        { label: I18n.tr("Agents"), icon: "agents" }, { label: I18n.tr("Engines"), icon: "engines" }]
+
+    component PageScroll: Flickable {
+        contentWidth: width
+        contentHeight: contentItem.childrenRect.height
+        flickableDirection: Flickable.VerticalFlick
+        boundsBehavior: Flickable.StopAtBounds
+        clip: true
+    }
 
     RowLayout {
         anchors.fill: parent
@@ -37,24 +48,44 @@ Rectangle {
                     Layout.leftMargin: 10
                     Accessible.name: "Raytone"
                 }
-                Text { text: "AI LAB / MODELS"; color: Theme.muted; font.family: Theme.font; font.pixelSize: Theme.sizeDense; font.letterSpacing: 2.6; Layout.leftMargin: 12; Layout.bottomMargin: 22; Layout.topMargin: 4 }
-                Repeater {
-                    model: view.pages
-                    delegate: NavItem {
-                        required property var modelData
-                        required property int index
-                        label: modelData.label
-                        current: view.current === index
-                        icon: Qt.resolvedUrl("icons/" + modelData.icon + "-" + (current ? "active" : (Theme.dark ? "dark" : "light")) + ".svg")
-                        onClicked: view.current = index
+                Text { text: I18n.tr("AI LAB / MODELS"); color: Theme.muted; font.family: Theme.font; font.pixelSize: Theme.sizeDense; font.letterSpacing: I18n.rightToLeft ? 0 : 2.6; Layout.leftMargin: 12; Layout.bottomMargin: 22; Layout.topMargin: 4 }
+                PageScroll {
+                    id: navScroll
+                    Layout.fillWidth: true
+                    Layout.fillHeight: true
+                    Column {
+                        width: navScroll.width
+                        spacing: 7
+                        Repeater {
+                            model: view.pages
+                            delegate: NavItem {
+                                required property var modelData
+                                required property int index
+                                width: navScroll.width
+                                label: modelData.label
+                                current: view.current === index
+                                icon: Qt.resolvedUrl("icons/" + modelData.icon + "-" + (current ? "active" : (Theme.dark ? "dark" : "light")) + ".svg")
+                                onClicked: view.current = index
+                            }
+                        }
                     }
                 }
-                Item { Layout.fillHeight: true }
                 Rectangle { Layout.fillWidth: true; height: 1; color: Theme.border; opacity: 0.6 }
-                Text { text: "LOCAL WORKSPACE"; color: Theme.muted; font.family: Theme.font; font.pixelSize: Theme.sizeDense; font.letterSpacing: 1.2; Layout.topMargin: 8 }
+                Text { text: I18n.tr("LOCAL WORKSPACE"); color: Theme.muted; font.family: Theme.font; font.pixelSize: Theme.sizeDense; font.letterSpacing: I18n.rightToLeft ? 0 : 1.2; Layout.topMargin: 8 }
                 Text {
-                    text: view.backend.stats ? Math.round(view.backend.stats.memory.total / 1073741824) + " GiB unified memory" : "Unified memory"
+                    text: view.backend.stats ? I18n.tr("%1 GiB unified memory", Math.round(view.backend.stats.memory.total / 1073741824))
+                                             : I18n.tr("Unified memory")
                     color: Theme.muted; font.family: Theme.font; font.pixelSize: Theme.sizeCaption
+                }
+                RComboBox {
+                    objectName: "languageSelector"
+                    model: I18n.languages.map(option => option.label)
+                    currentIndex: I18n.languages.findIndex(option => option.code === I18n.language)
+                    Layout.preferredWidth: 116
+                    Layout.topMargin: 3
+                    openAbove: true
+                    Accessible.name: I18n.tr("Interface language")
+                    onActivated: index => I18n.select(I18n.languages[index].code)
                 }
             }
         }
@@ -67,11 +98,35 @@ Rectangle {
             RecipesPage { backend: view.backend }
             ModelsPage { backend: view.backend }
             DiscoverPage { backend: view.backend }
-            RunningPage { backend: view.backend }
+            PageScroll {
+                id: runningScroll
+                ScrollBar.vertical: RScrollBar {}
+                RunningPage {
+                    backend: view.backend
+                    width: runningScroll.width
+                    height: Math.max(implicitHeight, runningScroll.height)
+                }
+            }
             ChatPage { backend: view.backend }
-            VideoPage { backend: view.backend }
+            PageScroll {
+                id: videoScroll
+                ScrollBar.vertical: RScrollBar {}
+                VideoPage {
+                    backend: view.backend
+                    width: videoScroll.width
+                    height: Math.max(implicitHeight, videoScroll.height)
+                }
+            }
             AgentsPage { backend: view.backend }
-            EnginesPage { backend: view.backend }
+            PageScroll {
+                id: enginesScroll
+                ScrollBar.vertical: RScrollBar {}
+                EnginesPage {
+                    backend: view.backend
+                    width: enginesScroll.width
+                    height: Math.max(implicitHeight, enginesScroll.height)
+                }
+            }
         }
     }
 
@@ -79,7 +134,7 @@ Rectangle {
         anchors.right: parent.right
         anchors.bottom: parent.bottom
         anchors.margins: 20
-        message: view.backend.notice
-        onDismissed: view.backend.notice = ""
+        message: I18n.tr(...view.backend.notice)
+        onDismissed: view.backend.notice = []
     }
 }

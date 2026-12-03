@@ -9,7 +9,7 @@ ColumnLayout {
     id: page
     property var backend
     property bool streaming: false
-    property string lastStats: ""
+    property var lastStats: []
     readonly property var ready: Logic.chatModels(page.backend.instances)
     spacing: 14
 
@@ -24,7 +24,7 @@ ColumnLayout {
         messages.append({ role: "assistant", content: "" })
         input.text = ""
         streaming = true
-        lastStats = ""
+        lastStats = []
         page.backend.chat(page.ready[model.currentIndex].served_name, history)
     }
 
@@ -40,8 +40,9 @@ ColumnLayout {
             page.streaming = false
             var u = summary.usage || {}
             var gen = summary.seconds - (summary.first_token_seconds || 0)
-            page.lastStats = (u.completion_tokens || 0) + " tokens · first token " + (summary.first_token_seconds || 0).toFixed(2)
-                + " s · " + (gen > 0 ? (u.completion_tokens / gen).toFixed(1) : "—") + " tokens/s"
+            page.lastStats = ["%1 tokens · first token %2 s · %3 tokens/s", u.completion_tokens || 0,
+                              (summary.first_token_seconds || 0).toFixed(2),
+                              gen > 0 ? (u.completion_tokens / gen).toFixed(1) : "—"]
         }
         function onChatEnded() { page.streaming = false }
         function onChatError(message) {
@@ -53,17 +54,17 @@ ColumnLayout {
     }
 
     PageHeader {
-        title: "Chat"
-        subtitle: "Try a running model before you hand it to an agent."
+        title: I18n.tr("Chat")
+        subtitle: I18n.tr("Try a running model before you hand it to an agent.")
         RComboBox {
             id: model
             model: page.ready.map(function (i) { return i.served_name })
             implicitWidth: 260
             enabled: page.ready.length > 0
-            displayText: page.ready.length ? currentText : "No model running"
+            displayText: page.ready.length ? currentText : I18n.tr("No model running")
         }
         // not while a reply streams in: its deltas belong to the conversation on screen
-        RButton { text: "New chat"; enabled: !page.streaming; onClicked: { messages.clear(); page.lastStats = "" } }
+        RButton { text: I18n.tr("New chat"); enabled: !page.streaming; onClicked: { messages.clear(); page.lastStats = [] } }
     }
 
     Rectangle {
@@ -75,7 +76,7 @@ ColumnLayout {
         Text {
             anchors.centerIn: parent
             visible: messages.count === 0
-            text: page.ready.length ? "Ask " + model.currentText + " anything." : "Start a model on Recipes or Local models to chat."
+            text: page.ready.length ? I18n.tr("Ask %1 anything.", model.currentText) : I18n.tr("Start a model on Recipes or Local models to chat.")
             color: Theme.muted; font.family: Theme.font; font.pixelSize: Theme.sizeBody
         }
         ListView {
@@ -85,7 +86,7 @@ ColumnLayout {
             clip: true
             spacing: 14
             model: messages
-            ScrollBar.vertical: ScrollBar {}
+            ScrollBar.vertical: RScrollBar {}
             delegate: Item {
                 id: msg
                 required property string role
@@ -136,25 +137,33 @@ ColumnLayout {
                 anchors.rightMargin: 18
                 anchors.topMargin: 6
                 anchors.bottomMargin: 6
+                contentWidth: availableWidth
+                ScrollBar.vertical.policy: ScrollBar.AlwaysOff
+                ScrollBar.horizontal.policy: ScrollBar.AlwaysOff
                 TextArea {
                     id: input
-                    placeholderText: "Message the model (Enter to send, Shift+Enter for a new line)"
+                    placeholderText: I18n.tr("Message the model (Enter to send, Shift+Enter for a new line)")
                     placeholderTextColor: Theme.muted
                     color: Theme.text
                     font.family: Theme.font
                     font.pixelSize: Theme.sizeNav
                     wrapMode: TextArea.Wrap
                     background: null
-                    Keys.onReturnPressed: function(event) { if (event.modifiers & Qt.ShiftModifier) event.accepted = false; else page.send() }
+                    Keys.onReturnPressed: function(event) {
+                        if (input.inputMethodComposing || (event.modifiers & Qt.ShiftModifier))
+                            event.accepted = false
+                        else
+                            page.send()
+                    }
                 }
             }
         }
         RButton {
             variant: page.streaming ? "danger" : "primary"
-            text: page.streaming ? "Stop" : "Send"
+            text: page.streaming ? I18n.tr("Stop") : I18n.tr("Send")
             enabled: page.streaming || (input.text.trim() !== "" && page.ready.length > 0)
             onClicked: page.streaming ? page.backend.stopChat() : page.send()
         }
     }
-    Text { text: page.lastStats; visible: text !== ""; color: Theme.muted; font.family: Theme.font; font.pixelSize: Theme.sizeCaption }
+    Text { text: I18n.tr(...page.lastStats); visible: text !== ""; color: Theme.muted; font.family: Theme.font; font.pixelSize: Theme.sizeCaption }
 }

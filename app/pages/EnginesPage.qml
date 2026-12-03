@@ -8,16 +8,16 @@ ColumnLayout {
     id: page
     property var backend
     readonly property var about: ({
-        "vllm": "OpenAI and Anthropic APIs, NVFP4 and FP8, speculative decoding. The main engine on the Thor.",
-        "sglang": "Structured generation and fast prefix caching; NVIDIA's Thor build.",
-        "llamacpp": "GGUF models, built for sm_110.",
-        "ollama": "GGUF models with Ollama's own library; runs as a system service.",
-        "comfyui": "Video and image generation (MiniMax-H3)."
+        "vllm": I18n.tr("OpenAI and Anthropic APIs, NVFP4 and FP8, speculative decoding. The main engine on the Thor."),
+        "sglang": I18n.tr("Structured generation and fast prefix caching; NVIDIA's Thor build."),
+        "llamacpp": I18n.tr("GGUF models, built for sm_110."),
+        "ollama": I18n.tr("GGUF models with Ollama's own library; runs as a system service."),
+        "comfyui": I18n.tr("Video and image generation (MiniMax-H3).")
     })
     readonly property var names: ({ "vllm": "vLLM", "sglang": "SGLang", "llamacpp": "llama.cpp", "ollama": "Ollama", "comfyui": "ComfyUI" })
     spacing: 16
 
-    PageHeader { title: "Engines"; subtitle: "What runs the models. Images are pinned by digest; nothing is pulled when an engine starts." }
+    PageHeader { title: I18n.tr("Engines"); subtitle: I18n.tr("What runs the models. Images are pinned by digest; nothing is pulled when an engine starts.") }
 
     Repeater {
         model: page.backend.engines
@@ -41,7 +41,7 @@ ColumnLayout {
                     Text { visible: !!e.modelData.checked; text: e.modelData.checked || ""; color: Theme.muted; font.family: Theme.font; font.pixelSize: Theme.sizeCaption; wrapMode: Text.Wrap; Layout.fillWidth: true }
                 }
                 Item { Layout.fillWidth: true }
-                Pill { text: e.modelData.configured ? "Configured" : "Not configured"; kind: e.modelData.configured ? "ready" : "neutral" }
+                Pill { text: e.modelData.configured ? I18n.tr("Configured") : I18n.tr("Not configured"); kind: e.modelData.configured ? "ready" : "neutral" }
             }
         }
     }

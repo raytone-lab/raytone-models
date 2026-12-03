@@ -17,10 +17,10 @@ ColumnLayout {
     spacing: 18
 
     PageHeader {
-        title: "Recipes"
-        subtitle: "Curated by Raytone AI Lab. Models, engines and parameters tested together on this machine."
+        title: I18n.tr("Recipes")
+        subtitle: I18n.tr("Curated by Raytone AI Lab. Models, engines and parameters tested together on this machine.")
         Pill {
-            text: page.backend.instances.filter(function (i) { return i.ready }).length + " running"
+            text: I18n.tr("%1 running", page.backend.instances.filter(function (i) { return i.ready }).length)
             kind: "ready"
             visible: page.backend.instances.length > 0
         }
@@ -28,19 +28,25 @@ ColumnLayout {
 
     Text {
         visible: page.displayedRecipes.length === 0
-        text: page.backend.refusedRecipes.length ? "No recipe passed its signature check." : "No recipes available."
+        text: page.backend.refusedRecipes.length ? I18n.tr("No recipe passed its signature check.") : I18n.tr("No recipes available.")
         color: Theme.muted
         font.family: Theme.font
         font.pixelSize: Theme.sizeBody
     }
 
-    ScrollView {
+    Flickable {
+        id: recipesScroll
         Layout.fillWidth: true
         Layout.fillHeight: true
-        contentWidth: availableWidth
+        contentWidth: width
+        contentHeight: grid.implicitHeight
+        flickableDirection: Flickable.VerticalFlick
+        boundsBehavior: Flickable.StopAtBounds
         clip: true
+        ScrollBar.vertical: RScrollBar {}
         GridLayout {
-            width: parent.width
+            id: grid
+            width: recipesScroll.width
             columns: 2
             uniformCellWidths: true
             columnSpacing: 16
@@ -51,7 +57,8 @@ ColumnLayout {
                     id: card
                     required property var modelData
                     required property int index
-                    readonly property string displayTitle: modelData.id === page.featuredRecipeId ? "Raytone Text & Video" : modelData.title
+                    readonly property string titleSource: modelData.id === page.featuredRecipeId ? "Raytone Text & Video" : modelData.title
+                    readonly property string displayTitle: I18n.tr(titleSource)
                     readonly property string action: Logic.recipeAction(modelData)
                     readonly property bool fetching: page.backend.fetching[modelData.id] === true
                     readonly property bool changing: page.backend.busy === "recipe:" + modelData.id
@@ -64,19 +71,19 @@ ColumnLayout {
                     RowLayout {
                         Layout.fillWidth: true
                         Text {
-                            text: "RAYTONE AI LAB · SIGNED RECIPE"
+                            text: I18n.tr("RAYTONE AI LAB · SIGNED RECIPE")
                             color: Theme.muted
                             font.family: Theme.font
                             font.pixelSize: Theme.sizeDense
-                            font.letterSpacing: 1.4
+                            font.letterSpacing: I18n.rightToLeft ? 0 : 1.4
                             font.weight: Font.Bold
                             elide: Text.ElideRight
                             Layout.fillWidth: true
                         }
                         Pill {
-                            text: card.changing ? (card.action === "stop" ? "Stopping…" : "Starting…")
-                                : card.modelData.running ? "Running" : card.fetching ? "Downloading…"
-                                : card.action === "conflict" ? "Conflict" : card.action === "apply" ? "Ready" : "Not downloaded"
+                            text: card.changing ? (card.action === "stop" ? I18n.tr("Stopping…") : I18n.tr("Starting…"))
+                                : card.modelData.running ? I18n.tr("Running") : card.fetching ? I18n.tr("Downloading…")
+                                : card.action === "conflict" ? I18n.tr("Conflict") : card.action === "apply" ? I18n.tr("Ready") : I18n.tr("Not downloaded")
                             kind: card.changing || card.fetching ? "pending"
                                 : card.modelData.running ? "ready"
                                 : card.action === "conflict" ? "error" : "neutral"
@@ -106,7 +113,7 @@ ColumnLayout {
                         // Only the featured card shows this, and it runs to 917 characters on the
                         // trio -- a wall of text where the card is meant to be a summary.
                         id: descriptionText
-                        text: card.modelData.description || ""
+                        text: I18n.tr(card.modelData.description || "")
                         visible: text !== "" && card.index === 0
                         color: Theme.muted
                         font.family: Theme.font
@@ -127,7 +134,7 @@ ColumnLayout {
                         // implicit width and the layout cannot shrink it below that, and the
                         // component list is the widest thing on a card (monospace, one entry per
                         // component). Nothing here clips, so it simply drew on top of the next
-                        // card, and the ScrollView pins contentWidth to availableWidth, so there
+                        // card, and the scroller pins contentWidth to the viewport, so there
                         // was no horizontal scroll to reach it either. Narrowing the window made it
                         // worse rather than better: still nothing could shrink, so the memory and
                         // disk figures went off the edge instead.
@@ -145,7 +152,7 @@ ColumnLayout {
                             // makes the list wrap instead of overflow. implicitWidth is the
                             // unwrapped width and does not depend on width, so this is not a loop.
                             width: Math.min(implicitWidth, facts.width)
-                            text: (card.modelData.components || []).map(function (c) { return c.served_name + " / " + c.role }).join("  +  ")
+                            text: (card.modelData.components || []).map(c => I18n.isolate(c.served_name) + " / " + I18n.tr(c.role)).join("  +  ")
                             color: Theme.text
                             font.family: Theme.mono
                             font.pixelSize: Theme.sizeControl
@@ -157,8 +164,8 @@ ColumnLayout {
                         // capped the same way: a Flow does not shrink its children either, so
                         // without this the figures are what hangs over the next card once the row
                         // is narrow enough -- which is the thing this page must not do again
-                        Text { width: Math.min(implicitWidth, facts.width); text: "<b>" + card.modelData.memory_gib + " GiB</b> memory"; textFormat: Text.StyledText; wrapMode: Text.Wrap; color: Theme.text; font.family: Theme.font; font.pixelSize: Theme.sizeBody }
-                        Text { width: Math.min(implicitWidth, facts.width); text: "<b>" + card.modelData.disk_gib + " GiB</b> disk"; textFormat: Text.StyledText; wrapMode: Text.Wrap; color: Theme.text; font.family: Theme.font; font.pixelSize: Theme.sizeBody }
+                        Text { width: Math.min(implicitWidth, facts.width); text: I18n.tr("<b>%1 GiB</b> memory", card.modelData.memory_gib); textFormat: Text.StyledText; wrapMode: Text.Wrap; color: Theme.text; font.family: Theme.font; font.pixelSize: Theme.sizeBody }
+                        Text { width: Math.min(implicitWidth, facts.width); text: I18n.tr("<b>%1 GiB</b> disk", card.modelData.disk_gib); textFormat: Text.StyledText; wrapMode: Text.Wrap; color: Theme.text; font.family: Theme.font; font.pixelSize: Theme.sizeBody }
                     }
                     RowLayout {
                         Layout.fillWidth: true
@@ -166,8 +173,8 @@ ColumnLayout {
                             // Bound the source text so it leaves room for the action control.
                             id: sourceText
                             text: card.action === "conflict"
-                                ? "Another instance serves " + card.modelData.conflicts.join(", ") + ". Stop it on Running to start this recipe."
-                                : (card.modelData.source || "")
+                                ? I18n.tr("Another instance serves %1. Stop it on Running to start this recipe.", card.modelData.conflicts.join(", "))
+                                : I18n.tr(card.modelData.source || "")
                             color: card.action === "conflict" ? Theme.errorText : Theme.muted
                             font.family: Theme.font
                             font.pixelSize: Theme.sizeCaption
@@ -182,7 +189,7 @@ ColumnLayout {
                         RButton {
                             visible: card.action === "download"
                             variant: "primary"
-                            text: card.fetching ? "Downloading…" : "Download"
+                            text: card.fetching ? I18n.tr("Downloading…") : I18n.tr("Download")
                             enabled: page.backend.busy === "" && !card.fetching
                             onClicked: page.backend.fetchRecipe(card.modelData.id)
                         }
@@ -197,12 +204,13 @@ ColumnLayout {
                             implicitHeight: 36
                             padding: 0
                             hoverEnabled: true
+                            ActionHover {}
                             Accessible.role: Accessible.CheckBox
                             Accessible.checkable: true
                             Accessible.checked: checked
-                            Accessible.name: "Run " + card.displayTitle
+                            Accessible.name: I18n.tr("Run %1", card.displayTitle)
                             ToolTip.visible: enabled && (hovered || visualFocus)
-                            ToolTip.text: checked ? "Stop" : "Start"
+                            ToolTip.text: checked ? I18n.tr("Stop") : I18n.tr("Start")
                             background: null
                             contentItem: Item {
                                 Rectangle {
@@ -227,7 +235,7 @@ ColumnLayout {
                             }
                             onClicked: page.backend.act("recipe:" + card.modelData.id,
                                                        ["recipe", card.action, card.modelData.id, "--json"],
-                                                       card.action === "apply" ? "Starting " + card.displayTitle : "Stopped")
+                                                       ...(card.action === "apply" ? ["Starting %1", card.displayTitle] : ["Stopped"]))
                         }
                     }
                 }

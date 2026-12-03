@@ -15,6 +15,7 @@ from raytone_models import video
 class FakeComfy(http.server.ThreadingHTTPServer):
     def __init__(self):
         self.prompts = []
+        self.loras = [video.FILES["lora"]]
         self.polls = 0
         self.fail = None          # node_errors to answer /prompt with
         self.error = None         # an execution error to report in the history
@@ -48,6 +49,10 @@ class FakeComfy(http.server.ThreadingHTTPServer):
 
             def do_GET(self):
                 u = urllib.parse.urlsplit(self.path)
+                if u.path == "/object_info/LoraLoaderModelOnly":
+                    return self.send(200, {"LoraLoaderModelOnly": {"input": {"required": {"lora_name": [outer.loras]}}}})
+                if u.path in ("/object_info/MiniMaxH3SigmaShift", "/object_info/ManualSigmas"):
+                    return self.send(200, {u.path.split("/")[-1]: {"input": {}}})
                 if u.path == "/history/p-1":
                     outer.polls += 1
                     if outer.polls < 3:
@@ -141,6 +146,23 @@ class GenerateTests(unittest.TestCase):
         self.assertEqual(self.lines[0], {"state": "queued", "prompt_id": "p-1"})
         self.assertEqual(self.lines[-1]["done"], str(path))
         self.assertIn("seconds", self.lines[-1])
+
+    def test_timed_out_history_read_keeps_the_queued_prompt(self):
+        from unittest.mock import patch
+        call = video._call
+        timed_out = False
+
+        def busy(base, path, *args, **kwargs):
+            nonlocal timed_out
+            if path.startswith("/history/") and not timed_out:
+                timed_out = True
+                raise TimeoutError("model loading")
+            return call(base, path, *args, **kwargs)
+
+        with patch.object(video, "_call", side_effect=busy):
+            path = video.generate(self.base, video.workflow("a fox"), self.out, poll=0.01, emit=self.lines.append)
+        self.assertTrue(path.is_file())
+        self.assertEqual(len(self.srv.prompts), 1)
 
     def test_a_workflow_comfyui_refuses_is_an_error(self):
         self.srv.fail = {"127": {"errors": [{"message": "Value not in list", "details": "unet_name: x.safetensors"}]}}

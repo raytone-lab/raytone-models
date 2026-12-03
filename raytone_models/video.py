@@ -18,6 +18,21 @@ FILES = {
     "vae": "minimax_h3_video_vae_fp16.safetensors",
     "audio_vae": "minimax_h3_audio_vae_fp32.safetensors",
     "lora": "minimax_h3_fl2v_turbo_8step_v1.0_comfyui_bf16.safetensors",
+    "lora2": "minimax_pi_h3_2step_fl2va_pruned_rank_64_fp16.safetensors",
+    "lora4": "minimax_pi_h3_4step_fl2va_pruned_rank_64_fp16.safetensors",
+}
+# pi-H3 sigma tables. PROVENANCE (do not edit blindly):
+# Extracted 2026-11-25 by spark-D/inference lane with extract_pi_sigmas.py using the REAL
+# validated classes — comfy.model_sampling.ModelSamplingAV + CONST,
+# set_parameters(shift=12.0, audio_shift=3.0) — and piFlow's get_piflow_schedule formula
+# (steps, max_raw_t 0.93 for 2 steps / 0.96 for 4 steps, final_step_size_scale 0.6,
+# min_raw_t 0.0), on ComfyUI 0.45.3 / torch 2.13.0+cu130, MiniMax-H3 int8 convrot base.
+# Validated end-to-end on spark-D (GB10): six-scenario 720p matrix, all assertions green.
+# RE-EXTRACT whenever piFlow schedule params, ComfyUI sampling classes, or the base model
+# change. Values are fed to the core ManualSigmas node (exists since ComfyUI 0.37).
+PI_SIGMAS = {
+    2: "0.99376673,0.86533988,0.0",
+    4: "0.99653977,0.96445131,0.89929742,0.69565219,0.0",
 }
 # 16:9 at H3's sizes, multiples of 32 (768p is the model's native short edge)
 SIZES = {"480p": (864, 480), "768p": (1344, 768)}
@@ -34,13 +49,52 @@ def frames(seconds):
     return n + (5 - n % 17) % 17
 
 
-def workflow(prompt, *, size="480p", seconds=5, seed=0, turbo=True, files=FILES):
+def workflow(prompt, *, size="480p", seconds=5, seed=0, turbo=None, steps=None, files=FILES):
     if not isinstance(prompt, str) or not prompt.strip():
         raise VideoError("describe the video")
     if size not in SIZES:
         raise VideoError(f"size: one of {', '.join(SIZES)}")
     if not 1 <= seconds <= 15:
         raise VideoError("seconds: 1 to 15 (H3 is trained on about 5 to 15)")
+    if turbo is not None and steps is not None:
+        raise VideoError("pass either turbo=... (legacy 8-step) or steps=2/4 (pi-H3), not both")
+    if turbo is None and steps is None:
+        turbo = True
+    if steps is not None:
+        if steps not in PI_SIGMAS:
+            raise VideoError("steps: 2 or 4 (pi-H3)")
+        return _workflow_pi(prompt, size=size, seconds=seconds, seed=seed, steps=steps, files=files)
+    return _workflow_legacy(prompt, size=size, seconds=seconds, seed=seed, turbo=bool(turbo), files=files)
+
+
+def _workflow_pi(prompt, *, size, seconds, seed, steps, files):
+    width, height = SIZES[size]
+    lora = files["lora2"] if steps == 2 else files["lora4"]
+    return {
+        "1": {"class_type": "UNETLoader", "inputs": {"unet_name": files["unet"], "weight_dtype": "default"}},
+        "2": {"class_type": "MiniMaxH3SigmaShift", "inputs": {"model": ["1", 0], "shift_video": 12.0, "shift_audio": 3.0}},
+        "3": {"class_type": "LoraLoaderModelOnly", "inputs": {"model": ["2", 0], "lora_name": lora, "strength_model": 1.0}},
+        "4": {"class_type": "CLIPLoader", "inputs": {"clip_name": files["clip"], "type": "minimax", "device": "default"}},
+        "5": {"class_type": "VAELoader", "inputs": {"vae_name": files["vae"]}},
+        "6": {"class_type": "VAELoader", "inputs": {"vae_name": files["audio_vae"]}},
+        "7": {"class_type": "MiniMaxH3ImageToVideo", "inputs": {"clip": ["4", 0], "vae": ["5", 0], "prompt": prompt,
+                                                                 "width": width, "height": height, "length": frames(seconds)}},
+        "8": {"class_type": "KSamplerSelect", "inputs": {"sampler_name": "euler"}},
+        "9": {"class_type": "ManualSigmas", "inputs": {"sigmas": PI_SIGMAS[steps]}},
+        "10": {"class_type": "BasicGuider", "inputs": {"model": ["3", 0], "conditioning": ["7", 0]}},
+        "11": {"class_type": "RandomNoise", "inputs": {"noise_seed": seed}},
+        "12": {"class_type": "SamplerCustomAdvanced", "inputs": {"noise": ["11", 0], "guider": ["10", 0],
+                                                                  "sampler": ["8", 0], "sigmas": ["9", 0],
+                                                                  "latent_image": ["7", 1]}},
+        "13": {"class_type": "VAEDecode", "inputs": {"samples": ["12", 0], "vae": ["5", 0]}},
+        "14": {"class_type": "VAEDecodeAudio", "inputs": {"samples": ["12", 0], "vae": ["6", 0]}},
+        "15": {"class_type": "CreateVideo", "inputs": {"images": ["13", 0], "audio": ["14", 0], "fps": 24}},
+        "16": {"class_type": "SaveVideo", "inputs": {"video": ["15", 0], "filename_prefix": "video/pi-H3",
+                                                      "format": "auto", "codec": "auto"}},
+    }
+
+
+def _workflow_legacy(prompt, *, size, seconds, seed, turbo, files):
     width, height = SIZES[size]
     model = ["2", 0] if turbo else ["1", 0]
     wf = {
@@ -74,6 +128,25 @@ def _call(base, path, body=None, timeout=30):
                                  {"Content-Type": "application/json"})
     with urllib.request.urlopen(req, timeout=timeout) as r:
         return r.read()
+
+
+def accelerated_steps(base):
+    """Accelerated H3 workflows supported by this instance, fastest first."""
+    loader = "LoraLoaderModelOnly"
+    try:
+        info = json.loads(_call(base, "/object_info/" + loader, timeout=2))
+        names = info[loader]["input"]["required"]["lora_name"][0]
+        if not isinstance(names, list):
+            raise ValueError("invalid LoRA list")
+        pi_steps = [steps for steps in PI_SIGMAS if FILES[f"lora{steps}"] in names]
+        if pi_steps:
+            for node in ("MiniMaxH3SigmaShift", "ManualSigmas"):
+                if node not in json.loads(_call(base, "/object_info/" + node, timeout=2)):
+                    pi_steps = []
+                    break
+        return pi_steps + ([8] if FILES["lora"] in names else [])
+    except (OSError, KeyError, IndexError, TypeError, ValueError) as exc:
+        raise VideoError("Could not read the video model’s generation modes.") from exc
 
 
 def _refusal(e):
@@ -114,6 +187,13 @@ def generate(base, wf, out_dir=OUT_DIR, *, poll=1.0, timeout=3600, emit=print, s
             raise VideoError(f"no video after {timeout} s")
         try:
             h = json.loads(_call(base, f"/history/{urllib.parse.quote(pid)}")).get(pid)
+        except (TimeoutError, urllib.error.URLError) as e:
+            # Loading weights on a busy machine can stall the status endpoint.
+            # The queued prompt still belongs to us. Poll the same ID up to the job deadline.
+            if isinstance(e, TimeoutError) or isinstance(getattr(e, "reason", None), TimeoutError):
+                h = None
+            else:
+                raise VideoError(f"ComfyUI did not answer: {e}") from None
         except (OSError, ValueError) as e:
             raise VideoError(f"ComfyUI did not answer: {e}") from None
         if h:

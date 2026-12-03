@@ -9,6 +9,7 @@ Rectangle {
     color: Theme.raised
     Accessible.role: Accessible.ProgressBar
     Rectangle {
+        anchors.left: parent.left
         width: Math.max(parent.height, parent.width * Math.min(1, Math.max(0, parent.value)))
         height: parent.height
         radius: height / 2
