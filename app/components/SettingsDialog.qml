@@ -8,7 +8,6 @@ Dialog {
     objectName: "settingsDialog"
     required property var backend
     focus: true
-    Accessible.name: I18n.tr("Settings")
     anchors.centerIn: parent
     width: Math.min(parent.width - 40, 440)
     modal: true
@@ -16,6 +15,8 @@ Dialog {
     readonly property var info: settings.backend.updateInfo || ({})
     background: Rectangle { color: Theme.surface; radius: Theme.radiusCard; border.color: Theme.border }
     contentItem: ColumnLayout {
+        Accessible.role: Accessible.Dialog
+        Accessible.name: I18n.tr("Settings")
         spacing: 12
         Text {
             text: I18n.tr("Settings")
