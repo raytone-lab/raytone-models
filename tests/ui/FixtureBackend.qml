@@ -43,6 +43,8 @@ Item {
     signal videoEnded()
 
     function parse(t) { try { return JSON.parse(String(t || "")) } catch (e) { return null } }
+    property string installedVersion: "v0.1.1-rc.3"
+    function refreshInstalledVersion() {}
     property var updateInfo: ({})
     property string updateAction: ""
     property bool updating: false

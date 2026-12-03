@@ -84,12 +84,12 @@ where polkit does not let a remote session in, use `RAYTONE_MODELS_ELEVATE=sudo 
 
 ### Application updates
 
-Install the v0.1.1-rc.2 GitHub prerelease with
-`sudo pacman -U ./raytone-models-0.1.1rc2-1-any.pkg.tar.zst`.
+Install the v0.1.1-rc.3 GitHub prerelease with
+`sudo pacman -U ./raytone-models-0.1.1rc3-1-any.pkg.tar.zst`.
 The rc.1 client checks only stable releases, so this first step is manual.
 Once active requests finish, run `systemctl --user try-restart raytone-models-router` and reopen the app.
 
-**Automatic updates** is enabled by default in Settings (⚙). While the app is open it checks
+Settings (⚙) shows the locally installed version even when offline. **Automatic updates** is enabled by default. While the app is open it checks
 at startup if due and at most once a day. It selects the highest newer beta, RC or stable
 version and installs when idle. Installing the package grants local wheel members permission to run
 only the fixed automatic updater without a password. It independently validates the release source,

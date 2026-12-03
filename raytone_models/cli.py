@@ -557,6 +557,7 @@ def parse(argv):
     for name in ("models", "instances", "agents"):
         sub.add_parser(name).add_argument("--json", action="store_true")
     update = sub.add_parser("update").add_subparsers(dest="action", required=True)
+    update.add_parser("current", help="read the installed package version").add_argument("--json", action="store_true")
     for action in ("check", "install"):
         command = update.add_parser(action)
         command.add_argument("--automatic", action="store_true", help="exclude alpha releases")
@@ -685,7 +686,12 @@ def main(argv=None, env=None):
     try:
         if a.command == "update":
             try:
-                result = updates.check(a.automatic) if a.action == "check" else updates.apply(a.version, a.desktop, a.automatic)
+                if a.action == "current":
+                    result = {"current": updates.installed()}
+                elif a.action == "check":
+                    result = updates.check(a.automatic)
+                else:
+                    result = updates.apply(a.version, a.desktop, a.automatic)
             except activity.BusyError as exc:
                 _print({"status": "busy", "error": str(exc)}, a.json)
                 return 1

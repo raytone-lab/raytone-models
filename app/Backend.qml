@@ -41,6 +41,23 @@ Item {
         try { return JSON.parse(String(text || "")) } catch (e) { return fallback }
     }
 
+    property string installedVersion: ""
+    Component.onCompleted: refreshInstalledVersion()
+    function refreshInstalledVersion() {
+        if (!versionProc.running) versionProc.running = true
+    }
+    Process {
+        id: versionProc
+        command: [root.cli, "update", "current", "--json"]
+        stdout: StdioCollector {
+            waitForEnd: true
+            onStreamFinished: {
+                const result = root.parse(text, {})
+                if (result.current) root.installedVersion = result.current
+            }
+        }
+    }
+
     property var updateInfo: ({})
     property string updateAction: ""
     readonly property bool updating: updateProc.running
@@ -116,6 +133,7 @@ Item {
         onExited: function(code) {
             root.updateInfo = root.parse(updateOutput.text, null) || {
                 status: "error", error: String(updateError.text).trim() || I18n.tr("That did not work (exit %1)", code) }
+            if (root.updateAction === "install") root.refreshInstalledVersion()
             if (root.automaticRequest && root.automaticUpdates) {
                 if (root.updateAction === "check" && root.updateInfo.status === "available") {
                     updatePrefs.pendingVersion = root.updateInfo.version

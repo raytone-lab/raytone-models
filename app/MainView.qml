@@ -104,7 +104,7 @@ Rectangle {
                         verticalAlignment: Text.AlignVCenter
                         font.pixelSize: 18
                         font.underline: activeFocus
-                        color: activeFocus ? Theme.focus : Theme.muted
+                        color: Theme.muted
                         activeFocusOnTab: true
                         Accessible.role: Accessible.Button
                         Accessible.name: I18n.tr("Settings")

@@ -1,4 +1,5 @@
 import QtQuick
+import QtQuick.Templates as T
 import QtQuick.Controls
 import QtQuick.Layouts
 import ".."
@@ -11,23 +12,47 @@ Dialog {
     anchors.centerIn: parent
     width: Math.min(parent.width - 40, 440)
     modal: true
-    padding: 20
+    padding: 24
+    onAboutToShow: backend.refreshInstalledVersion()
+
+    component SettingLabel: Text {
+        Layout.fillWidth: true
+        color: Theme.text
+        font.family: Theme.font
+        font.pixelSize: Theme.sizeBody
+    }
     readonly property var info: settings.backend.updateInfo || ({})
     background: Rectangle { color: Theme.surface; radius: Theme.radiusCard; border.color: Theme.border }
     contentItem: ColumnLayout {
         Accessible.role: Accessible.Dialog
         Accessible.name: I18n.tr("Settings")
-        spacing: 12
-        Text {
-            text: I18n.tr("Settings")
-            color: Theme.text; font.family: Theme.font; font.pixelSize: 22; font.bold: true
+        spacing: 10
+        ColumnLayout {
+            spacing: 4
+            Text {
+                text: I18n.tr("Settings")
+                color: Theme.text; font.family: Theme.font; font.pixelSize: Theme.sizeFeatured; font.bold: true
+            }
+            RowLayout {
+                spacing: 8
+                Text {
+                    text: I18n.tr("Current version")
+                    color: Theme.muted; font.family: Theme.font; font.pixelSize: Theme.sizeControl
+                }
+                Text {
+                    objectName: "installedVersion"
+                    text: settings.backend.installedVersion || I18n.tr("Unavailable")
+                    color: Theme.text; font.family: Theme.mono; font.pixelSize: Theme.sizeControl
+                }
+            }
+        }
+        Rectangle {
+            Layout.fillWidth: true; Layout.topMargin: 4; Layout.bottomMargin: 4
+            implicitHeight: 1; color: Theme.border
         }
         RowLayout {
             Layout.fillWidth: true
-            Text {
-                Layout.fillWidth: true
-                text: I18n.tr("Interface language"); color: Theme.text; font.family: Theme.font
-            }
+            SettingLabel { text: I18n.tr("Interface language") }
             RComboBox {
                 objectName: "languageSelector"
                 model: I18n.languages.map(option => option.label)
@@ -37,28 +62,49 @@ Dialog {
                 onActivated: index => I18n.select(I18n.languages[index].code)
             }
         }
-        Rectangle { Layout.fillWidth: true; implicitHeight: 1; color: Theme.border }
-        RowLayout {
+        T.Switch {
+            id: automaticSwitch
+            objectName: "automaticUpdatesSwitch"
             Layout.fillWidth: true
-            Text {
-                Layout.fillWidth: true
-                text: I18n.tr("Automatic updates"); color: Theme.text; font.family: Theme.font
+            implicitHeight: 36
+            rightPadding: 50
+            text: I18n.tr("Automatic updates")
+            checked: settings.backend.automaticUpdates
+            enabled: !(settings.backend.updating && settings.backend.updateAction === "install")
+            opacity: enabled ? 1 : 0.6
+            focusPolicy: Qt.StrongFocus
+            Accessible.name: text
+            onToggled: settings.backend.setAutomaticUpdates(checked)
+            ActionHover {}
+            contentItem: Text {
+                text: automaticSwitch.text
+                color: Theme.text; font.family: Theme.font; font.pixelSize: Theme.sizeBody
+                verticalAlignment: Text.AlignVCenter
             }
-            Switch {
-                objectName: "automaticUpdatesSwitch"
-                checked: settings.backend.automaticUpdates
-                enabled: !(settings.backend.updating && settings.backend.updateAction === "install")
-                Accessible.name: I18n.tr("Automatic updates")
-                onToggled: settings.backend.setAutomaticUpdates(checked)
-                ActionHover {}
+            indicator: Rectangle {
+                x: automaticSwitch.width - width
+                y: (automaticSwitch.height - height) / 2
+                implicitWidth: 38; implicitHeight: 22
+                radius: height / 2
+                color: automaticSwitch.checked ? Theme.accent : Theme.raised
+                border.color: automaticSwitch.checked ? Theme.accent : Theme.border
+                Rectangle {
+                    width: 14; height: 14; radius: width / 2
+                    x: 4 + automaticSwitch.visualPosition * (parent.width - width - 8)
+                    anchors.verticalCenter: parent.verticalCenter
+                    color: automaticSwitch.checked ? Theme.accentText : Theme.muted
+                }
+                Rectangle {
+                    anchors.fill: parent; anchors.margins: -3
+                    radius: height / 2; color: "transparent"
+                    border.color: Theme.focus
+                    visible: automaticSwitch.visualFocus
+                }
             }
         }
         RowLayout {
             Layout.fillWidth: true
-            Text {
-                Layout.fillWidth: true
-                text: I18n.tr("Software update"); color: Theme.text; font.family: Theme.font
-            }
+            SettingLabel { text: I18n.tr("Software update") }
             RButton {
                 objectName: "checkUpdates"
                 text: I18n.tr("Check for updates")
@@ -76,10 +122,10 @@ Dialog {
                 if (settings.backend.updating)
                     return settings.backend.updateAction === "install" ? I18n.tr("Installing…") : I18n.tr("Checking…")
                 if (info.status === "available")
-                    return I18n.tr("%1 → %2 · %3 MiB", info.current, info.version, (info.size / 1048576).toFixed(1))
+                    return I18n.tr("Available: %1 · %2 MiB", info.version, (info.size / 1048576).toFixed(1))
                 if (info.status === "installed") return I18n.tr("Installed %1", info.current)
-                if (info.status === "current") return I18n.tr("Up to date · %1", info.current)
-                if (info.status === "unpublished") return I18n.tr("Installed %1 · No matching release yet", info.current)
+                if (info.status === "current") return I18n.tr("Up to date")
+                if (info.status === "unpublished") return I18n.tr("No matching release yet")
                 return info.error || ""
             }
         }
