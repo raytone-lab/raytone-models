@@ -96,24 +96,22 @@ Rectangle {
                         }
                     }
                     Text {
-                        id: settingsLink
-                        objectName: "settingsLink"
-                        text: I18n.tr("Settings")
-                        font.family: Theme.font
-                        font.pixelSize: Theme.sizeControl
-                        font.underline: activeFocus || hover.hovered
-                        color: activeFocus ? Theme.focus : hover.hovered ? Theme.text : Theme.muted
-                        topPadding: 10; bottomPadding: 10
-                        leftPadding: 4; rightPadding: 4
+                        id: settingsGlyph
+                        objectName: "settingsGlyph"
+                        text: "\u2699\uFE0E"
+                        font.family: "Noto Sans Symbols"
+                        font.pixelSize: 18
+                        font.underline: activeFocus
+                        color: activeFocus ? Theme.focus : Theme.muted
                         activeFocusOnTab: true
-                        Accessible.role: Accessible.Link
-                        Accessible.name: text
+                        Accessible.role: Accessible.Button
+                        Accessible.name: I18n.tr("Settings")
                         Accessible.onPressAction: settings.open()
                         Keys.onReturnPressed: event => { settings.open(); event.accepted = true }
                         Keys.onEnterPressed: event => { settings.open(); event.accepted = true }
                         Keys.onSpacePressed: event => { settings.open(); event.accepted = true }
-                        ActionHover { id: hover }
-                        TapHandler { onTapped: settings.open() }
+                        ActionHover {}
+                        TapHandler { margin: 3; onTapped: settings.open() }
                     }
                 }
             }
@@ -162,7 +160,7 @@ Rectangle {
     SettingsDialog {
         id: settings
         backend: view.backend
-        onClosed: settingsLink.forceActiveFocus()
+        onClosed: settingsGlyph.forceActiveFocus()
     }
 
     Toast {
