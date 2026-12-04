@@ -10,10 +10,15 @@ from raytone_models import recipes
 ROOT = pathlib.Path(__file__).resolve().parents[1]
 
 
+def shipped_recipes():
+    directory = ROOT / "recipes"
+    return sorted(directory.glob("*.json")) + sorted((directory / "kit").glob("*.json"))
+
+
 class ShippedRecipesTests(unittest.TestCase):
     @unittest.skipUnless(shutil.which("ssh-keygen"), "no ssh-keygen")
     def test_every_shipped_recipe_is_signed_and_valid(self):
-        files = sorted((ROOT / "recipes").glob("*.json"))
+        files = shipped_recipes()
         self.assertTrue(files)
         for f in files:
             with self.subTest(f.name):
@@ -29,8 +34,7 @@ class ShippedRecipesTests(unittest.TestCase):
         """memory_gib on a component becomes `docker --memory`, so the caps are what actually
         bounds a recipe. If every component names one, they have to fit what the recipe asks the
         machine for -- otherwise the number on the Recipes page is not the number enforced."""
-        files = (sorted((ROOT / "recipes").glob("*.json"))
-                 + sorted((ROOT / "recipes" / "drafts").glob("*.json")))
+        files = shipped_recipes() + sorted((ROOT / "recipes" / "drafts").glob("*.json"))
         self.assertTrue(files)
         checked = []
         for f in files:

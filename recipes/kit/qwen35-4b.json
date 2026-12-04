@@ -1,0 +1,34 @@
+{
+  "schema": 1,
+  "id": "qwen35-4b",
+  "title": "Qwen3.5 4B (bf16)",
+  "description": "Small chat; board gmu 0.45 (C4 106.8 / C8 201.1).",
+  "platforms": [
+    "spark-n1x"
+  ],
+  "requires": {
+    "memory_gib": 24,
+    "disk_gib": 10
+  },
+  "source": "weights from the LLM disk (spark leaderboard-verified); args per the 2026-11-30 measured board",
+  "components": [
+    {
+      "role": "chat",
+      "served_name": "qwen3.5-4b",
+      "model": {
+        "repo": "Qwen/Qwen3.5-4B",
+        "revision": "227fdbeb5bbe769a016a8dcae9fc2f5e849d148a"
+      },
+      "engine": "vllm",
+      "image": "raytone/vllm-inkling2@local",
+      "args": {
+        "gpu-memory-utilization": 0.45
+      },
+      "env": {},
+      "memory_gib": 24
+    }
+  ],
+  "agents": {
+    "default_model": "qwen3.5-4b"
+  }
+}

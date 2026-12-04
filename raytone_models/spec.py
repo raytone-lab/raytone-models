@@ -127,7 +127,7 @@ ENGINES = {
                 "MAX_JOBS": re.compile(r"[1-9][0-9]?"), "FLASHINFER_NVCC_THREADS": re.compile(r"[1-9][0-9]?")},
     },
     "sglang": {
-        "images": ("nvcr.io/nvidia/sglang", "lmsysorg/sglang"),
+        "images": ("nvcr.io/nvidia/sglang", "lmsysorg/sglang", "docker.m.daocloud.io/lmsysorg/sglang"),
         "args": {
             "mem-fraction-static": _float(0.05, 0.95),
             "context-length": _int(512, 4_194_304),

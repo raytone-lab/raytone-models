@@ -178,6 +178,7 @@ class SglangSpecTests(unittest.TestCase):
         s = spec.load(sglang())
         self.assertEqual(s.engine, "sglang")
         spec.load(sglang(image=f"lmsysorg/sglang@{DIGEST}"))
+        spec.load(sglang(image=f"docker.m.daocloud.io/lmsysorg/sglang@{DIGEST}", args={"weight-loader-disable-mmap": True}))
 
     def refused(self, why, **over):
         with self.assertRaises(spec.SpecError, msg=why):

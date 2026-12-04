@@ -1,0 +1,34 @@
+{
+  "schema": 1,
+  "id": "gpt-oss-120b",
+  "title": "gpt-oss 120B (MXFP4)",
+  "description": "vLLM measured line; gmu 0.78 (peak ≈94G; C4 82.4 / C8 111.5); model-00014 坏片已修复版。",
+  "platforms": [
+    "spark-n1x"
+  ],
+  "requires": {
+    "memory_gib": 116,
+    "disk_gib": 64
+  },
+  "source": "weights from the LLM disk (spark leaderboard-verified); args per the 2026-11-30 measured board",
+  "components": [
+    {
+      "role": "chat",
+      "served_name": "gpt-oss-120b",
+      "model": {
+        "repo": "openai/gpt-oss-120b",
+        "revision": "298e8d39a15868700f94b656d51cfa57fb62388b"
+      },
+      "engine": "vllm",
+      "image": "raytone/vllm-inkling2@local",
+      "args": {
+        "gpu-memory-utilization": 0.78
+      },
+      "env": {},
+      "memory_gib": 110
+    }
+  ],
+  "agents": {
+    "default_model": "gpt-oss-120b"
+  }
+}

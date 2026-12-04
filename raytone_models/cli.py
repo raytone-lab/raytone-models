@@ -128,7 +128,7 @@ class Env:
         if self.engines is None:
             self.engines = _engines()
         if self.recipe_dirs is None:
-            self.recipe_dirs = [recipes.SYSTEM_DIR, USER_RECIPES]
+            self.recipe_dirs = [recipes.KIT_DIR, recipes.SYSTEM_DIR, USER_RECIPES]
         if self.ollama is None:
             self.ollama = ollama_mod.Ollama()
         if self.hf_endpoint is None:

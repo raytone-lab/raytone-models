@@ -51,7 +51,7 @@ def _host_header_ok(value):
     return _loopback(host) or value.lower() == "raytone-models.rdai.svc.cluster.local:8090"
 
 
-def instances(registry, ports, *, videos=False):
+def instances(registry, ports, *, role="chat"):
     """served_name -> port, from the registry files that make sense."""
     out = {}
     for f in sorted(pathlib.Path(registry).glob("*.json")):
@@ -60,10 +60,10 @@ def instances(registry, ports, *, videos=False):
         except (OSError, ValueError):
             continue
         name, port = d.get("served_name"), d.get("port")
-        if videos:
-            if d.get("engine") != "comfyui" or d.get("role") != "video":
+        if role == "chat":
+            if not engines.serves_chat(d.get("engine"), d.get("role")):
                 continue
-        elif not engines.serves_chat(d.get("engine"), d.get("role")):
+        elif d.get("role") != role or (role == "video" and d.get("engine") != "comfyui"):
             continue
         if (isinstance(name, str) and spec_mod.NAME_RE.fullmatch(name) and isinstance(port, int)
                 and not isinstance(port, bool) and port in ports):
@@ -223,7 +223,8 @@ class Handler(http.server.BaseHTTPRequestHandler):
             names = served(self.server)
             if current_model(names, self.server.registry, self.server.ports, self.server.current):
                 names = {**names, ALIAS: None}
-            names = {**names, **instances(self.server.registry, self.server.ports, videos=True)}
+            for role in ("embedding", "video"):
+                names.update(instances(self.server.registry, self.server.ports, role=role))
             self._json(200, {"object": "list",
                              "data": [{"id": n, "object": "model", "owned_by": "raytone"} for n in sorted(names)]})
         elif self.path == "/health":
@@ -264,7 +265,7 @@ class Handler(http.server.BaseHTTPRequestHandler):
                 return self._error(413, "video prompt too large")
             try:
                 data = video_api.fields(self.headers.get("Content-Type", ""), self.rfile.read(length))
-                job = self.server.video_jobs.create(data, instances(self.server.registry, self.server.ports, videos=True))
+                job = self.server.video_jobs.create(data, instances(self.server.registry, self.server.ports, role="video"))
                 self._json(200, job)
             except video_api.RequestError as exc:
                 self._error(exc.status, str(exc))
@@ -320,6 +321,8 @@ class Handler(http.server.BaseHTTPRequestHandler):
             # the engine checks the name it serves: put the real one in
             model = payload["model"] = real
             body = json.dumps(payload).encode()
+        if path == "/v1/embeddings":
+            served_now.update(instances(self.server.registry, self.server.ports, role="embedding"))
         if model is None and len(served_now) == 1:
             # the engine checks the name too: fill it in
             model = next(iter(served_now))
