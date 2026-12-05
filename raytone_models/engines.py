@@ -52,6 +52,9 @@ def docker_argv(spec, *, store, cache, user, groups):
         f"--volume={cache}:/cache",
         "--env=HF_HOME=/hf",
         "--env=HF_HUB_OFFLINE=1",
+        # trust_remote_code models write their dynamic modules through HF_MODULES_CACHE;
+        # the default resolves under HF_HOME=/hf, which is mounted read-only (OSError 30)
+        "--env=HF_MODULES_CACHE=/cache/modules",
         "--env=HOME=/cache",
         "--env=USER=raytone-engine",      # no passwd entry for the uid inside the image
         "--env=LOGNAME=raytone-engine",

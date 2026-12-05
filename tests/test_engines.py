@@ -52,6 +52,12 @@ class VllmTests(unittest.TestCase):
         self.assertIn("--enable-prefix-caching", rest)
         self.assertEqual(rest[rest.index("--tool-call-parser") + 1], "qwen3_coder")
 
+    def test_trust_remote_code_modules_cache_is_writable(self):
+        # /hf is mounted read-only; HF_MODULES_CACHE must point into /cache or
+        # trust_remote_code models die on OSError 30 (PR #35 defect 1)
+        a = self.argv()
+        self.assertIn("--env=HF_MODULES_CACHE=/cache/modules", a)
+
     def test_json_arguments_are_compact_json(self):
         a = self.argv(args={"speculative-config": {"method": "mtp", "num_speculative_tokens": 3}})
         self.assertEqual(a[a.index("--speculative-config") + 1], '{"method":"mtp","num_speculative_tokens":3}')
