@@ -147,6 +147,21 @@ ENGINES = {
             "linear-attn-prefill-backend": _choice("triton", "flashinfer", "cutedsl"),
             "linear-attn-decode-backend": _choice("triton", "flashinfer", "cutedsl"),
             "mamba-track-interval": _int(1, 1_048_576),
+            # PLE embedding offload: "file" spills the table to /cache as a sparse bin with
+            # WILLNEED prefetch; measured on N1X it trades throughput away (greedy 197.9
+            # resident -> ~60-70 paged, degrading with uptime), so "pinned" stays the default.
+            "ple-offload-embedding": _flag,
+            "ple-offload-backend": _choice("pinned", "file"),
+            "ple-offload-dir": (lambda v: isinstance(v, str)
+                                and bool(re.fullmatch(r"/cache(/[A-Za-z0-9_][A-Za-z0-9_.-]*)+", v))),
+            # load-stage only: ARM nodes mmap safetensors first-touch at ~5MB/s (a 55-minute
+            # cold load was measured); disabling mmap cuts it to disk speed with no throughput
+            # impact -- but the weights then count anon+shmem twice in the cgroup, so size
+            # memory_gib at roughly 2.2x the weight files or the loader gets SIGKILLed.
+            "weight-loader-disable-mmap": _flag,
+            # drops the file-pagecache reference after load (~saves the file share of the
+            # double accounting; does not recover paged-PLE throughput)
+            "weight-loader-drop-cache-after-load": _flag,
             "quantization": _word,
             "reasoning-parser": _word,
             "tool-call-parser": _word,
@@ -176,7 +191,9 @@ ENGINES = {
                 # GB10/N1X sm_121: flashinfer CuTe-DSL and torch JIT must not guess the arch
                 "CUTE_DSL_ARCH": re.compile(r"sm_121a?"),
                 "TORCH_CUDA_ARCH_LIST": re.compile(r"12\.1a?"),
-                "FLASHINFER_CUDA_ARCH_LIST": re.compile(r"12\.1a?")},
+                "FLASHINFER_CUDA_ARCH_LIST": re.compile(r"12\.1a?"),
+                # PLE file-backend RSS budget in GiB (default 8; measured 20 shows no gain)
+                "SGLANG_QWEN4_PLE_FILE_RSS_BUDGET_GB": re.compile(r"([1-9]|[1-5][0-9]|6[0-4])")},
     },
     # GGUF models; llama.cpp built on this machine with CUDA 13.0 for sm_110 (engines/llamacpp)
     "llamacpp": {

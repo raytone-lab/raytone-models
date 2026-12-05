@@ -210,6 +210,22 @@ class SglangSpecTests(unittest.TestCase):
         self.refused("arch env free-form value",
                      env={"CUTE_DSL_ARCH": "sm_999"})
 
+    def test_sglang_ple_offload_and_loader_flags_load(self):
+        spec.load(sglang(args={"ple-offload-embedding": True,
+                               "ple-offload-backend": "file",
+                               "ple-offload-dir": "/cache/ple",
+                               "weight-loader-disable-mmap": True,
+                               "weight-loader-drop-cache-after-load": True},
+                         env={"SGLANG_QWEN4_PLE_FILE_RSS_BUDGET_GB": "8"}))
+        self.refused("ple offload dir outside /cache",
+                     args={"ple-offload-dir": "/tmp/ple"})
+        self.refused("ple offload dir traversal",
+                     args={"ple-offload-dir": "/cache/../etc"})
+        self.refused("ple backend free-form",
+                     args={"ple-offload-backend": "ssd"})
+        self.refused("ple rss budget out of range",
+                     env={"SGLANG_QWEN4_PLE_FILE_RSS_BUDGET_GB": "99"})
+
     def refused(self, why, **over):
         with self.assertRaises(spec.SpecError, msg=why):
             spec.load(sglang(**over))
