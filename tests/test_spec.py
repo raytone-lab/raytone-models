@@ -179,6 +179,37 @@ class SglangSpecTests(unittest.TestCase):
         self.assertEqual(s.engine, "sglang")
         spec.load(sglang(image=f"lmsysorg/sglang@{DIGEST}"))
 
+    def test_sglang_arch_envs_and_qwen4_args_load(self):
+        # env validators must be re.Pattern: a _choice lambda here crashes load()
+        # with AttributeError instead of SpecError (PR #35 review BLOCKER).
+        s = spec.load(sglang(env={"CUTE_DSL_ARCH": "sm_121a",
+                                  "TORCH_CUDA_ARCH_LIST": "12.1a",
+                                  "FLASHINFER_CUDA_ARCH_LIST": "12.1a",
+                                  "SGLANG_ENABLE_SPEC_V2": "1"},
+                             args={"no-ple-offload-embedding": True,
+                                   "qsa-indexer-dtype": "fp8_e4m3",
+                                   "linear-attn-prefill-backend": "flashinfer",
+                                   "linear-attn-decode-backend": "flashinfer",
+                                   "mamba-track-interval": 1024,
+                                   "speculative-dflash-block-size": 8,
+                                   "speculative-use-block-verification": True,
+                                   "speculative-draft-kv-cache-dtype": "bf16"}))
+        self.assertEqual(s.args["mamba-track-interval"], 1024)
+
+    def test_sglang_rejects_official_enum_misspellings(self):
+        # "auto"/"naive" are not sglang linear-attn choices; "bf16"/"f16" are not
+        # accepted where the engine says "bfloat16" (PR #35 review MAJORs).
+        self.refused("linear-attn auto is not an engine choice",
+                     args={"linear-attn-prefill-backend": "auto"})
+        self.refused("linear-attn naive is not an engine choice",
+                     args={"linear-attn-decode-backend": "naive"})
+        self.refused("qsa bf16 short spelling",
+                     args={"qsa-indexer-dtype": "bf16"})
+        self.refused("draft kv f16 is llama.cpp naming",
+                     args={"speculative-draft-kv-cache-dtype": "f16"})
+        self.refused("arch env free-form value",
+                     env={"CUTE_DSL_ARCH": "sm_999"})
+
     def refused(self, why, **over):
         with self.assertRaises(spec.SpecError, msg=why):
             spec.load(sglang(**over))
