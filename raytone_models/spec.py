@@ -138,6 +138,13 @@ ENGINES = {
             "kv-cache-dtype": _choice("auto", "fp8_e4m3", "fp8_e5m2", "bf16", "bfloat16"),
             "mamba-ssm-dtype": _choice("float16", "bfloat16", "float32"),
             "max-mamba-cache-size": _int(1, 1024),
+            # Qwen4-35B-A3B line (GB10/N1X measured): PLE embedding residency, QSA indexer,
+            # linear-attention kernels, hybrid mamba tracking
+            "no-ple-offload-embedding": _flag,
+            "qsa-indexer-dtype": _choice("auto", "bf16", "fp8_e4m3"),
+            "linear-attn-prefill-backend": _choice("auto", "flashinfer", "triton", "naive"),
+            "linear-attn-decode-backend": _choice("auto", "flashinfer", "triton", "naive"),
+            "mamba-track-interval": _int(1, 1_048_576),
             "quantization": _word,
             "reasoning-parser": _word,
             "tool-call-parser": _word,
@@ -156,9 +163,16 @@ ENGINES = {
             "speculative-num-steps": _int(1, 64),
             "speculative-eagle-topk": _int(1, 64),
             "speculative-num-draft-tokens": _int(1, 64),
+            "speculative-dflash-block-size": _int(1, 64),
+            "speculative-use-block-verification": _flag,
+            "speculative-draft-kv-cache-dtype": _choice("auto", "f16", "bf16", "fp8_e5m2", "fp8_e4m3"),
         },
         "env": {"SGLANG_ENABLE_SPEC_V2": _BIT, "SGLANG_ALLOW_OVERWRITE_LONGER_CONTEXT_LEN": _BIT,
-                "SGLANG_JIT_DEEPGEMM_PRECOMPILE": _BIT, "FLASHINFER_DISABLE_VERSION_CHECK": _BIT},
+                "SGLANG_JIT_DEEPGEMM_PRECOMPILE": _BIT, "FLASHINFER_DISABLE_VERSION_CHECK": _BIT,
+                # GB10/N1X sm_121: flashinfer CuTe-DSL and torch JIT must not guess the arch
+                "CUTE_DSL_ARCH": _choice("sm_121a", "sm_121"),
+                "TORCH_CUDA_ARCH_LIST": _choice("12.1a", "12.1"),
+                "FLASHINFER_CUDA_ARCH_LIST": _choice("12.1a", "12.1")},
     },
     # GGUF models; llama.cpp built on this machine with CUDA 13.0 for sm_110 (engines/llamacpp)
     "llamacpp": {
