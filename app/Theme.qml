@@ -25,6 +25,8 @@ QtObject {
     readonly property color focus: dark ? "#F2C966" : "#806018"
     readonly property color readyText: dark ? "#9EDBBB" : "#246044"
     readonly property color readyFill: dark ? "#203D39" : "#E6F2EB"
+    readonly property color switchOn: dark ? "#32875A" : "#27824F"
+    readonly property color switchOff: dark ? "#526079" : "#6B788B"
     readonly property color pendingText: dark ? "#F2CE87" : "#765217"
     readonly property color pendingFill: dark ? "#423723" : "#FBEFDA"
     readonly property color errorText: dark ? "#F4B3B8" : "#9E3547"

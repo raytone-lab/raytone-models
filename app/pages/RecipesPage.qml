@@ -237,25 +237,13 @@ ColumnLayout {
                             ToolTip.text: checked ? I18n.tr("Stop") : I18n.tr("Start")
                             background: null
                             contentItem: Item {
-                                Rectangle {
-                                    id: track
+                                RSwitchTrack {
                                     anchors.right: parent.right
                                     anchors.verticalCenter: parent.verticalCenter
-                                    width: 42
-                                    height: 22
-                                    opacity: runSwitch.enabled ? 1 : 0.55
-                                    color: runSwitch.checked ? Theme.readyFill : Theme.raised
-                                    border.color: runSwitch.visualFocus ? Theme.focus
-                                                : runSwitch.checked ? Theme.readyText : Theme.border
-                                    border.width: runSwitch.visualFocus ? 2 : 1
-                                    Rectangle {
-                                        width: 16
-                                        height: 16
-                                        anchors.verticalCenter: parent.verticalCenter
-                                        x: runSwitch.checked !== runSwitch.mirrored ? track.width - width - 3 : 3
-                                        color: runSwitch.checked ? Theme.readyText : Theme.muted
-                                        Behavior on x { NumberAnimation { duration: 120; easing.type: Easing.OutCubic } }
-                                    }
+                                    checked: runSwitch.checked
+                                    focused: runSwitch.visualFocus
+                                    position: runSwitch.checked !== runSwitch.mirrored ? 1 : 0
+                                    Behavior on position { NumberAnimation { duration: 120; easing.type: Easing.OutCubic } }
                                 }
                             }
                             onClicked: page.backend.act("recipe:" + card.modelData.id,
