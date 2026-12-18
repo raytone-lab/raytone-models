@@ -6,6 +6,8 @@
 
 本分支基于 `2b9f4c3`，不是已集成的 `release/v0.2.0` 安装包。核对时发布分支为 `c612844`，另有 3 个提交。先在集成分支合入最新 release，逐项复核 `Backend.qml`、运行监控、智能体按需启动、设置、翻译、CLI、缓存路径及打包依赖，不能用本分支整目录覆盖。完成下文验收后再向 release 提交 PR。回滚时保留上一版安装包及升级前的数据备份。
 
+对 `c612844` 做 `git merge-tree --write-tree --name-only origin/release/v0.2.0 HEAD` 预检时，有 5 个文件存在内容冲突：`app/components/SettingsDialog.qml`、`app/pages/AgentsPage.qml`、`app/pages/RunningPage.qml`、`app/translations.js`、`packaging/PKGBUILD`。合并时逐项保留发布分支新增的业务行为和本分支的 UI、资源安装规则，不要整文件选择单边版本。
+
 **同步的是状态，不是桌面画面，也不是两份 UI 源码。** 本仓库只交付桌面、共享服务原型和测试网关。Box H5 是独立项目，需单独交付、构建和发布。桌面改样式不会自动更新 H5。两端使用同一套场景 ID、命令、快照和产物 ID，不使用翻译后的标题做主键。
 
 | 责任端 | 对接位置 | 职责 |
