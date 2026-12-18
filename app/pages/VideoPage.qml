@@ -22,6 +22,9 @@ ColumnLayout {
     readonly property string modelName: videoModel?.served_name || ""
     readonly property var steps: videoModel?.accelerated_steps || []
     readonly property int autoSteps: steps[0] || 0
+    readonly property var stepChoices: shared ? steps : Logic.videoSteps(steps)
+    readonly property int selectedSteps: stepChoices[sampling.currentIndex] || autoSteps
+    onModelNameChanged: sampling.currentIndex = 0
     readonly property string sizes: JSON.stringify(shared ? capabilities?.options.size || [] : backend.stats?.video_sizes || ["480p"])
     readonly property bool ready: autoSteps > 0 && !!resolution.currentText
     property bool generating: false
@@ -37,10 +40,11 @@ ColumnLayout {
     function openArtifact(key) {
         if (artifactUrl(key)) Qt.openUrlExternally(artifactUrl(key))
     }
-    function options() { return {size: resolution.currentText, duration: duration.currentIndex} }
+    function options() { return {size: resolution.currentText, duration: duration.currentIndex, steps: selectedSteps} }
     function restore(options) {
         resolution.currentIndex = options ? Math.max(0, resolution.find(options.size)) : 0
         duration.currentIndex = options?.duration || 0
+        sampling.currentIndex = Math.max(0, stepChoices.indexOf(options?.steps))
     }
     function generate(prompt) {
         if (!ready || generating || !prompt) return
@@ -49,7 +53,7 @@ ColumnLayout {
         stopping = reported = false
         generating = true
         submitted(prompt, [modelName, resolution.currentText, I18n.tr("%1 s", seconds)].join("  ·  "))
-        backend.video(prompt, resolution.currentText, seconds, modelName, autoSteps)
+        backend.video(prompt, resolution.currentText, seconds, modelName, selectedSteps)
     }
     function stop() {
         if (!generating || stopping) return
@@ -117,6 +121,11 @@ ColumnLayout {
                         ctx.beginPath()
                         if (option.symbol === "screen") {
                             ctx.roundedRect(1, 3, 14, 10, 2, 2)
+                        } else if (option.symbol === "steps") {
+                            for (let i = 0; i < 3; ++i) {
+                                ctx.moveTo(2 + i * 4, 14)
+                                ctx.lineTo(2 + i * 4, 10 - i * 4)
+                            }
                         } else {
                             ctx.arc(8, 8, 6.3, 0, 2 * Math.PI)
                             ctx.moveTo(8, 4.5); ctx.lineTo(8, 8); ctx.lineTo(10.5, 9.5)
@@ -148,6 +157,14 @@ ColumnLayout {
             symbol: "clock"
             label: I18n.tr("Duration")
             model: [I18n.tr("%1 s", 5), I18n.tr("%1 s", 10)]
+        }
+        Parameter {
+            id: sampling
+            objectName: "videoSteps"
+            symbol: "steps"
+            label: I18n.tr("Sampling steps")
+            visible: panel.stepChoices.length > 1
+            model: panel.stepChoices.map(n => I18n.tr("%1 steps", n))
         }
     }
     RowLayout {

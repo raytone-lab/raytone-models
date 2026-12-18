@@ -8,6 +8,7 @@ import "../logic.js" as Logic
 
 ColumnLayout {
     id: page
+    objectName: "chatPage"
     property var backend
     signal recipesRequested()
     signal modelsRequested()
@@ -22,11 +23,6 @@ ColumnLayout {
     readonly property bool locked: shared && link.blocked
     readonly property bool busy: streaming || video.generating || locked
     property string playbackEvent: ""
-    Timer {
-        id: draftTimer
-        interval: 65
-        onTriggered: link.live("draft", {content:input.text})
-    }
     property var sharedModels: []
     ChatLink {
         id: link
@@ -42,22 +38,21 @@ ColumnLayout {
         const follow = changed || list.atYEnd
         restoring = true
         if (changed) {
-            draftTimer.stop()
-            link.draftPending = 0
             editor.close()
             messages.clear()
             replyStats = ({})
             videoMode = session.mode === "video"
             setKey(session.id)
         }
-        if (!draftTimer.running && !link.draftPending && !input.inputMethodComposing && input.text !== (state.draft || "")) {
-            input.text = state.draft || ""
+        const pendingText = link.draftFor(session.id, state.draft)
+        if ((changed || !input.inputMethodComposing) && input.text !== pendingText) {
+            input.text = pendingText
             input.cursorPosition = input.length
         }
         if (JSON.stringify(sharedModels.map(entry => entry.served_name)) !== JSON.stringify(state.models.text))
             sharedModels = state.models.text.map(name => ({served_name:name}))
         if (!videoMode) model.currentIndex = state.models.text.indexOf(session.model)
-        else video.restore({size:session.options.size, duration:state.options.seconds.indexOf(session.options.seconds)})
+        else video.restore({size:session.options.size, duration:state.options.seconds.indexOf(session.options.seconds), steps:session.options.steps})
         streaming = state.busy && !videoMode
         video.generating = state.busy && videoMode
         videoIndex = videoMode ? session.messages.length - 1 : -1
@@ -213,11 +208,7 @@ ColumnLayout {
         if (busy) return
         var text = input.text.trim()
         if (shared) {
-            if (text) {
-                draftTimer.stop()
-                link.draftPending = 0
-                link.submit("send", {content:text})
-            }
+            if (text) link.submit("send", {content:text})
             return
         }
         if (videoMode) {
@@ -692,7 +683,7 @@ ColumnLayout {
                     objectName: "chatInput"
                     onTextChanged: {
                         if (!page.shared) page.scheduleSave()
-                        else if (!page.restoring && link.state && !draftTimer.running) draftTimer.start()
+                        else if (!page.restoring && link.state) link.editDraft(text)
                     }
                     selectionColor: Theme.accent
                     selectedTextColor: Theme.accentText
@@ -728,7 +719,7 @@ ColumnLayout {
                     if (!page.shared) return page.scheduleSave()
                     const selection = video.options()
                     link.submit("configure", {options:{size:selection.size, seconds:link.state.options.seconds[selection.duration],
-                        steps:link.state.current.options.steps}})
+                        steps:selection.steps}})
                 }
                 onGeneratingChanged: if (!page.shared && !generating && page.videoIndex >= 0) {
                     page.dirty = true
@@ -785,6 +776,7 @@ ColumnLayout {
                 Item { id: optionsSlot; visible: page.videoMode; Layout.fillWidth: true }
                 RComboBox {
                     id: model
+                    objectName: "chatModel"
                     onActivated: page.shared ? link.submit("configure", {model:currentText}) : page.scheduleSave()
                     visible: !page.videoMode
                     enabled: page.ready.length > 0 && !page.busy
