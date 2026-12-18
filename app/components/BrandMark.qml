@@ -7,7 +7,8 @@ Rectangle {
     id: tile
     required property string brand
     property bool bare: false
-    readonly property string asset: ({claude: "claudecode", hermes: "hermesagent", copilot: "githubcopilot", "cursor-agent": "cursor"})[brand] || brand
+    readonly property string asset: ({claude: "claudecode", hermes: "hermesagent", copilot: "githubcopilot", "cursor-agent": "cursor",
+                                      acestep: "acemusic", funasr: "modelscope", "qwen-tts": "qwen"})[brand] || brand
     implicitWidth: 40
     implicitHeight: 40
     radius: Theme.radiusCallout
@@ -19,12 +20,12 @@ Rectangle {
         height: width
         fillMode: Image.PreserveAspectFit
         sourceSize: Qt.size(72, 72)
-        source: tile.brand === "codesphere" ? Theme.symbol : Qt.resolvedUrl("../brand/" + tile.asset + (["crush", "sglang"].includes(tile.asset) ? ".png" : ".svg"))
+        source: tile.brand === "codesphere" ? Theme.symbol : Qt.resolvedUrl("../brand/" + tile.asset + (["crush", "sglang", "acemusic"].includes(tile.asset) ? ".png" : ".svg"))
         mipmap: true
         layer.enabled: !tile.bare && tile.brand !== "codesphere"
         layer.effect: MultiEffect {
             saturation: -0.75
-            brightness: Theme.dark && !["crush", "sglang"].includes(tile.asset) ? 0.86 : 0
+            brightness: Theme.dark && !["crush", "sglang", "acemusic"].includes(tile.asset) ? 0.86 : 0
         }
     }
     Loader {

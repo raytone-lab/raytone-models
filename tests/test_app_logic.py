@@ -23,6 +23,19 @@ def call(fn, *args, source=JS):
 
 @unittest.skipUnless(shutil.which("node"), "node not installed")
 class AppLogicTests(unittest.TestCase):
+    def test_local_start_uses_one_ready_recipe_for_the_exact_snapshot(self):
+        row = {"id": "qwen4", "state": "ready", "components": [{"snapshot": "main", "draft_snapshot": "draft"}]}
+        stack = dict(row, components=[{"snapshot": "main"}, {"snapshot": "video"}])
+        self.assertEqual(call("modelRecipe", [stack, row], "main"), row)
+        self.assertIsNone(call("modelRecipe", [row], "draft"))
+        self.assertIsNone(call("modelRecipe", [stack], "main"))
+        self.assertIsNone(call("modelRecipe", [row, dict(row, id="other")], "main"))
+        self.assertIsNone(call("modelRecipe", [dict(row, state="missing")], "main"))
+
+    def test_video_step_choices_match_the_loaded_lora(self):
+        for available, choices in [([], []), ([2], [2]), ([2, 4], [2, 4]), ([8], [8, 20])]:
+            self.assertEqual(call("videoSteps", available), choices)
+
     def test_response_metrics(self):
         summary = {"first_token_seconds": 0.25, "seconds": 2.25,
                    "usage": {"prompt_tokens": 100, "completion_tokens": 40}}

@@ -427,6 +427,7 @@ ColumnLayout {
                         }
                         Button {
                             id: runSwitch
+                            objectName: "recipe:" + card.modelData.id
                             visible: card.action !== "download"
                             enabled: page.backend.busy === "" && !card.fetching && card.action !== "conflict"
                             // Render the backend's state through completion instead of flipping on click.

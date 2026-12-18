@@ -30,7 +30,7 @@ ColumnLayout {
             if (page.backend.busy) return
             if (page.backend.instances.some(entry => entry.id === key && entry.served_name === name))
                 page.backend.act("stop:" + key, ["stop", key, "--json"], "Stopped %1", name)
-            else if (page.backend.ollamaModels.some(entry => entry.name === name && entry.loaded))
+            else if (key === "ollama:" + name && page.backend.ollamaModels.some(entry => entry.name === name && entry.loaded))
                 page.backend.act(key, ["ollama", "stop", name, "--json"], "Stopped %1", name)
         }
     }
@@ -171,13 +171,17 @@ ColumnLayout {
                     readonly property bool ollama: !modelData.repo
                     readonly property string key: ollama ? "ollama:" + modelData.name : modelData.snapshot || ""
                     readonly property var instance: page.backend.instances.find(entry => key && (ollama ? entry.engine === "ollama" && entry.served_name === modelData.name : entry.snapshot === key))
+                    readonly property var recipe: ollama ? null : Logic.modelRecipe(page.backend.recipes, key)
                     readonly property bool running: ollama ? !!modelData.loaded : !!instance?.ready
+                    readonly property bool starting: !ollama && ((!!instance && !instance.ready) || page.backend.busy === "run:" + modelData.repo)
+                    readonly property bool stopping: !!instance && page.backend.busy === "stop:" + instance.id
                     readonly property var sample: page.responses[key]
                     readonly property real capacity: Number(instance?.context || modelData.context || 0)
                     readonly property var storeState: Logic.modelState(modelData)
                     readonly property bool draft: modelData.role === "draft"
                     readonly property bool chatCapable: !draft && modelData.chat !== false && instance?.chat !== false && modelData.format !== "diffusion" && !/^(iic\/funasr|Qwen\/Qwen3-TTS|AceStep\/Ace-Step)/i.test(modelData.repo || "")
                     readonly property bool runnable: storeState.kind === "ready" && !draft
+                        && (!recipe || Logic.recipeAction(recipe) === "apply")
                         && (modelData.format === "safetensors" || (modelData.format === "gguf" && Logic.ggufFiles(modelData) !== null) || /^iic\/funasr/i.test(modelData.repo))
                     readonly property string name: ollama ? modelData.name : Logic.modelName(modelData.repo)
                     readonly property var linked: page.linkedRecipes(modelData)
@@ -234,8 +238,8 @@ ColumnLayout {
                                     Layout.fillWidth: true
                                     spacing: 8
                                     Pill {
-                                        text: row.running ? I18n.tr("running") : row.ollama ? I18n.tr("on disk") : row.stateText
-                                        kind: row.running ? "active" : row.ollama || row.draft ? "neutral"
+                                        text: row.starting ? I18n.tr("Starting") : row.running ? I18n.tr("running") : row.ollama ? I18n.tr("on disk") : row.stateText
+                                        kind: row.starting ? "pending" : row.running ? "active" : row.ollama || row.draft ? "neutral"
                                             : row.storeState.kind === "downloading" ? "pending"
                                             : row.storeState.kind === "incomplete" ? "error" : row.storeState.kind
                                     }
@@ -273,13 +277,16 @@ ColumnLayout {
                                 Layout.minimumWidth: page.actionWidth
                                 Layout.preferredWidth: page.actionWidth
                                 Layout.preferredHeight: 32
+                                objectName: "model:" + row.key
                                 visible: !row.ollama
                                 stopping: row.running
-                                text: row.running ? I18n.tr("Stop") : page.backend.busy === "run:" + row.modelData.repo ? I18n.tr("Starting…") : I18n.tr("Run")
-                                enabled: (row.running || row.runnable) && page.backend.busy === ""
+                                text: row.stopping ? I18n.tr("Stopping…") : row.starting ? I18n.tr("Starting…")
+                                    : row.running ? I18n.tr("Stop") : I18n.tr("Run")
+                                enabled: !row.starting && (row.running || row.runnable) && page.backend.busy === ""
                                 RTip {
                                     visible: parent.hovered && !row.running && !row.runnable
-                                    text: row.draft ? I18n.tr("A speculative-decoding draft: it runs inside a recipe, next to its model")
+                                    text: row.recipe?.conflicts?.length ? I18n.tr("Another instance serves %1. Stop it on Running to start this recipe.", row.recipe.conflicts.join(", "))
+                                            : row.draft ? I18n.tr("A speculative-decoding draft: it runs inside a recipe, next to its model")
                                             : row.modelData.format === "gguf" ? I18n.tr("No GGUF model file in this download")
                                             // Z-Image Turbo is text-to-image, not video: what these have in
                                             // common is the engine, and ComfyUI needs a workflow to be any use.
@@ -287,7 +294,12 @@ ColumnLayout {
                                             : row.modelData.format === "diffusion" ? I18n.tr("Start this diffusion model with Apply, on Recipes")
                                             : I18n.tr("Not downloaded completely")
                                 }
-                                onClicked: row.running ? stopDialog.ask(row.instance.served_name, row.instance.id) : page.backend.act("run:" + row.modelData.repo, page.runArgs(row.modelData), "Starting %1", Logic.modelName(row.modelData.repo))
+                                onClicked: {
+                                    if (row.running) return stopDialog.ask(row.instance.served_name, row.instance.id)
+                                    if (!row.runnable || row.instance) return
+                                    const args = row.recipe ? ["recipe", "apply", row.recipe.id, "--json"] : page.runArgs(row.modelData)
+                                    page.backend.act("run:" + row.modelData.repo, args, "Starting %1", row.name)
+                                }
                             }
                             RButton {
                                 Layout.preferredWidth: page.actionWidth
@@ -446,7 +458,7 @@ ColumnLayout {
         Overlay.modal: GlassOverlay {}
         modal: true
         anchors.centerIn: Overlay.overlay
-        width: Math.min(460, Overlay.overlay.width - 32)
+        width: Math.min(460, (Overlay.overlay?.width ?? page.width) - 32)
         padding: 22
         title: I18n.tr("Delete this model?")
         background: ModalSurface {}

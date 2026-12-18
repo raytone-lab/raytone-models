@@ -34,6 +34,22 @@ function recommended(variants, total) {
     return pool.length ? pool[0].name : ""
 }
 
+// The legacy 8-step LoRA can also run the original 20-step workflow.
+function videoSteps(available) {
+    if (available[0] === 8) return [8, 20]
+    if (available[0] === 2 && available.includes(4)) return [2, 4]
+    return available.slice(0, 1)
+}
+
+// Local Models starts exactly one model. Use its signed settings when the
+// snapshot identifies one recipe unambiguously, never a multi-service stack.
+function modelRecipe(recipes, snapshot) {
+    if (!snapshot) return null
+    const matches = recipes.filter(r => r.components?.length === 1 &&
+        r.components[0].snapshot === snapshot && r.state === "ready")
+    return matches.length === 1 ? matches[0] : null
+}
+
 function recipeAction(r) {
     if (r.running) return "stop"
     if (r.conflicts && r.conflicts.length) return "conflict"

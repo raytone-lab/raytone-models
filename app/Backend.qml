@@ -166,7 +166,7 @@ Item {
 
     // One action at a time; the key names it for the button that started it.
     function act(key, args, ...doneNotice) {
-        if (actionProc.running) return
+        if (busy || actionProc.running) return
         busy = key
         lastError = ""
         actionProc.doneNotice = doneNotice
@@ -284,7 +284,22 @@ Item {
         }
     }
 
-    Process {
+    // A successful start registers the instance before health checks pass.
+    // Keep actions disabled until both lists have been polled after the command.
+    component RegistryPoll: Process {
+        property int remaining: 0
+        function afterAction() {
+            remaining = running ? 2 : 1
+            if (!running) running = true
+        }
+        onExited: {
+            if (!remaining) return
+            remaining--
+            if (remaining) Qt.callLater(() => running = true)
+            else if (!instancesProc.remaining && !recipesProc.remaining) root.busy = ""
+        }
+    }
+    RegistryPoll {
         id: recipesProc
         command: [root.cli, "recipes", "--json"]
         stdout: StdioCollector {
@@ -308,7 +323,7 @@ Item {
         command: [root.cli, "models", "--json"]
         stdout: StdioCollector { waitForEnd: true; onStreamFinished: root.models = root.parse(text, root.models) }
     }
-    Process {
+    RegistryPoll {
         id: instancesProc
         command: [root.cli, "instances", "--json"]
         stdout: StdioCollector {
@@ -409,7 +424,12 @@ Item {
             onStreamFinished: if (String(text).trim()) root.lastError = String(text).trim().split("\n").pop()
         }
         onExited: function(exitCode) {
-            root.busy = ""
+            if (exitCode === 0 && (root.busy.startsWith("run:") || root.busy.startsWith("recipe:") || root.busy.startsWith("stop:"))) {
+                instancesProc.afterAction()
+                recipesProc.afterAction()
+            } else {
+                root.busy = ""
+            }
             if (exitCode !== 0 && !root.lastError) root.lastError = I18n.tr("That did not work (exit %1)", exitCode)
             if (exitCode === 0 && doneNotice.length) root.notice = doneNotice
             root.refresh()

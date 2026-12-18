@@ -240,6 +240,12 @@ Item {
     function act(key, args, done) {
         if (!previewEnabled) return
         const [action, value, id] = args
+        if (action === "music") {
+            benchmark = key.slice("music:".length)
+            testTimer.restart()
+            sample()
+            return
+        }
         if (action === "download") {
             const model = inventory.find(entry => entry.repo === value.split("@")[0])
             if (!model || busy) return
@@ -308,6 +314,10 @@ Item {
         previousStats = stats
         stats = {time:Date.now()/1000, video_sizes:["480p", "768p"], memory:{total:120.22*1073741824,available:(120.22-used)*1073741824},
             gpu:{busy:load,temperature:37+load/5,watts:8+load/2}, instances:instances.map(item => {
+                if (item.engine === "acestep") {
+                    const state = benchmark === item.id ? "running" : completedTest === item.id ? "completed" : ""
+                    return {id:item.id, media:{ready:item.ready, state, seconds:state === "completed" ? 2 : null}}
+                }
                 const old = previousStats?.instances?.find(entry => entry.id === item.id)?.counters
                 const speed = Math.round(24 + 7*Math.sin(tick/2) + 4*Math.cos(tick))
                 return {id:item.id,counters:item.chat ? {generation_tokens:(old?.generation_tokens || 1900)+speed*2,prompt_tokens:276 + tick * 3,
@@ -315,8 +325,7 @@ Item {
             })}
     }
     Timer { interval: 2000; repeat: true; running: root.previewEnabled; onTriggered: root.sample() }
-    function testAudio(id) { benchmark = id; testTimer.restart() }
-    Timer { id: testTimer; interval: 2000; onTriggered: { root.completedTest = root.benchmark; root.benchmark = "" } }
+    Timer { id: testTimer; interval: 2000; onTriggered: { root.completedTest = root.benchmark; root.benchmark = ""; root.sample() } }
     function search(query, kind) {
         searchResults = inventory.filter(item => (kind !== "video" || item.role === "video") &&
             (item.repo + " " + item.served_name).toLowerCase().includes(query.toLowerCase())).map((item,index) =>

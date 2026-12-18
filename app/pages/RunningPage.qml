@@ -94,6 +94,7 @@ ColumnLayout {
         }
     }
     InferenceMonitor {
+        objectName: "inferenceMonitor"
         backend: page.backend
         models: page.models
         instance: page.instance
