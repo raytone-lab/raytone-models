@@ -184,6 +184,25 @@ class SglangSpecTests(unittest.TestCase):
         with self.assertRaises(spec.SpecError, msg=why):
             spec.load(sglang(**over))
 
+    def test_spark_qwen4_dflash_and_ple(self):
+        args = {"ple-offload-embedding": True, "ple-offload-backend": "file", "ple-offload-dir": "/cache/ple",
+                "qsa-indexer-dtype": "fp8_e4m3", "linear-attn-prefill-backend": "flashinfer",
+                "linear-attn-decode-backend": "flashinfer", "mamba-track-interval": 1024,
+                "speculative-algorithm": "DFLASH", "speculative-draft-model-path": DRAFT,
+                "speculative-dflash-block-size": 8, "speculative-use-block-verification": True,
+                "speculative-draft-kv-cache-dtype": "bf16"}
+        env = {"CUTE_DSL_ARCH": "sm_121a", "TORCH_CUDA_ARCH_LIST": "12.1a", "FLASHINFER_CUDA_ARCH_LIST": "12.1a",
+               "SGLANG_QWEN4_PLE_FILE_RSS_BUDGET_GB": "8"}
+        spec.load(sglang(args=args, env=env))
+        for key, bad in [("ple-offload-dir", "/cache/../etc"), ("ple-offload-dir", "/hf"),
+                         ("ple-offload-backend", "other"), ("speculative-dflash-block-size", 65),
+                         ("speculative-use-block-verification", 1), ("mamba-track-interval", False),
+                         ("linear-attn-prefill-backend", "auto"), ("qsa-indexer-dtype", "bf16")]:
+            self.refused(key, args={**args, key: bad})
+        for key, bad in [("CUTE_DSL_ARCH", "sm_121a\n"), ("TORCH_CUDA_ARCH_LIST", "12x1a"),
+                         ("SGLANG_QWEN4_PLE_FILE_RSS_BUDGET_GB", "65")]:
+            self.refused(key, env={**env, key: bad})
+
     def test_images_and_arguments_are_sglang_own(self):
         self.refused("a vllm image for sglang", image=f"vllm/vllm-openai@{DIGEST}")
         self.refused("a vllm argument", args={"gpu-memory-utilization": 0.6})
@@ -192,7 +211,7 @@ class SglangSpecTests(unittest.TestCase):
         self.refused("an unknown variable", env={"LD_PRELOAD": "/x.so"})
 
     def test_the_draft_path_is_a_snapshot_in_the_mounted_store(self):
-        # the only path argument an engine takes: exactly /hf/hub/<snapshot>, nothing outside the store
+        # exactly /hf/hub/<snapshot>, nothing outside the store
         for bad in ("/cache/evil", "/hf/hub/../../etc", DRAFT + "/../..", "/hf/hub/models--a--b/snapshots/xyz",
                     "relative/" + DRAFT, DRAFT + " --x"):
             self.refused(f"draft path {bad!r}", args={"speculative-draft-model-path": bad})
