@@ -183,6 +183,7 @@ def _instances(env):
     for d in _registered(env):
         port = d.get("port")
         out.append({"id": d.get("id"), "served_name": d.get("served_name"), "engine": d.get("engine"), "port": port,
+                    "snapshot": d.get("model"),
                     "role": _role(d),
                     "chat": engines.serves_chat(d.get("engine"), d.get("role")),
                     "context": next((a[k] for a in [d.get("args") or {}]

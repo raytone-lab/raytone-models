@@ -1,0 +1,494 @@
+import QtQuick
+import QtQuick.Controls
+import QtQuick.Layouts
+import QtQuick.Shapes
+import ".."
+import "../components"
+
+ColumnLayout {
+    id: page
+    required property var backend
+    readonly property bool loading: !!backend.pendingProfile
+    readonly property var profile: backend.pendingProfile || backend.activeProfile
+    readonly property string typeface: Qt.platform.os === "osx" && !I18n.rightToLeft ? "PingFang SC" : Theme.font
+    readonly property real available: backend.stats.memory.available / 1073741824
+    readonly property real total: backend.stats.memory.total / 1073741824
+    readonly property real planned: profile ? profile.parts.reduce((sum, part) => sum + part[3], profile.os || 0) : 0
+    spacing: 16
+
+    component LabelText: Text {
+        font.family: page.typeface
+        font.pixelSize: Theme.sizeBody
+        color: Theme.text
+        elide: Text.ElideRight
+    }
+    component RollingDigits: Row {
+        id: digits
+        required property string timeText
+        property int rollDuration: 380
+        property int pixelSize: 16
+        property int weight: Font.DemiBold
+        property var rollCurve: [0.22, 0.72, 0.22, 1, 1, 1]
+        property color ink: Theme.text
+        Accessible.role: Accessible.StaticText
+        Accessible.name: timeText
+        LayoutMirroring.enabled: false
+        Repeater {
+            model: digits.timeText.length
+            Item {
+                id: digit
+                required property int index
+                readonly property string glyph: digits.timeText.charAt(index)
+                property string current: ""
+                property string previous: ""
+                property real progress: 1
+                width: glyph === ":" ? 5 : 10
+                height: 22
+                clip: true
+                onGlyphChanged: {
+                    previous = current
+                    current = glyph
+                    if (previous && digits.visible) roll.restart()
+                }
+                NumberAnimation {
+                    id: roll
+                    target: digit; property: "progress"
+                    from: 0; to: 1; duration: digits.rollDuration
+                    easing.type: Easing.BezierSpline
+                    easing.bezierCurve: digits.rollCurve
+                }
+                Repeater {
+                    model: 2
+                    LabelText {
+                        required property int index
+                        Accessible.ignored: true
+                        text: index ? digit.current : digit.previous
+                        width: digit.width; height: digit.height
+                        horizontalAlignment: Text.AlignHCenter
+                        verticalAlignment: Text.AlignVCenter
+                        elide: Text.ElideNone
+                        font.features: ({"tnum": 1})
+                        font.weight: digits.weight
+                        font.pixelSize: digits.pixelSize
+                        color: digits.ink
+                        y: (index - digit.progress) * height
+                        opacity: index ? digit.progress : 1 - digit.progress
+                    }
+                }
+            }
+        }
+    }
+    component Flare: Shape {
+        id: flare
+        required property color light
+        required property real span
+        required property real spread
+        anchors.centerIn: parent
+        width: 100
+        height: 100
+        transform: Scale { origin.x: 50; origin.y: 50; xScale: flare.span / 100; yScale: flare.spread / 100 }
+        ShapePath {
+            strokeWidth: -1
+            fillGradient: RadialGradient {
+                centerX: 50; centerY: 50; focalX: 50; focalY: 50; centerRadius: 50
+                GradientStop { position: 0; color: light }
+                GradientStop { position: 0.36; color: Qt.alpha(light, light.a * 0.4) }
+                GradientStop { position: 1; color: Qt.alpha(light, 0) }
+            }
+            PathRectangle { width: 100; height: 100 }
+        }
+    }
+    component SceneIcon: Shape {
+        required property int sceneIndex
+        property color ink: Theme.dark ? "#e5ebfc" : "#172b52"
+        property color accent: "#e5ac2c"
+        preferredRendererType: Shape.CurveRenderer
+        Layout.preferredWidth: 28
+        Layout.preferredHeight: 28
+        ShapePath {
+            strokeWidth: 1.75
+            strokeColor: ink
+            fillColor: "transparent"
+            capStyle: ShapePath.RoundCap
+            joinStyle: ShapePath.RoundJoin
+            PathSvg { path: [
+                "M5 3H9Q11 3 11 5V9Q11 11 9 11H5Q3 11 3 9V5Q3 3 5 3Z M5 17H9Q11 17 11 19V23Q11 25 9 25H5Q3 25 3 23V19Q3 17 5 17Z M19 17H23Q25 17 25 19V23Q25 25 23 25H19Q17 25 17 23V19Q17 17 19 17Z",
+                "M8 4H20Q25 4 25 9V16Q25 21 20 21H12L6 25V20.6Q3 19.5 3 16V9Q3 4 8 4Z",
+                "M8 7.5L2 14L8 20.5 M20 7.5L26 14L20 20.5",
+                "M8 5H20Q26 5 26 11V17Q26 23 20 23H8Q2 23 2 17V11Q2 5 8 5Z",
+                "M4 4H7Q8 4 8 5V23Q8 24 7 24H4Q3 24 3 23V5Q3 4 4 4Z M12 4H15Q16 4 16 5V23Q16 24 15 24H12Q11 24 11 23V5Q11 4 12 4Z M3 19H8 M11 19H16"
+            ][sceneIndex] }
+        }
+        ShapePath {
+            strokeWidth: 1.75
+            strokeColor: accent
+            capStyle: ShapePath.RoundCap
+            joinStyle: ShapePath.RoundJoin
+            fillColor: "transparent"
+            PathSvg { path: ["M25 7A4 4 0 1 1 17 7A4 4 0 1 1 25 7Z", "M9 10H19 M9 15H15", "M17 4L11 24", "M11.5 10.5Q11.5 9.5 12.4 10L18.2 13.4Q19.2 14 18.2 14.6L12.4 18Q11.5 18.5 11.5 17.5Z", "M18 5L22 4L26 23L22 24Z"][sceneIndex] }
+        }
+    }
+    component Metric: ColumnLayout {
+        id: metric
+        required property string label
+        required property string value
+        required property string suffix
+        property bool transitioning: page.loading
+        onTransitioningChanged: reveal.restart()
+        NumberAnimation { id: reveal; target: metric; property: "opacity"; from: 0.45; to: 1; duration: 280; easing.type: Easing.OutCubic }
+        spacing: 3
+        Layout.fillWidth: true
+        Layout.preferredWidth: 1
+        LabelText { text: metric.label; color: "#d5deed"; font.pixelSize: 13 }
+        RowLayout {
+            Layout.fillWidth: true
+            spacing: 5
+            LabelText {
+                Layout.alignment: Qt.AlignBaseline
+                text: metric.value
+                font.family: Theme.displayFont
+                font.features: ({"tnum": 1})
+                font.pixelSize: page.width < 580 ? 18 : 21
+                font.weight: Font.Medium
+                color: "white"
+            }
+            LabelText {
+                Layout.alignment: Qt.AlignBaseline
+                Layout.fillWidth: true
+                text: metric.suffix
+                font.pixelSize: page.width < 580 ? 13 : 14
+                color: "#e0e7f3"
+            }
+        }
+    }
+    LabelText { text: I18n.tr("Scene recipes"); font.pixelSize: Theme.sizeTitle; font.weight: Font.DemiBold }
+    Flickable {
+        id: scroll
+        Layout.fillWidth: true
+        Layout.fillHeight: true
+        clip: true
+        contentWidth: width
+        contentHeight: body.implicitHeight + 22
+        boundsBehavior: Flickable.StopAtBounds
+        ScrollBar.vertical: RScrollBar {}
+        ColumnLayout {
+            id: body
+            readonly property int cardColumns: scroll.width >= 802 ? 5 : scroll.width >= 512 ? 3 : 2
+            width: Math.floor(scroll.width / cardColumns) * cardColumns - 12
+            spacing: 16
+            StudioCover {
+                id: banner
+                Layout.fillWidth: true
+                Layout.preferredHeight: 180
+                radius: 22
+                tint: page.profile?.tint || "#738299"
+                inView: scroll.contentY < height
+                ColumnLayout {
+                    anchors.fill: parent
+                    anchors.margins: 24
+                    spacing: 6
+                    RowLayout {
+                        Layout.fillWidth: true
+                        spacing: 6
+                        SceneIcon {
+                            id: headingIcon
+                            visible: !!page.profile
+                            sceneIndex: Math.max(0, page.backend.sceneProfiles.findIndex(entry => entry.id === page.profile?.id))
+                            ink: "white"
+                            accent: Qt.tint(banner.tint, "#66ffffff")
+                            Layout.rightMargin: 2
+                        }
+                        LabelText {
+                            objectName: "sceneTitle"
+                            layer.enabled: page.loading && banner.animate
+                            layer.effect: ShaderEffect {
+                                property real phase: 0
+                                fragmentShader: "../components/title-wave.frag.qsb"
+                                NumberAnimation on phase {
+                                    from: 0; to: 1; duration: 3000
+                                    loops: Animation.Infinite
+                                }
+                            }
+                            Layout.maximumWidth: banner.width - (page.loading ? 96 : 48) - (headingIcon.visible ? 36 : 0)
+                            text: I18n.tr(page.profile?.title || "No active scene")
+                            font.pixelSize: page.width < 580 ? 21 : 25
+                            font.weight: Font.Medium
+                            color: "white"
+                        }
+                        Item {
+                            visible: page.loading
+                            implicitWidth: 36
+                            implicitHeight: 30
+                            Repeater {
+                                model: page.loading ? 3 : 0
+                                Item {
+                                    id: star
+                                    required property int index
+                                    readonly property int side: [0, -1, 1][index]
+                                    property real phase: 0
+                                    readonly property real sizeFactor: Math.min(1, 0.5 + phase * (side ? 2 : 1), 2 - 2 * phase)
+                                    readonly property real drift: phase < 0.25 ? 1 - phase * 2 : 0.75 - phase
+                                    width: 100; height: 100
+                                    x: parent.width / 2 - 50 + side * drift * sizeFactor * 19
+                                    y: parent.height / 2 - 46 + (phase - 0.5) * (phase < 0.5 ? 60 : 30) * sizeFactor
+                                    scale: 0.19 * sizeFactor
+                                    rotation: side * (10 - 20 * phase)
+                                    opacity: Math.min(1, phase * 4, (1 - phase) * 4)
+                                    SequentialAnimation on phase {
+                                        paused: !banner.animate
+                                        PauseAnimation { duration: star.index * 300 }
+                                        NumberAnimation { from: 0; to: 1; duration: 1000; loops: Animation.Infinite }
+                                    }
+                                    Flare { light: Qt.alpha(banner.tint, 0.68); span: 158; spread: 158 }
+                                    Shape {
+                                        anchors.fill: parent
+                                        preferredRendererType: Shape.CurveRenderer
+                                        ShapePath {
+                                            strokeColor: "#7affffff"
+                                            strokeWidth: 2
+                                            fillGradient: LinearGradient {
+                                                x1: 50; y1: 10; x2: 50; y2: 90
+                                                GradientStop { position: 0; color: Qt.tint(banner.tint, "#aaffffff") }
+                                                GradientStop { position: 0.48; color: banner.tint }
+                                                GradientStop { position: 0.6; color: Qt.tint(banner.tint, "#60ffffff") }
+                                                GradientStop { position: 1; color: Qt.darker(banner.tint, 1.25) }
+                                            }
+                                            PathSvg { path: "M63,37c-6.7-4-4-27-13-27s-6.3,23-13,27-27,4-27,13,20.3,9,27,13,4,27,13,27,6.3-23,13-27,27-4,27-13-20.3-9-27-13Z" }
+                                        }
+                                    }
+                                }
+                            }
+                        }
+                        Item { Layout.fillWidth: true }
+                    }
+                    Item { Layout.fillHeight: true }
+                    RowLayout {
+                        Layout.fillWidth: true
+                        spacing: 22
+                        Metric {
+                            label: I18n.tr(page.loading ? "Included models" : "Model status")
+                            value: String(page.loading ? page.profile.parts.length : page.backend.instances.filter(item => item.ready).length)
+                            suffix: I18n.tr(page.loading ? (value === "1" ? "%1 model" : "%1 models") : "%1 models running", "").trim()
+                        }
+                        Rectangle { implicitWidth: 1; implicitHeight: 42; color: "#38ffffff" }
+                        Metric {
+                            label: I18n.tr(page.loading ? "Planned memory" : "Available memory")
+                            value: (page.loading ? page.planned : page.available).toFixed(1)
+                            suffix: page.loading ? "GiB" : "/ " + page.total.toFixed(1) + " GiB"
+                        }
+                    }
+                    Rectangle {
+                        Layout.fillWidth: true
+                        Layout.topMargin: 7
+                        implicitHeight: 4
+                        radius: 2
+                        color: page.loading ? "transparent" : "#32ffffff"
+                        Item {
+                            visible: page.loading
+                            anchors.fill: parent
+                            RollingDigits {
+                                id: percent
+                                objectName: "sceneProgress"
+                                anchors.left: progressTrack.right
+                                anchors.leftMargin: 10 - leadingSpace
+                                property real leadingSpace: (3 - numberText.length) * 10
+                                Behavior on leadingSpace { NumberAnimation { duration: 145; easing.type: Easing.OutCubic } }
+                                anchors.verticalCenter: parent.verticalCenter
+                                readonly property string numberText: String(Math.floor(sweep.phase * 100))
+                                timeText: page.loading ? numberText.padStart(3, " ") : ""
+                                rollDuration: 145
+                                rollCurve: [0.3, 0.15, 0.3, 1, 1, 1]
+                                pixelSize: 15
+                                weight: Font.Bold
+                                ink: "white"
+                            }
+                            LabelText {
+                                id: percentSign
+                                anchors.left: percent.right
+                                anchors.leftMargin: 1
+                                anchors.verticalCenter: parent.verticalCenter
+                                text: "%"
+                                font.pixelSize: 14
+                                font.weight: Font.DemiBold
+                                color: "white"
+                            }
+                            Rectangle {
+                                id: progressTrack
+                                anchors.verticalCenter: parent.verticalCenter
+                                width: parent.width - 41 - percentSign.implicitWidth
+                                height: 3
+                                radius: 1.5
+                                color: "#36ffffff"
+                                Rectangle {
+                                    width: parent.width * sweep.phase
+                                    height: parent.height
+                                    radius: parent.radius
+                                    color: banner.tint
+                                }
+                            }
+                            Item {
+                                id: sweep
+                                anchors.verticalCenter: parent.verticalCenter
+                                readonly property color glow: Qt.hsva(banner.tint.hsvHue, 0.85, 1, 1)
+                                readonly property color highlight: Qt.hsva(banner.tint.hsvHue, 0.43, 1, 1)
+                                property real phase: page.loading ? page.backend.profileProgress : 0
+                                Behavior on phase { enabled: page.loading; NumberAnimation { duration: 100 } }
+                                readonly property real speed: Math.sin(phase * Math.PI)
+                                width: progressTrack.width * 0.24 * speed
+                                x: progressTrack.width * phase - width / 2
+                                opacity: Math.min(1, speed * 8)
+                                Flare { light: Qt.alpha(sweep.glow, 0.72); span: sweep.width; spread: 46 }
+                                Flare {
+                                    anchors.horizontalCenterOffset: -sweep.width * 0.48
+                                    light: Qt.alpha(sweep.glow, 0.92)
+                                    span: sweep.width * (0.68 + sweep.speed * 0.94); spread: 14
+                                }
+                                Flare { light: sweep.highlight; span: 48; spread: 19 - sweep.speed * 5 }
+                                Rectangle {
+                                    anchors.centerIn: parent
+                                    width: parent.width; height: 2
+                                    gradient: Gradient {
+                                        orientation: Gradient.Horizontal
+                                        GradientStop { position: 0; color: Qt.alpha(sweep.glow, 0) }
+                                        GradientStop { position: 0.32; color: sweep.highlight }
+                                        GradientStop { position: 0.5; color: "#ffffff" }
+                                        GradientStop { position: 0.68; color: sweep.highlight }
+                                        GradientStop { position: 1; color: Qt.alpha(sweep.glow, 0) }
+                                    }
+                                }
+                                Flare { light: "white"; span: 36 + 50 * sweep.speed; spread: 7 }
+                                Flare { light: "white"; span: 12; spread: 16 }
+                                Flare { light: Qt.alpha(sweep.highlight, 0.65); span: 4; spread: 32; rotation: 22 }
+                                Repeater {
+                                    model: page.loading ? 16 : 0
+                                    Rectangle {
+                                        required property int index
+                                        readonly property real age: (sweep.phase * 18 + index * 0.618) % 1
+                                        width: index % 4 === 0 ? 6 : 2
+                                        height: 1.5
+                                        radius: 1
+                                        x: sweep.width * (0.5 - age * (0.55 + 0.12 * (index % 5)))
+                                        y: Math.sin(index * 8) * (2 + age * 13)
+                                        opacity: Math.sin(age * Math.PI) * (1 - age)
+                                        color: index % 3 ? sweep.highlight : "white"
+                                    }
+                                }
+                            }
+                        }
+                        Rectangle {
+                            visible: !page.loading
+                            height: parent.height
+                            radius: 2
+                            color: "#edb635"
+                            width: parent.width * Math.min(1, Math.max(0, page.available / page.total))
+                            Behavior on width { NumberAnimation { duration: 340; easing.type: Easing.OutCubic } }
+                        }
+                    }
+                }
+            }
+            GridLayout {
+                Layout.fillWidth: true
+                columns: body.cardColumns
+                uniformCellWidths: true
+                columnSpacing: 12
+                rowSpacing: 12
+                Repeater {
+                    model: page.backend.sceneProfiles
+                    delegate: AbstractButton {
+                        id: tile
+                        required property var modelData
+                        required property int index
+                        objectName: "scene-" + modelData.id
+                        Layout.fillWidth: true
+                        Layout.minimumWidth: 0
+                        Layout.preferredWidth: 1
+                        Layout.preferredHeight: 118
+                        padding: 16
+                        hoverEnabled: true
+                        text: I18n.tr(modelData.title)
+                        readonly property bool pending: page.backend.pendingProfile?.id === modelData.id
+                        enabled: !page.loading
+                        opacity: page.loading && !pending ? 0.44 : 1
+                        Behavior on opacity { NumberAnimation { duration: 240 } }
+                        checked: !page.loading && page.profile?.id === modelData.id
+                        Accessible.role: Accessible.CheckBox
+                        Accessible.name: text
+                        onClicked: page.backend.requestProfile(checked ? "" : modelData.id)
+                        background: GlassPanel {
+                            elevated: tile.hovered || tile.checked || tile.pending
+                        }
+                        contentItem: ColumnLayout {
+                            LabelText {
+                                Layout.fillWidth: true
+                                text: tile.text
+                                font.pixelSize: 16
+                                font.weight: Font.DemiBold
+                                maximumLineCount: 2
+                                wrapMode: Text.Wrap
+                            }
+                            Item { Layout.fillHeight: true }
+                            RowLayout {
+                                SceneIcon { sceneIndex: tile.index }
+                                Item { Layout.fillWidth: true }
+                                RollingDigits {
+                                    visible: tile.pending
+                                    readonly property int seconds: tile.pending ? page.backend.elapsedSeconds : 0
+                                    timeText: tile.pending ? String(Math.floor(seconds / 60)).padStart(2, "0") + ":" + String(seconds % 60).padStart(2, "0") : ""
+                                }
+                                RSwitchTrack {
+                                    visible: !tile.pending
+                                    checked: tile.checked
+                                    focused: tile.visualFocus
+                                    position: checked !== tile.mirrored ? 1 : 0
+                                    Behavior on position { SpringAnimation { spring: 4.5; damping: 0.38; epsilon: 0.002 } }
+                                }
+                            }
+                        }
+                    }
+                }
+            }
+            LabelText {
+                visible: !page.profile
+                color: Theme.muted
+                text: I18n.tr("Select a scene to start its models.")
+            }
+            Card {
+                Layout.fillWidth: true
+                visible: !!page.backend.activeProfile && !page.loading
+                opacity: visible ? 1 : 0
+                Behavior on opacity { NumberAnimation { duration: 220; easing.type: Easing.OutCubic } }
+                padding: 20
+                spacing: 10
+                LabelText {
+                    Layout.fillWidth: true
+                    visible: !!page.profile?.limit && page.planned > page.profile.limit || !!page.profile?.exclusive
+                    wrapMode: Text.Wrap
+                    font.pixelSize: 13
+                    color: Theme.muted
+                    text: page.profile?.exclusive ? I18n.tr("Exclusive · %1 GiB including system memory", page.planned.toFixed(1))
+                        : page.profile?.limit ? I18n.tr("Planned %1 GiB · %2 GiB above the %3 GiB budget", page.planned.toFixed(1),
+                            (page.planned - page.profile.limit).toFixed(1), page.profile.limit) : ""
+                }
+                Repeater {
+                    model: page.profile ? [[I18n.tr("Included models"), "", I18n.tr("Engine"), I18n.tr("Planned memory")]].concat(page.profile.parts) : []
+                    delegate: RowLayout {
+                        id: line
+                        required property int index
+                        required property var modelData
+                        Layout.fillWidth: true
+                        Layout.preferredHeight: 30
+                        spacing: 12
+                        LabelText { Layout.fillWidth: true; text: line.modelData[0]; font.weight: line.index ? Font.Medium : Font.DemiBold }
+                        LabelText { Layout.preferredWidth: body.width * 0.22; text: line.modelData[2]; color: Theme.muted }
+                        LabelText {
+                            Layout.preferredWidth: 112
+                            horizontalAlignment: Text.AlignRight
+                            text: line.index ? line.modelData[3].toFixed(1) + " GiB" : line.modelData[3]
+                            color: line.index ? Theme.text : Theme.muted
+                        }
+                    }
+                }
+            }
+        }
+    }
+}

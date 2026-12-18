@@ -1,7 +1,6 @@
 import QtQuick
 import QtQuick.Controls
 import QtQuick.Layouts
-import Quickshell
 import ".."
 import "../components"
 import "../logic.js" as Logic
@@ -9,24 +8,28 @@ import "../logic.js" as Logic
 ColumnLayout {
     id: page
     property var backend
-    property bool monitorOpen: true
+    signal recipesRequested()
+    signal modelsRequested()
+    readonly property bool preview: !!backend.previewEnabled
+    property bool monitoring: !preview
     property string selectedId: ""
     readonly property var models: backend.instances
     readonly property var instance: models.find(m => m.id === selectedId) || models.find(m => m.current) || models[0] || null
     readonly property var mem: backend.stats ? backend.stats.memory : null
-    spacing: 16
+    readonly property var gpu: backend.stats?.gpu
+    spacing: 12
 
     Binding {
         target: page.backend
         property: "monitoring"
-        value: (page.visible && page.monitorOpen) || detached.active
+        value: page.visible || detached.active
     }
 
     // Load the layer-shell window only on demand. Other pages and headless
     // rendering do not need a desktop panel backend.
     Loader {
         id: detached
-        Component.onCompleted: if (Quickshell.env("RAYTONE_MONITOR_OPEN") === "1") open()
+        Component.onCompleted: if (page.backend.openMonitor) open()
         visible: false
         active: false
         function open() {
@@ -37,38 +40,57 @@ ColumnLayout {
         onStatusChanged: if (status === Loader.Error) active = false
     }
 
+    StopDialog {
+        id: stopDialog
+        onConfirmed: (name, key) => {
+            if (!page.backend.busy && page.backend.instances.some(entry => entry.id === key && entry.served_name === name))
+                page.backend.act("stop:" + key, ["stop", key, "--json"], "Stopped %1", name)
+        }
+    }
+
     PageHeader {
         title: I18n.tr("Running")
-        RButton {
-            objectName: "monitorWindow"
-            visible: page.monitorOpen || detached.active
-            text: detached.active ? I18n.tr("Close window") : I18n.tr("Open window")
-            onClicked: {
-                if (detached.active) detached.active = false
-                else detached.open()
+        RowLayout {
+            spacing: 8
+            RComboBox {
+                objectName: "previewScene"
+                visible: page.preview
+                Layout.preferredWidth: 148
+                model: [I18n.tr("Fresh device"), I18n.tr("Deployed device")]
+                currentIndex: page.backend.deployed ? 1 : 0
+                onActivated: index => {
+                    if (page.backend.deployed === (index === 1)) return
+                    page.monitoring = false
+                    page.selectedId = ""
+                    page.backend.resetScene(index === 1)
+                }
             }
+            RButton {
+                objectName: "monitorWindow"
+                visible: !page.preview && (page.monitoring || detached.active)
+                text: detached.active ? I18n.tr("Close window") : I18n.tr("Open window")
+                onClicked: {
+                    if (detached.active) detached.active = false
+                    else detached.open()
+                }
+            }
+            RButton {
+                visible: !!detached.item && !detached.item.aboveWindows
+                text: I18n.tr("Bring to front")
+                onClicked: detached.item.aboveWindows = true
+            }
+            Pill { text: I18n.tr("%1 running", page.backend.instances.filter(function (i) { return i.ready }).length); kind: "active"; visible: page.backend.instances.length > 0 }
         }
-        RButton {
-            visible: !!detached.item && !detached.item.aboveWindows
-            text: I18n.tr("Bring to front")
-            onClicked: detached.item.aboveWindows = true
-        }
-        Pill { text: I18n.tr("%1 running", page.backend.instances.filter(function (i) { return i.ready }).length); kind: "ready"; visible: page.backend.instances.length > 0 }
     }
 
     RowLayout {
-        RButton {
-            dense: true
-            text: I18n.tr("Manage models")
-            variant: page.monitorOpen ? "secondary" : "primary"
-            onClicked: page.monitorOpen = false
-        }
-        RButton {
-            objectName: "monitorTab"
-            dense: true
-            text: I18n.tr("Inference monitor")
-            variant: page.monitorOpen ? "primary" : "secondary"
-            onClicked: page.monitorOpen = true
+        Layout.fillWidth: true
+        SegmentedControl {
+            objectName: "runningTabs"
+            cellWidth: 112
+            labels: [I18n.tr("Model management"), I18n.tr("Inference monitor")]
+            currentIndex: page.monitoring ? 1 : 0
+            onSelected: index => page.monitoring = index === 1
         }
     }
     InferenceMonitor {
@@ -77,109 +99,125 @@ ColumnLayout {
         instance: page.instance
         onChoose: id => page.selectedId = id
         Layout.fillWidth: true
-        visible: page.monitorOpen
+        visible: page.monitoring
     }
 
-    Text {
-        visible: !page.monitorOpen && page.backend.instances.length === 0
+    StartPanel {
+        visible: !page.monitoring && !page.backend.instances.length
+        icon: "running"
         text: I18n.tr("No models running. Apply a recipe, or run a local model.")
-        color: Theme.muted; font.family: Theme.font; font.pixelSize: Theme.sizeBody
+        primary: I18n.tr("Local models")
+        secondary: I18n.tr("Recipes")
+        onPrimaryClicked: page.modelsRequested()
+        onSecondaryClicked: page.recipesRequested()
     }
 
     Repeater {
-        model: page.monitorOpen ? [] : page.backend.instances
+        model: page.monitoring ? [] : page.backend.instances
         delegate: Card {
             id: inst
             required property var modelData
+            padding: 14
             Layout.fillWidth: true
             RowLayout {
                 Layout.fillWidth: true
+                ModelLogo { modelName: inst.modelData.served_name; extent: 30; Layout.rightMargin: 8 }
                 ColumnLayout {
                     spacing: 4
                     Layout.fillWidth: true
-                    Text { text: I18n.tr("SERVED MODEL"); color: Theme.muted; font.family: Theme.font; font.pixelSize: Theme.sizeDense; font.letterSpacing: I18n.rightToLeft ? 0 : 1.4; font.weight: Font.Bold }
-                    Text { Layout.fillWidth: true; elide: Text.ElideRight; text: inst.modelData.served_name; color: Theme.text; font.family: Theme.font; font.pixelSize: Theme.sizeFeatured; font.weight: Font.Bold }
+                    Text { text: I18n.tr(inst.modelData.role || "SERVED MODEL"); color: Theme.muted; font.family: Theme.font; font.pixelSize: Theme.sizeDense; font.letterSpacing: I18n.rightToLeft ? 0 : 1.4; font.weight: Font.Bold }
+                    Text { Layout.fillWidth: true; wrapMode: Text.Wrap; text: inst.modelData.served_name; color: Theme.text; font.family: Theme.font; font.pixelSize: Theme.sizeCard; font.weight: Font.Bold }
+                    Text {
+                        Layout.fillWidth: true
+                        wrapMode: Text.WordWrap
+                        color: Theme.muted
+                        font.family: Theme.font
+                        font.pixelSize: Theme.sizeControl
+                        text: [inst.modelData.engine, I18n.tr("Local port") + "  " + inst.modelData.port,
+                            inst.modelData.context ? I18n.tr("Context length") + "\u00a0" + inst.modelData.context : "",
+                            Logic.tokenModel(inst.modelData) ? Logic.metric(Logic.tokensPerSecond(page.backend.previousStats, page.backend.stats, inst.modelData.id), 1, " tok/s") : ""].filter(Boolean).join("  ·  ")
+                    }
                 }
                 Pill { text: inst.modelData.ready ? I18n.tr("Ready") : I18n.tr("Starting"); kind: inst.modelData.ready ? "ready" : "pending" }
-                Pill { text: I18n.tr("Agents use this"); kind: "ready"; visible: inst.modelData.current === true }
+                Pill { text: I18n.tr("Agents use this"); kind: "assigned"; visible: inst.modelData.current === true }
                 RButton {
                     // agents ask for "local"; the router sends it to the current model
                     visible: inst.modelData.chat !== false && inst.modelData.current !== true && inst.modelData.ready
+                    Layout.minimumWidth: 92
                     text: I18n.tr("Use for agents")
                     enabled: page.backend.busy === ""
                     onClicked: page.backend.act("use:" + inst.modelData.id, ["use", inst.modelData.served_name, "--json"], "Agents now use %1", inst.modelData.served_name)
                 }
                 RButton {
                     text: I18n.tr("Monitor")
-                    onClicked: { page.selectedId = inst.modelData.id; page.monitorOpen = true }
+                    Layout.minimumWidth: 92
+                    onClicked: { page.selectedId = inst.modelData.id; page.monitoring = true }
                 }
-                RButton {
-                    variant: "danger"
+                ModelAction {
+                    Layout.minimumWidth: 92
+                    stopping: true
                     text: page.backend.busy === "stop:" + inst.modelData.id ? I18n.tr("Stopping…") : I18n.tr("Stop")
                     enabled: page.backend.busy === ""
-                    onClicked: page.backend.act("stop:" + inst.modelData.id, ["stop", inst.modelData.id, "--json"], "Stopped %1", inst.modelData.served_name)
+                    onClicked: stopDialog.ask(inst.modelData.served_name, inst.modelData.id)
                 }
             }
-            RowLayout {
-                spacing: 28
-                Repeater {
-                    model: [[I18n.tr("Engine"), inst.modelData.engine === "vllm" ? "vLLM" : inst.modelData.engine],
-                            [I18n.tr("Local port"), String(inst.modelData.port)],
-                            [I18n.tr("Context length"), inst.modelData.context
-                                ? I18n.tr("%1 tokens", Number(inst.modelData.context).toLocaleString(I18n.locale, "f", 0)) : "—"]]
-                    delegate: ColumnLayout {
-                        required property var modelData
-                        spacing: 2
-                        Text { text: parent.modelData[0]; color: Theme.muted; font.family: Theme.font; font.pixelSize: Theme.sizeControl }
-                        Text { text: parent.modelData[1]; color: Theme.text; font.family: Theme.mono; font.pixelSize: Theme.sizeNav; font.weight: Font.Bold }
+
+        }
+    }
+    Card {
+        visible: !page.monitoring
+        Layout.fillWidth: true
+        Text { text: I18n.tr("System resources"); color: Theme.text; font.family: Theme.font; font.pixelSize: Theme.sizeNav; font.weight: Font.DemiBold }
+        GridLayout {
+            id: resourceGrid
+            Layout.fillWidth: true
+            columns: page.width < 840 ? 2 : 4
+            columnSpacing: 10
+            rowSpacing: 10
+            uniformCellWidths: true
+            property var readings: [ [I18n.tr("GPU load"),Logic.metric(page.gpu?.busy, 0, "%"), (page.gpu?.busy || 0)/100, Theme.dark ? "#84B5FF" : "#3565C9"],
+                [I18n.tr("UNIFIED MEMORY"),page.mem ? ((page.mem.total-page.mem.available)/1073741824).toFixed(1) + " / " + (page.mem.total/1073741824).toFixed(1) + " GiB" : "—",page.mem?.total ? 1-page.mem.available/page.mem.total : 0, Theme.dark ? "#55D6BF" : "#087F73"],
+                [I18n.tr("GPU temperature"),Logic.metric(page.gpu?.temperature, 1, " °C")],
+                [I18n.tr("GPU power"),Logic.metric(page.gpu?.watts, 1, " W")] ]
+            Repeater {
+                model: resourceGrid.readings.length
+                Rectangle {
+                    id: metric
+                    required property int index
+                    readonly property var reading: resourceGrid.readings[index]
+                    Layout.fillWidth: true
+                    Layout.preferredWidth: 1
+                    implicitHeight: 72
+                    radius: Theme.radiusOption
+                    color: Theme.insetSurface
+                    RowLayout {
+                        anchors.fill: parent
+                        anchors.margins: 12
+                        spacing: 8
+                        ColumnLayout {
+                            spacing: 4
+                            Text { Layout.fillWidth: true; text: metric.reading[0]; color: Theme.insetText; font.family: Theme.font; font.pixelSize: Theme.sizeCaption; elide: Text.ElideRight }
+                            Text {
+                                Layout.fillWidth: true
+                                text: metric.reading[1]
+                                color: Theme.text
+                                font.family: Theme.font
+                                font.pixelSize: Theme.sizeFeatured
+                                font.weight: Font.DemiBold
+                                fontSizeMode: Text.HorizontalFit
+                                minimumPixelSize: 12
+                            }
+                        }
+                        StatRing {
+                            visible: metric.reading.length > 2 && metric.reading[1] !== "—"
+                            fraction: metric.reading[2] || 0
+                            stroke: metric.reading[3] || "transparent"
+                        }
                     }
                 }
-                Text {
-                    Layout.fillWidth: true
-                    horizontalAlignment: Text.AlignRight
-                    visible: Logic.tokenModel(inst.modelData)
-                    text: Logic.metric(Logic.tokensPerSecond(page.backend.previousStats, page.backend.stats,
-                                                             inst.modelData.id), 1, " tok/s")
-                    color: Theme.focus; font.family: Theme.mono; font.pixelSize: Theme.sizeNav
-                }
             }
         }
     }
-
-    Card {
-        id: memCard
-        Layout.fillWidth: true
-        visible: !page.monitorOpen && !!page.mem
-        readonly property real used: page.mem ? page.mem.total - page.mem.available : 0
-        Text { text: I18n.tr("UNIFIED MEMORY"); color: Theme.muted; font.family: Theme.font; font.pixelSize: Theme.sizeCaption; font.weight: Font.Bold }
-        RowLayout {
-            Text { text: page.mem ? (memCard.used / 1073741824).toFixed(1) : "—"; color: Theme.text; font.family: Theme.font; font.pixelSize: Theme.sizeTelemetry; font.weight: Font.DemiBold }
-            Text { text: page.mem ? "/ " + (page.mem.total / 1073741824).toFixed(0) + " GiB" : ""; color: Theme.muted; font.family: Theme.font; font.pixelSize: Theme.sizeBody; Layout.alignment: Qt.AlignBottom; bottomPadding: 8 }
-        }
-        ProgressLine { Layout.fillWidth: true; value: page.mem ? memCard.used / page.mem.total : 0 }
-        Text {
-            text: page.mem ? I18n.tr("%1% in use · %2 GiB available", Math.round(100 * memCard.used / page.mem.total),
-                                      (page.mem.available / 1073741824).toFixed(1)) : ""
-            color: Theme.muted; font.family: Theme.font; font.pixelSize: Theme.sizeCaption
-        }
-    }
-
-    Card {
-        visible: !page.monitorOpen
-        Layout.fillWidth: true
-        RowLayout {
-            Layout.fillWidth: true
-            ColumnLayout {
-                spacing: 4
-                Layout.fillWidth: true
-                Text { text: I18n.tr("LOCAL ROUTER · OPENAI- AND ANTHROPIC-COMPATIBLE"); color: Theme.muted; font.family: Theme.font; font.pixelSize: Theme.sizeDense; font.letterSpacing: I18n.rightToLeft ? 0 : 1.4; font.weight: Font.Bold }
-                Text { text: "http://127.0.0.1:8090/v1"; color: Theme.text; font.family: Theme.mono; font.pixelSize: Theme.sizeCard; font.weight: Font.DemiBold }
-                Text { text: I18n.tr("model \"local\" is always the current model"); color: Theme.muted; font.family: Theme.mono; font.pixelSize: Theme.sizeControl }
-            }
-            Item { Layout.fillWidth: true }
-            RButton { text: I18n.tr("Copy"); onClicked: page.backend.copy("http://127.0.0.1:8090/v1") }
-        }
-    }
-
+    EndpointPanel { visible: !page.monitoring; backend: page.backend; heading: I18n.tr("LOCAL ROUTER · OPENAI- AND ANTHROPIC-COMPATIBLE") }
     Item { Layout.fillHeight: true }
 }

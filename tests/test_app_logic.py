@@ -23,6 +23,16 @@ def call(fn, *args, source=JS):
 
 @unittest.skipUnless(shutil.which("node"), "node not installed")
 class AppLogicTests(unittest.TestCase):
+    def test_response_metrics(self):
+        summary = {"first_token_seconds": 0.25, "seconds": 2.25,
+                   "usage": {"prompt_tokens": 100, "completion_tokens": 40}}
+        self.assertEqual(call("responseMetrics", summary, "4096"),
+                         {"first": 0.25, "speed": 20, "tokens": 140, "capacity": 4096})
+        self.assertEqual(call("responseMetrics", {"usage": {"total_tokens": 90}}, None),
+                         {"first": None, "speed": None, "tokens": 90, "capacity": None})
+        self.assertEqual(call("responseMetrics", {"usage": None}, 0),
+                         {"first": None, "speed": None, "tokens": None, "capacity": None})
+
     def test_gib(self):
         self.assertEqual(call("gib", 23770000000), "22.14 GiB")
         self.assertEqual(call("gib", 0), "0 GiB")

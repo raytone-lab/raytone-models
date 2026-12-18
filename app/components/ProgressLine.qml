@@ -1,19 +1,23 @@
 import QtQuick
 import ".."
 
-// 5 px gold bar on a neutral track; the caller always shows the number next to it.
 Rectangle {
+    id: track
     property real value: 0
+    readonly property real fraction: Math.min(1, Math.max(0, value))
     implicitHeight: 5
     radius: height / 2
-    color: Theme.raised
+    color: Theme.glassTrack
     Accessible.role: Accessible.ProgressBar
+    Accessible.name: Math.round(fraction * 100) + "%"
     Rectangle {
         anchors.left: parent.left
-        width: Math.max(parent.height, parent.width * Math.min(1, Math.max(0, parent.value)))
+        property real displayed: track.fraction
+        Behavior on displayed { NumberAnimation { duration: Theme.morphDuration; easing.type: Easing.BezierSpline; easing.bezierCurve: Theme.easeSpring } }
+        width: Math.min(track.width, Math.max(height, track.width * displayed))
         height: parent.height
         radius: height / 2
         color: Theme.accent
-        visible: parent.value > 0
+        visible: displayed > 0
     }
 }

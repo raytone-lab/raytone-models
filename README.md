@@ -1,5 +1,7 @@
 # Raytone Models
 
+桌面 UIUX 联调分支：[移动端 H5 接口、真机接入与验收说明](RAYTONE-CHAT-HANDOFF.md)。离线预览不等于真机部署。
+
 A local model manager for [Omarchy](https://github.com/basecamp/omarchy): pick an inference engine,
 download models from Hugging Face, run them, point Omarchy's coding agents at them, generate
 video, and apply Raytone AI Lab's recipes (models, engines and parameters checked together on a

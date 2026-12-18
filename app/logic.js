@@ -179,6 +179,21 @@ function clock(seconds) {
 }
 
 // Instances an agent or the Chat page can talk to: ready, and not a video engine.
+function responseMetrics(summary, context) {
+    const usage = summary.usage || {}
+    const first = summary.first_token_seconds
+    const elapsed = summary.seconds - first
+    const validFirst = typeof first === "number" && first >= 0
+    const total = usage.total_tokens ?? (usage.prompt_tokens != null && usage.completion_tokens != null
+                                        ? usage.prompt_tokens + usage.completion_tokens : null)
+    return {
+        first: validFirst ? first : null,
+        speed: validFirst && elapsed > 0 && usage.completion_tokens > 0 ? usage.completion_tokens / elapsed : null,
+        tokens: total,
+        capacity: Number(context) > 0 ? Number(context) : null
+    }
+}
+
 function chatModels(instances) {
     return (instances || []).filter(function (i) { return i.ready && i.chat !== false })
 }
