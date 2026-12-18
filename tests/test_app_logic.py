@@ -55,6 +55,80 @@ class AppLogicTests(unittest.TestCase):
         c = {"time": 104.0, "instances": [{"id": "q", "counters": None}]}
         self.assertIsNone(call("tokensPerSecond", b, c, "q"))
 
+    def test_monitor_overview_orders_models_and_uses_available_memory(self):
+        models = [{"engine": name} for name in ("acestep", "comfyui", "vllm", "other")]
+        self.assertEqual(call("((ms) => ms.sort((a,b) => monitorOrder(a)-monitorOrder(b)))", models),
+                         [models[2], models[1], models[0], models[3]])
+        self.assertAlmostEqual(call("memoryPercent", {"total": 100, "available": 32}), 68)
+        self.assertEqual(call("memoryPercent", {"total": 120, "available": 120}), 0)
+        for invalid in (None, {}, {"total": 0}, {"total": 10, "available": 12}):
+            self.assertIsNone(call("memoryPercent", invalid))
+
+    def test_monitor_activity_is_per_model_and_skips_system_gpu(self):
+        models = [{"id": key} for key in ("chat", "video", "music", "idle")]
+        a = {"time": 10, "instances": [{"id": "chat", "counters": {"generation_tokens": 3}},
+                                      {"id": "music", "media": {"ready": True}}]}
+        b = {"time": 11, "gpu": {"busy": 99}, "instances": [
+            {"id": "chat", "counters": {"generation_tokens": 6}},
+            {"id": "video", "media": {"waiting": 1}},
+            {"id": "music", "media": {"state": "running"}}]}
+        self.assertEqual(call("monitorActivity", models, a, b)["active"], ["chat", "video", "music"])
+        b["instances"] = [{"id": "music", "media": {"ready": True, "state": "completed", "task": 14}}]
+        self.assertEqual(call("monitorActivity", models, a, b), {"active": [], "finished": "music"})
+        self.assertEqual(call("monitorActivity", models, b, b), {"active": [], "finished": ""})
+
+    def test_monitor_rotation_hold_and_idle(self):
+        state = {"id": "", "active": [], "since": 0}
+
+        def tick(now, active, expected, paused=False):
+            nonlocal state
+            state = call("followMonitor", state, {"active": active}, now, paused)
+            self.assertEqual(state["id"], expected)
+
+        tick(1, ["a"], "a")
+        tick(2, ["a", "b"], "a", True)
+        tick(3, ["a", "b"], "b")
+        tick(7, ["a", "b"], "b")
+        tick(8, ["a", "b"], "a")
+        tick(9, ["b"], "a")
+        tick(11, ["b"], "a")
+        tick(12, ["b"], "b")
+        tick(13, [], "b")
+        tick(16, [], "")
+
+    def test_monitor_snaps_and_scales_with_the_desktop(self):
+        self.assertEqual(call("snapFraction", 12, 400), 0)
+        self.assertEqual(call("snapFraction", 100, 400), 0.25)
+        self.assertEqual(call("snapFraction", 385, 400), 1)
+        self.assertEqual(call("snapFraction", 40, 0), 0)
+
+    def test_sampling_belongs_to_the_current_job_and_sampler(self):
+        video = {"job": "a", "running": 1, "samplers": ["11"]}
+        sample = {"time": 12, "instances": [{"id": "video", "media": video}]}
+        event = {"job": "a", "node": "11", "step": 3, "steps": 8, "start": 10000}
+        merge = "((s,e) => {attachProgress(s, 'video', e); return mediaStatus(s, 'video')})"
+        self.assertEqual(call(merge, sample, event), dict(video, step=3, steps=8, seconds=2))
+        self.assertEqual(call(merge, sample, dict(event, job="b")), video)
+        self.assertEqual(call(merge, sample, dict(event, node="12")), dict(video, seconds=2))
+        self.assertEqual(call(merge, sample, None), video)
+
+    def test_monitor_separates_instances_and_handles_resets(self):
+        def sample(t, total):
+            return {"time": t, "instances": [{"id": "video", "counters": None},
+                                             {"id": "q", "counters": {"generation_tokens": total,
+                                                "ttft_sum": 1.25, "ttft_count": 5}}]}
+        history = [sample(0, 100), sample(2, 181), sample(3, 181), sample(4, 12), sample(20, 100)]
+        series = call("monitorSeries", history, "q", 60)
+        self.assertEqual([p["rate"] for p in series["points"]], [None, 40.5, 0, None, None])
+        self.assertEqual(series["peak"], 40.5)
+        self.assertEqual(series["mean"], 27)
+        self.assertEqual(series["points"][1]["ttft"], 250)
+        self.assertEqual(series["activity"][0]["output"], 81)
+        self.assertIsNone(call("monitorSeries", history, "video", 60)["peak"])
+        self.assertIsNone(call("monitorSeries", history, "q", 10)["mean"])
+        self.assertEqual(call("metric", None, 1, " W"), "—")
+        self.assertEqual(call("metric", 0, 1, " W"), "0.0 W")
+
     def test_short_revision_and_repo_parts(self):
         self.assertEqual(call("shortRev", "009632fef96dd349150baa780c984e62e70e91fe"), "009632fe")
         self.assertEqual(call("repoName", "RadixArk/Qwen3.8-27B-NVFP4-BF16-LMHead"), "Qwen3.8-27B-NVFP4-BF16-LMHead")

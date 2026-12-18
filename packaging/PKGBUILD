@@ -6,9 +6,10 @@ pkgdesc='Raytone Models: local model engines, Hugging Face models, agents and re
 arch=(any)
 url='https://github.com/raytone-lab/raytone-models'
 license=(MIT)
-depends=(python docker polkit quickshell wl-clipboard foot sudo)
+depends=(python curl docker polkit quickshell wl-clipboard foot sudo)
 backup=(etc/raytone-models/helper.json)
-optdepends=('python-huggingface-hub: downloads from Hugging Face'
+optdepends=('nodejs>=22: live ComfyUI sampling steps in the inference monitor'
+            'python-huggingface-hub: downloads from Hugging Face'
             'python-hf-xet: faster Hugging Face downloads'
             'noto-fonts-cjk: Chinese glyphs when the system has no CJK font')
 

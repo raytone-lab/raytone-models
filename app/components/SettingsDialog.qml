@@ -64,12 +64,15 @@ Dialog {
                 SettingLabel { text: I18n.tr("Interface language") }
                 RComboBox {
                     objectName: "languageSelector"
-                    model: I18n.languages.map(option => option.label)
-                    currentIndex: I18n.languages.findIndex(option => option.code === I18n.language)
+                    readonly property var choices: I18n.languages.filter(option => option.code === "en" || option.code === "zh-CN")
+                    model: choices.map(option => option.label)
+                    currentIndex: choices.findIndex(option => option.code === I18n.language)
+                    // Keep the active language visible even if it isn't offered in the menu.
+                    displayText: I18n.languages.find(option => option.code === I18n.language).label
                     Layout.preferredWidth: 128
                     Layout.preferredHeight: 30
                     Accessible.name: I18n.tr("Interface language")
-                    onActivated: index => I18n.select(I18n.languages[index].code)
+                    onActivated: index => I18n.select(choices[index].code)
                 }
             }
         }

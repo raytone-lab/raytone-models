@@ -74,6 +74,8 @@ ColumnLayout {
                         readonly property var command: Logic.launchArgs(modelData.id)
                         readonly property string displayName: modelData.id === "codesphere" ? I18n.tr("Raytone AI") : modelData.name
                         readonly property bool workspaceOnly: modelData.web_only === true
+                        readonly property bool workspace: modelData.id === "codesphere"
+                        readonly property bool starting: workspace && page.backend.workspaceStarting
                         // === true, like every other bool read off a row in this app: a row the CLI
                         // has no adapter to ask used to omit this key, which reaches QML as
                         // undefined, fails to assign to bool, and leaves a button at its default --
@@ -108,7 +110,8 @@ ColumnLayout {
                                 }
                                 Text {
                                     visible: a.workspaceOnly
-                                    text: a.modelData.id === "codesphere" ? I18n.tr("This machine's workspace") : I18n.tr(a.modelData.note || "")
+                                    text: a.starting ? I18n.tr("Starting local services…")
+                                          : a.workspace ? I18n.tr("This machine's workspace") : I18n.tr(a.modelData.note || "")
                                     color: Theme.muted; font.family: Theme.font; font.pixelSize: Theme.sizeCaption
                                     wrapMode: Text.Wrap
                                     Layout.fillWidth: true
@@ -123,10 +126,13 @@ ColumnLayout {
                             AgentButton {
                                 visible: a.workspaceOnly || (a.connected ? a.canOpen : a.modelData.connectable === true)
                                 variant: a.connected ? "secondary" : "primary"
-                                text: !a.connected && page.backend.busy === "agent:" + a.modelData.id
-                                      ? I18n.tr("Connecting…") : I18n.tr("Connect")
-                                Accessible.name: I18n.tr("Connect to %1", a.displayName)
-                                enabled: page.backend.busy === ""
+                                objectName: a.workspace ? "openWorkspace" : ""
+                                text: a.starting ? I18n.tr("Starting…")
+                                      : a.workspace ? (page.backend.workspaceFailed ? I18n.tr("Retry") : I18n.tr("Open"))
+                                      : !a.connected && page.backend.busy === "agent:" + a.modelData.id
+                                        ? I18n.tr("Connecting…") : I18n.tr("Connect")
+                                Accessible.name: a.workspace ? text + " " + a.displayName : I18n.tr("Connect to %1", a.displayName)
+                                enabled: !a.starting && page.backend.busy === ""
                                 onClicked: {
                                     if (a.workspaceOnly || (a.connected && a.modelData.web === true))
                                         page.backend.launchWeb(a.modelData.id)

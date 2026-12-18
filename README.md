@@ -12,12 +12,33 @@ through them in a desktop session is still to do.
 
 ## What it has
 
-- **The app** (`raytone-models-app`, one Quickshell window in Raytone's navy and gold, dark or
+- **The app** (`raytone-models-app`, Quickshell in Raytone's navy and gold, dark or
   light with the Omarchy theme): Recipes, Local models, Discover (search Hugging Face, pick a
   GGUF variant, with an estimate of whether it fits the memory), Running (memory, tokens/s), Chat,
   Video, Agents, Engines. Choose English, 简体中文, or العربية under **Settings** (⚙) at the bottom of the sidebar.
   Arabic text reads right to left, with the same sidebar and control positions as other languages.
   The app starts in the system language when supported and remembers your selection.
+- **Running → Inference monitor** lists all running models. Select a row for details, pause on
+  a sample or open a compact window. Both views share five minutes of in-memory samples.
+  - **Open window** starts with a borderless list of models and GPU and memory meters.
+    Filled dots mark active or queued work. Drag the logo area to move and snap to an edge.
+    Double-click to collapse or restore. The position and size mode are remembered.
+    Click a row to focus on one model, scroll to browse or click the readout to return.
+    Right-click anywhere or use the hover menu for pin, lock, collapse and close controls.
+    The pin sends the monitor behind apps, recoverable via **Bring to front**.
+    In single view, hover to pause rotation or use the lock to keep a view.
+    Automatic mode follows new activity, rotates busy models every five seconds and holds the
+    last view for three seconds before returning to system readings when idle.
+  - Chat shows output tokens/s across requests, queue depth, KV cache and mean time to first
+    token where supported. ComfyUI shows queue counts across clients. With Node.js 22+ it
+    also shows the current sampler step for Raytone video requests. Decoding can take more time.
+  - ACE-Step shows readiness and elapsed time for requests made with the sample button or
+    `raytone-models music [--model NAME] < request.json > song.wav`. For example, use
+    `{"prompt":"soft piano","duration":2}`. Direct engine requests have no task telemetry.
+    The timer measures the request through audio delivery. Only the latest timing metadata is kept.
+  - `raytone-models stats --gpu --media --json` includes media status and NVIDIA device 0
+    busy time, temperature and power. These GPU readings are shared across models.
+    Missing metrics appear as a dash.
 - **The CLI** (`raytone-models`): everything the app does; listings take `--json`, chat and video
   stream JSON lines. The app keeps no state of its own; it runs the CLI.
 - **Engines**: vLLM, SGLang, llama.cpp and ComfyUI each run in a container as an unprivileged user
@@ -37,6 +58,11 @@ through them in a desktop session is still to do.
   embeddings, messages, responses), that sends each request to the instance serving its model. The
   model name `local` is always the current model: the one started last (a model, a recipe, or
   `ollama run`), or the one chosen with `raytone-models use NAME` (Running's "Use for agents").
+- **Agents → Raytone AI → Open** starts the RaytoneOS K3s workspace on demand. It waits up to
+  two minutes for the local HTTPS health check, workspace page and API before opening the browser.
+  Retry if the first startup takes longer. Closing the window leaves the cluster running.
+  This does not enable K3s at boot or start a model recipe. On systems without the RaytoneOS
+  K3s node unit, the button still opens the existing workspace URL.
 - **Agents** are connected once and never tied to a model: they get the router's address and the
   name `local`, so switching models needs no change to them. The context length is the engine's,
   set when the model starts; vLLM and SGLang refuse a longer request with an error the agent can act

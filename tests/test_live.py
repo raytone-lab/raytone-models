@@ -7,6 +7,7 @@ import pathlib
 import tempfile
 import threading
 import unittest
+from unittest.mock import patch
 from contextlib import redirect_stdout
 
 from raytone_models import live
@@ -90,6 +91,28 @@ class LiveTests(unittest.TestCase):
     def test_memory_of_the_unified_pool(self):
         m = live.memory(self.meminfo)
         self.assertEqual((m["total"], m["available"]), (127535088 * 1024, 86523904 * 1024))
+
+    def test_monitor_metrics(self):
+        metrics = """vllm:num_requests_waiting 2
+vllm:kv_cache_usage_perc{engine="0"} 0.2
+vllm:kv_cache_usage_perc{engine="1"} 0.7
+vllm:time_to_first_token_seconds_count 5
+vllm:time_to_first_token_seconds_sum 1.25
+vllm:num_requests_running NaN
+vllm:num_requests_running 1e999
+vllm:num_requests_running .
+"""
+        with patch(__name__ + ".METRICS", metrics):
+            c = live.counters(f"http://127.0.0.1:{self.port}/metrics")
+        self.assertEqual(c, {"waiting": 2, "kv_fraction": .7, "ttft_count": 5, "ttft_sum": 1.25})
+
+    def test_optional_gpu_fields(self):
+        with patch.object(live.subprocess, "check_output", return_value="96, 46.1, 31.30"):
+            self.assertEqual(live.gpu(), {"busy": 96, "temperature": 46.1, "watts": 31.3})
+        with patch.object(live.subprocess, "check_output", return_value="0, [N/A], 8.65"):
+            self.assertEqual(live.gpu(), {"busy": 0, "watts": 8.65})
+        with patch.object(live.subprocess, "check_output", side_effect=FileNotFoundError):
+            self.assertIsNone(live.gpu())
 
     def test_llama_cpp_counters(self):
         text = ("# HELP llamacpp:tokens_predicted_total Number of generation tokens processed.\n"

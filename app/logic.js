@@ -40,15 +40,73 @@ function recipeAction(r) {
     return r.state === "ready" ? "apply" : "download"
 }
 
-function tokensPerSecond(prev, cur, id) {
-    if (!prev || !cur || cur.time <= prev.time) return null
-    function count(s) {
-        var inst = (s.instances || []).filter(function (x) { return x.id === id })[0]
-        return inst && inst.counters ? inst.counters.generation_tokens : null
+function counterDelta(a, b) {
+    return Number.isFinite(a) && Number.isFinite(b) && b >= a ? b - a : null
+}
+
+function attachProgress(sample, id, event) {
+    const row = sample.instances.find(m => m.id === id)
+    const video = row && row.media
+    // Do not carry a previous job's progress into the next one, or use a
+    // decoder/encoder node's progress as if it were the diffusion sampler.
+    if (!video || !video.job || !event || event.job !== video.job) return
+    if (event.start) video.seconds = Math.max(0, sample.time - event.start / 1000)
+    if (Array.isArray(video.samplers) && video.samplers.includes(event.node)) {
+        video.step = event.step
+        video.steps = event.steps
     }
-    var a = count(prev), b = count(cur)
-    if (a === null || b === null || a === undefined || b === undefined || b < a) return null
-    return Math.round((b - a) / (cur.time - prev.time))
+}
+
+function mediaStatus(sample, id) {
+    const row = sample && sample.instances.find(m => m.id === id)
+    return row && row.media || {}
+}
+
+function tokenModel(m) {
+    return m && m.chat !== false && ["vllm", "sglang", "llamacpp"].includes(m.engine)
+}
+
+function counters(sample, id) {
+    var row = sample && sample.instances.find(x => x.id === id)
+    return row && row.counters || {}
+}
+
+function tokensPerSecond(prev, cur, id) {
+    if (!prev || !cur) return null
+    var dt = cur.time - prev.time
+    var delta = counterDelta(counters(prev, id).generation_tokens, counters(cur, id).generation_tokens)
+    return dt > 0 && dt <= 4 && delta !== null ? delta / dt : null
+}
+
+// Keep gaps in the plot. With no samples, zero would falsely indicate an idle engine.
+function monitorSeries(history, id, seconds) {
+    var points = [], activity = [], peak = null, tokens = 0, elapsed = 0
+    var end = history.length ? history[history.length - 1].time : 0
+    for (var i = 0; i < history.length; i++) {
+        var s = history[i]
+        if (s.time < end - seconds) continue
+        var prev = history[i - 1], c = counters(s, id), before = counters(prev, id)
+        var rate = tokensPerSecond(prev, s, id)
+        var point = {
+            time: s.time, rate: rate, counters: c, gpu: s.gpu || {}, memory: s.memory,
+            ttft: c.ttft_count > 0 ? 1000 * c.ttft_sum / c.ttft_count : null,
+            input: rate === null ? null : counterDelta(before.prompt_tokens, c.prompt_tokens),
+            output: rate === null ? null : counterDelta(before.generation_tokens, c.generation_tokens)
+        }
+        points.push(point)
+        if (rate === null) continue
+        tokens += point.output
+        elapsed += s.time - prev.time
+        peak = Math.max(peak, rate)
+        if (i === history.length - 1 || point.input || point.output || c.running || c.waiting)
+            activity.push(point)
+    }
+    return { points: points, end: end, peak: peak, mean: elapsed ? tokens / elapsed : null,
+             activity: activity.slice(-5).reverse() }
+}
+
+function metric(value, digits = 0, unit = "") {
+    return Number.isFinite(value) ? value.toFixed(digits) + unit : "—"
 }
 
 function shortRev(rev) { return String(rev || "").slice(0, 8) }
@@ -192,4 +250,64 @@ function ggufFiles(m) {
     if (!candidates.length) return null
     var preferred = candidates.filter(function (f) { return /Q4_K_M/.test(f) })[0]
     return { model: preferred || candidates[0], mmproj: projectors(picked)[0] || projectors(files)[0] || null }
+}
+
+// The floating monitor follows observed work, never shared GPU utilization.
+function monitorActivity(models, previous, latest) {
+    const active = []
+    let finished = ""
+    for (const model of models) {
+        const id = model.id
+        const data = mediaStatus(latest, id)
+        const c = counters(latest, id)
+        if (data.running > 0 || data.waiting > 0 || data.state === "running" ||
+            c.running > 0 || c.waiting > 0 || tokensPerSecond(previous, latest, id) > 0)
+            active.push(id)
+        // A short music request can start and finish between two polls.
+        const before = mediaStatus(previous, id)
+        if (data.task && before.ready !== undefined && before.task !== data.task)
+            finished = id
+    }
+    return {active, finished}
+}
+
+// All deadlines use the sample clock in seconds. Hover and lock freeze selection only.
+function followMonitor(state, work, now, paused) {
+    if (paused) return state
+    const {id, active, since} = state
+    const ids = work.active
+    const started = ids.find(key => !active.includes(key))
+    if (started && (!id || now - since >= 0.8))
+        return {id: started, active: ids, since: now}
+    if (work.finished && !ids.length)
+        return {id: work.finished, active: ids, since: now, ended: true}
+    if (id && active.includes(id) && !ids.includes(id))
+        return {id, active: ids, since: now, ended: true}
+    if (state.ended && now - since < 3 || state.manual && now - since < 5) return state
+    const i = ids.indexOf(id)
+    if (i >= 0 && (ids.length === 1 || now - since < 5))
+        return {id, active: ids, since, ended: false}
+    return {id: ids.length ? ids[(i + 1) % ids.length] : "", active: ids, since: now}
+}
+
+function snapFraction(offset, span) {
+    if (span <= 0 || offset < 16) return 0
+    if (span - offset < 16) return 1
+    return offset / span
+}
+
+
+// Keep each model in a stable place while activity changes.
+function monitorOrder(model) {
+    if (tokenModel(model)) return 0
+    if (model.engine === "comfyui") return 1
+    if (model.engine === "acestep") return 2
+    return 3
+}
+
+function memoryPercent(memory) {
+    if (!memory || !Number.isFinite(memory.total) || memory.total <= 0 ||
+        !Number.isFinite(memory.available) || memory.available < 0 || memory.available > memory.total)
+        return null
+    return 100 * (1 - memory.available / memory.total)
 }

@@ -1,0 +1,97 @@
+"""No real systemd, browser, or network required."""
+import io
+import pathlib
+import subprocess
+import unittest
+from contextlib import redirect_stderr
+from unittest.mock import Mock, call, patch
+
+from raytone_models import cli, helper, workspace
+
+
+class WorkspaceTests(unittest.TestCase):
+    def launch(self, env):
+        with patch.object(workspace, "NODE_UNIT", pathlib.Path(__file__)):
+            return cli.main(["agent-web", "codesphere"], env=env)
+
+    def test_cold_launch_waits_for_frontend_and_api_without_early_dns(self):
+        env = Mock()
+        log = []
+        env.helper.side_effect = lambda args: log.append(args)
+        env.execvpe.side_effect = lambda file, args, environ: log.append(args)
+        results = iter([False, True, True, False, True, True, True])
+
+        def probe(path, deadline):
+            log.append(path)
+            return next(results)
+
+        with patch.object(workspace, "_state", side_effect=["inactive", "activating", "active", "active", "active"]), \
+                patch.object(workspace, "_ready", side_effect=probe), patch.object(workspace.time, "sleep"):
+            self.assertEqual(self.launch(env), 0)
+        env.page.assert_not_called()
+        self.assertEqual(log, [["start-workspace"], "/health", *workspace.CHECKS, *workspace.CHECKS,
+                               ["omarchy-launch-webapp", "https://raytone.lan"]])
+
+    def test_warm_or_activating_does_not_restart(self):
+        for states in (["active"], ["activating", "active"]):
+            env = Mock()
+            with patch.object(workspace, "_state", side_effect=states), patch.object(workspace, "_ready", return_value=True), \
+                    patch.object(workspace.time, "sleep"):
+                self.assertEqual(self.launch(env), 0)
+            env.helper.assert_not_called()
+            env.execvpe.assert_called_once()
+
+    def test_refused_or_failed_start_never_opens_browser(self):
+        for error in (SystemExit("denied"), None):
+            env = Mock()
+            env.helper.side_effect = error
+            with patch.object(workspace, "_state", side_effect=["inactive", "failed"]), \
+                    patch.object(workspace.time, "sleep"), redirect_stderr(io.StringIO()) as err:
+                self.assertEqual(self.launch(env), 1)
+            self.assertIn("Could not start K3s", err.getvalue())
+            env.execvpe.assert_not_called()
+
+    def test_total_timeout_even_if_workspace_never_ready(self):
+        env = Mock()
+        with patch.object(workspace, "_state", return_value="active"), patch.object(workspace, "_ready", return_value=False), \
+                patch.object(workspace.time, "monotonic", side_effect=[0, 1, 121]), redirect_stderr(io.StringIO()) as err:
+            self.assertEqual(self.launch(env), 1)
+        self.assertIn("timed out", err.getvalue())
+        env.execvpe.assert_not_called()
+
+    def test_probe_bounds_dns_bypasses_proxies_and_checks_tls(self):
+        with patch.object(workspace.time, "monotonic", return_value=10), patch.object(subprocess, "run") as run:
+            run.return_value = subprocess.CompletedProcess([], 0, "503")
+            self.assertFalse(workspace._ready("/health", 12))
+            self.assertIn("raytone.lan:443:127.0.0.1", run.call_args.args[0])
+            self.assertEqual(run.call_args.kwargs["timeout"], 2)
+            run.side_effect = subprocess.TimeoutExpired("curl", 3)
+            self.assertFalse(workspace._ready("/workspace/", 30))
+            args = run.call_args.args[0]
+            self.assertNotIn("--resolve", args)
+            self.assertIn("--noproxy", args)
+            self.assertNotIn("--insecure", args)
+            run.side_effect = None
+            run.return_value = subprocess.CompletedProcess([], 0, "200")
+            self.assertTrue(workspace._ready("/workspace/", 30))
+
+    def test_workspace_requires_live_api_but_no_login(self):
+        with patch.object(subprocess, "run") as run:
+            run.return_value = subprocess.CompletedProcess([], 0, "401")
+            self.assertTrue(workspace._ready("/workspace/api/auth/me", float("inf")))
+            self.assertFalse(workspace._ready("/health", float("inf")))
+            run.return_value = subprocess.CompletedProcess([], 0, "502")
+            self.assertFalse(workspace._ready("/workspace/api/auth/me", float("inf")))
+            run.return_value = subprocess.CompletedProcess([], 60, "000")
+            with self.assertRaisesRegex(SystemExit, "certificate"):
+                workspace._ready("/health", float("inf"))
+
+    def test_helper_can_only_start_the_local_unit_and_never_enables_it(self):
+        with patch.object(helper, "_systemctl") as systemctl, redirect_stderr(io.StringIO()):
+            with patch.object(workspace, "NODE_UNIT", pathlib.Path("/nonexistent/raytone-test-node")):
+                self.assertEqual(helper.main(["start-workspace"]), 1)
+            with patch.object(workspace, "NODE_UNIT", pathlib.Path(__file__)):
+                with self.assertRaises(SystemExit):
+                    helper.main(["start-workspace", "other.service"])
+                self.assertEqual(helper.main(["start-workspace"]), 0)
+        self.assertEqual(systemctl.call_args_list, [call(["--no-block", "start", "k3s.service"])])

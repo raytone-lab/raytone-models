@@ -6,6 +6,7 @@ import os
 import pathlib
 import tempfile
 import unittest
+from unittest.mock import patch
 from contextlib import redirect_stderr, redirect_stdout
 
 from raytone_models import cli
@@ -421,13 +422,15 @@ class CliTests(unittest.TestCase):
         rc, _, ran, execs = self.web("openclaw", lambda started: False)
         self.assertEqual((ran, execs), ([], [["omarchy-launch-openclaw"]]))
 
-    def test_codesphere_web_opens_the_workspace_rather_than_starting_it(self):
+    @patch("raytone_models.workspace.NODE_UNIT", pathlib.Path("/nonexistent/raytone-test-node"))
+    def test_externally_managed_codesphere_opens_without_starting_k3s(self):
         # it is already serving on this machine: nothing is started, the URL is just opened
         rc, _, ran, execs = self.web("codesphere", lambda started: True)
         self.assertEqual(rc, 0)
         self.assertEqual(ran, [])
         self.assertEqual(execs, [["omarchy-launch-webapp", "https://raytone.lan"]])
 
+    @patch("raytone_models.workspace.NODE_UNIT", pathlib.Path("/nonexistent/raytone-test-node"))
     def test_codesphere_web_that_does_not_answer_says_so_and_opens_it_anyway(self):
         """The probe says what it can and does not decide. It asks anonymously over Python's trust
         store and counts only a 200, so a private CA the browser accepts, a login, or a 204 all look
@@ -719,6 +722,41 @@ class CliTests(unittest.TestCase):
         rc, _ = self.run_cli("delete", f"RadixArk/Qwen3.8-27B-NVFP4-BF16-LMHead@{b}")
         self.assertNotEqual(rc, 0)
         self.assertEqual(ran, [])
+
+    @patch.object(cli.media, "music_status", return_value={"ready": True})
+    @patch.object(cli.media, "video_queue", return_value={"running": 1, "waiting": 2})
+    def test_stats_media_is_opt_in(self, video, music):
+        for i, engine in enumerate(("comfyui", "acestep")):
+            (self.reg / f"{i}.json").write_text(json.dumps({"id": str(i), "port": 18001 + i,
+                                                           "engine": engine, "served_name": engine}))
+        self.env.meminfo = lambda: {}
+        self.env.counters = lambda url: self.fail("queried tokens for media")
+        self.run_cli("stats", "--json")
+        video.assert_not_called()
+        music.assert_not_called()
+        rows = json.loads(self.run_cli("stats", "--media", "--json")[1])["instances"]
+        self.assertEqual([r["media"] for r in rows], [video.return_value, music.return_value])
+        video.assert_called_once_with(18001)
+        music.assert_called_once_with(18002, "acestep")
+
+    @patch.object(cli.media, "music")
+    def test_music_button_targets_selected_instance_and_discards_audio(self, music):
+        (self.reg / "ace.json").write_text(json.dumps({"port": 18002, "engine": "acestep", "served_name": "ace"}))
+        with patch.object(cli.activity, "acquire", return_value=io.BytesIO()):
+            self.assertEqual(self.run_cli("music", "--model", "ace", "--test"), (0, ""))
+        port, name, request, sink = music.call_args.args
+        self.assertEqual((port, name, request["duration"], sink.name), (18002, "ace", 2, os.devnull))
+
+    def test_stats_gpu_is_opt_in(self):
+        (self.reg / "video.json").write_text(json.dumps({"engine": "comfyui", "port": 18001}))
+        self.env.meminfo = lambda: {"total": 100, "available": 40}
+        self.env.counters = lambda url: self.fail("queried a video engine")
+        self.env.gpu = lambda: self.fail("queried GPU in background")
+        self.assertNotIn("gpu", json.loads(self.run_cli("stats", "--json")[1]))
+        self.env.gpu = lambda: {"busy": 96, "watts": 31}
+        d = json.loads(self.run_cli("stats", "--json", "--gpu")[1])
+        self.assertEqual(d["gpu"], {"busy": 96, "watts": 31})
+        self.assertIsNone(d["instances"][0]["counters"])
 
     def test_stats_json(self):
         (self.reg / "q.json").write_text(json.dumps({"id": "q", "served_name": "qwen3.8-27b", "port": 18000}))

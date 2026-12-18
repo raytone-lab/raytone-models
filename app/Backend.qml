@@ -2,6 +2,7 @@ import QtQuick
 import QtCore
 import Quickshell.Io
 import "."
+import "logic.js" as Logic
 
 // Everything the app knows comes from `raytone-models ... --json`; the app keeps no model state of
 // its own. Lists refresh while the window is open; one action runs at a time.
@@ -19,6 +20,8 @@ Item {
     property var engines: []
     property var stats: null
     property var previousStats: null
+    property bool monitoring: false
+    property var statsHistory: []
     property var searchResults: []
     property var repoDetail: null
     property bool searching: false
@@ -231,15 +234,18 @@ Item {
     }
 
     // an agent's own web UI (Hermes, OpenClaw): the CLI starts what it needs and opens it
+    readonly property bool workspaceStarting: workspaceProc.running
+    property bool workspaceFailed: false
+
     function launchWeb(id) {
-        // Not execDetached: that discards stderr, and checking before opening is the whole reason
-        // cmd_agent_web probes first -- naming the URL that went unanswered, and the clock, which
-        // on this machine falls back to 1970 on a cold power loss and invalidates the certificate.
-        // Detached, none of that could ever reach anyone: a workspace that was not serving made
-        // the button do nothing at all, visibly. The chain ends in "exec setsid uwsm-app", which
-        // returns once the browser is handed to systemd, so this exits promptly either way.
-        // busy is left alone on purpose: opening a browser is not something the other buttons
-        // should have to wait on, and a success notice for it would be noise.
+        if (id === "codesphere") {
+            if (workspaceProc.running) return
+            lastError = ""
+            workspaceFailed = false
+            workspaceProc.running = true
+            return
+        }
+        // Keep stderr for launch failures without blocking unrelated actions.
         lastError = ""
         webProc.command = [root.cli, "agent-web", id]
         webProc.running = true
@@ -252,9 +258,17 @@ Item {
 
     Timer { interval: 5000; running: true; repeat: true; triggeredOnStart: true; onTriggered: root.refresh() }
     Timer {
+        interval: root.monitoring ? 1000 : 2000
+        running: true; repeat: true; triggeredOnStart: true
+        onTriggered: {
+            if (statsProc.running) return
+            statsProc.command = [root.cli, "stats", "--json"].concat(root.monitoring ? ["--gpu", "--media"] : [])
+            statsProc.running = true
+        }
+    }
+    Timer {
         interval: 2000; running: true; repeat: true; triggeredOnStart: true
         onTriggered: {
-            if (!statsProc.running) statsProc.running = true
             if (!instancesProc.running) instancesProc.running = true
             if (!downloadsProc.running) downloadsProc.running = true
         }
@@ -287,7 +301,16 @@ Item {
     Process {
         id: instancesProc
         command: [root.cli, "instances", "--json"]
-        stdout: StdioCollector { waitForEnd: true; onStreamFinished: root.instances = root.parse(text, root.instances) }
+        stdout: StdioCollector {
+            property string lastList: ""
+            waitForEnd: true
+            onStreamFinished: {
+                // Preserve the monitor selector and the focused row across unchanged polls.
+                if (text === lastList) return
+                const items = root.parse(text, null)
+                if (Array.isArray(items)) { lastList = text; root.instances = items }
+            }
+        }
     }
     Process {
         id: agentsProc
@@ -304,14 +327,36 @@ Item {
         command: [root.cli, "engines", "--json"]
         stdout: StdioCollector { waitForEnd: true; onStreamFinished: root.engines = root.parse(text, root.engines) }
     }
+    // Keep one event stream per ComfyUI service, shared by both monitor views.
+    Instantiator {
+        id: streams
+        model: root.monitoring ? root.instances.filter(m => m.engine === "comfyui") : []
+        delegate: Process {
+            id: stream
+            required property var modelData
+            property var event: null
+            command: ["node", decodeURIComponent(Qt.resolvedUrl("comfy-progress.js").toString().replace(/^file:\/\//, "")),
+                      String(modelData.port)]
+            running: true
+            stdout: SplitParser { onRead: line => stream.event = root.parse(line, null) }
+            onExited: event = null
+        }
+    }
     Process {
         id: statsProc
-        command: [root.cli, "stats", "--json"]
         stdout: StdioCollector {
             waitForEnd: true
             onStreamFinished: {
                 var s = root.parse(text, null)
-                if (s) { root.previousStats = root.stats; root.stats = s }
+                // Keep other pages' last good memory/size information across transient failures.
+                const sample = s || { time: Date.now() / 1000, instances: [] }
+                for (let i = 0; i < streams.count; ++i) {
+                    const stream = streams.objectAt(i)
+                    if (stream) Logic.attachProgress(sample, stream.modelData.id, stream.event)
+                }
+                root.statsHistory = root.statsHistory.slice(-300).concat([sample])
+                root.previousStats = s ? root.stats : null
+                if (s) root.stats = s
             }
         }
     }
@@ -396,6 +441,23 @@ Item {
         }
     }
     Process { id: openProc }
+    // A cold cluster start may take a while. Other web launchers remain independent.
+    Process {
+        id: workspaceProc
+        command: [root.cli, "agent-web", "codesphere"]
+        stderr: StdioCollector {
+            waitForEnd: true
+            onStreamFinished: {
+                const message = String(text).trim().split("\n").pop().replace(/^raytone-models: /, "")
+                if (message) root.lastError = I18n.tr(message)
+            }
+        }
+        onExited: function(exitCode) {
+            root.workspaceFailed = exitCode !== 0
+            if (root.workspaceFailed && !root.lastError)
+                root.lastError = I18n.tr("That did not work (exit %1)", exitCode)
+        }
+    }
     Process {
         id: webProc
         stderr: StdioCollector { waitForEnd: true; onStreamFinished: if (String(text).trim()) root.lastError = String(text).trim().split("

@@ -23,12 +23,16 @@ Item {
         { engine: "vllm", image: "vllm/vllm-openai@sha256:8a69ffad015f138d7170c4ddc429e230a3bc1c1719f67e14324749df200a4b90", tag: "v0.30.0", checked: "2026-09-27, Jetson AGX Thor: sm_110", configured: true },
         { engine: "sglang", image: null, configured: false }, { engine: "llamacpp", image: null, configured: false },
         { engine: "ollama", image: null, configured: false }, { engine: "comfyui", image: null, configured: false }]
+    property bool monitoring: false
+    readonly property var statsHistory: [previousStats, stats]
     property var previousStats: ({ time: 100, memory: { total: 130595930112, available: 55000000000 }, instances: [{ id: "qwen3-8-27b", counters: { generation_tokens: 1000 } }] })
     property var stats: ({ time: 102, memory: { total: 130595930112, available: 52000000000 }, instances: [{ id: "qwen3-8-27b", counters: { generation_tokens: 1049 } }] })
     property var searchResults: (parse(discoverFile.text()) || {}).search || []
     property var repoDetail: parse(discoverFile.text())
     property bool searching: false
     property bool loadingRepo: false
+    property bool workspaceStarting: false
+    property bool workspaceFailed: false
     property string busy: ""
     property string lastError: ""
     property var notice: []

@@ -4,20 +4,28 @@
 The app computes tokens per second from two counter samples; nothing here keeps state.
 """
 import json
+import math
 import os
 import pathlib
 import re
+import subprocess
 import sys
 import time
 import urllib.error
 import urllib.request
 
 METRIC_NAMES = {"vllm:generation_tokens_total": "generation_tokens", "vllm:prompt_tokens_total": "prompt_tokens",
-                "vllm:num_requests_running": "running",
+                "vllm:num_requests_running": "running", "vllm:num_requests_waiting": "waiting",
+                "vllm:kv_cache_usage_perc": "kv_fraction",
+                "vllm:time_to_first_token_seconds_sum": "ttft_sum",
+                "vllm:time_to_first_token_seconds_count": "ttft_count",
                 "sglang:generation_tokens_total": "generation_tokens", "sglang:prompt_tokens_total": "prompt_tokens",
-                "sglang:num_running_reqs": "running",
+                "sglang:num_running_reqs": "running", "sglang:num_queue_reqs": "waiting",
+                "sglang:token_usage": "kv_fraction",
+                "sglang:time_to_first_token_seconds_sum": "ttft_sum",
+                "sglang:time_to_first_token_seconds_count": "ttft_count",
                 "llamacpp:tokens_predicted_total": "generation_tokens", "llamacpp:prompt_tokens_total": "prompt_tokens",
-                "llamacpp:requests_processing": "running"}
+                "llamacpp:requests_processing": "running", "llamacpp:requests_deferred": "waiting"}
 LINE_RE = re.compile(r"^([a-zA-Z_:][a-zA-Z0-9_:]*)(\{[^}]*\})?\s+([0-9.eE+-]+)")
 
 
@@ -47,6 +55,21 @@ def video_sizes(fan_conf="/etc/nvfancontrol.conf"):
     return ["480p", "768p"] if m and m.group(1) == "raytone" else ["480p"]
 
 
+def gpu():
+    """Optional first-device readings. Unsupported fields stay unavailable, never zero."""
+    try:
+        text = subprocess.check_output(
+            ["nvidia-smi", "--id=0", "--query-gpu=utilization.gpu,temperature.gpu,power.draw",
+             "--format=csv,noheader,nounits"], timeout=0.8, stderr=subprocess.DEVNULL, text=True)
+    except (OSError, subprocess.SubprocessError, UnicodeError):
+        return None
+    fields = text.strip().split(",")
+    if len(fields) != 3:
+        return None
+    return {name: float(value) for name, value in zip(("busy", "temperature", "watts"), fields)
+            if re.fullmatch(r"\d+(?:\.\d+)?", value.strip())} or None
+
+
 def counters(url, timeout=1.5):
     try:
         with urllib.request.urlopen(url, timeout=timeout) as r:
@@ -58,7 +81,17 @@ def counters(url, timeout=1.5):
         m = LINE_RE.match(line)
         if m and m.group(1) in METRIC_NAMES:
             key = METRIC_NAMES[m.group(1)]
-            out[key] = out.get(key, 0.0) + float(m.group(3))
+            try:
+                value = float(m.group(3))
+            except ValueError:
+                continue
+            if not math.isfinite(value) or value < 0:
+                continue
+            if key == "kv_fraction":
+                # Per-engine ratios cannot be summed. Show the busiest cache.
+                out[key] = max(out.get(key, 0.0), value)
+            else:
+                out[key] = out.get(key, 0.0) + value
     return out
 
 

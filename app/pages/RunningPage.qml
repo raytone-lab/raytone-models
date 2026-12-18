@@ -1,6 +1,7 @@
 import QtQuick
 import QtQuick.Controls
 import QtQuick.Layouts
+import Quickshell
 import ".."
 import "../components"
 import "../logic.js" as Logic
@@ -8,36 +9,85 @@ import "../logic.js" as Logic
 ColumnLayout {
     id: page
     property var backend
-    property var history: []          // recent tokens/s samples of the first instance
-    readonly property var first: page.backend.instances.length ? page.backend.instances[0] : null
-    readonly property var rate: first ? Logic.tokensPerSecond(page.backend.previousStats, page.backend.stats, first.id) : null
-    readonly property var mem: page.backend.stats ? page.backend.stats.memory : null
+    property bool monitorOpen: true
+    property string selectedId: ""
+    readonly property var models: backend.instances
+    readonly property var instance: models.find(m => m.id === selectedId) || models.find(m => m.current) || models[0] || null
+    readonly property var mem: backend.stats ? backend.stats.memory : null
     spacing: 16
 
-    Connections {
+    Binding {
         target: page.backend
-        function onStatsChanged() {
-            if (page.rate === null) return
-            var h = page.history.slice(-29)
-            h.push(page.rate)
-            page.history = h
+        property: "monitoring"
+        value: (page.visible && page.monitorOpen) || detached.active
+    }
+
+    // Load the layer-shell window only on demand. Other pages and headless
+    // rendering do not need a desktop panel backend.
+    Loader {
+        id: detached
+        Component.onCompleted: if (Quickshell.env("RAYTONE_MONITOR_OPEN") === "1") open()
+        visible: false
+        active: false
+        function open() {
+            setSource("../components/MonitorWindow.qml", {backend: page.backend})
+            active = true
         }
+        onLoaded: item.dismiss.connect(() => detached.active = false)
+        onStatusChanged: if (status === Loader.Error) active = false
     }
 
     PageHeader {
         title: I18n.tr("Running")
-        subtitle: I18n.tr("Local inference, visible and under your control.")
+        RButton {
+            objectName: "monitorWindow"
+            visible: page.monitorOpen || detached.active
+            text: detached.active ? I18n.tr("Close window") : I18n.tr("Open window")
+            onClicked: {
+                if (detached.active) detached.active = false
+                else detached.open()
+            }
+        }
+        RButton {
+            visible: !!detached.item && !detached.item.aboveWindows
+            text: I18n.tr("Bring to front")
+            onClicked: detached.item.aboveWindows = true
+        }
         Pill { text: I18n.tr("%1 running", page.backend.instances.filter(function (i) { return i.ready }).length); kind: "ready"; visible: page.backend.instances.length > 0 }
     }
 
+    RowLayout {
+        RButton {
+            dense: true
+            text: I18n.tr("Manage models")
+            variant: page.monitorOpen ? "secondary" : "primary"
+            onClicked: page.monitorOpen = false
+        }
+        RButton {
+            objectName: "monitorTab"
+            dense: true
+            text: I18n.tr("Inference monitor")
+            variant: page.monitorOpen ? "primary" : "secondary"
+            onClicked: page.monitorOpen = true
+        }
+    }
+    InferenceMonitor {
+        backend: page.backend
+        models: page.models
+        instance: page.instance
+        onChoose: id => page.selectedId = id
+        Layout.fillWidth: true
+        visible: page.monitorOpen
+    }
+
     Text {
-        visible: page.backend.instances.length === 0
+        visible: !page.monitorOpen && page.backend.instances.length === 0
         text: I18n.tr("No models running. Apply a recipe, or run a local model.")
         color: Theme.muted; font.family: Theme.font; font.pixelSize: Theme.sizeBody
     }
 
     Repeater {
-        model: page.backend.instances
+        model: page.monitorOpen ? [] : page.backend.instances
         delegate: Card {
             id: inst
             required property var modelData
@@ -48,9 +98,8 @@ ColumnLayout {
                     spacing: 4
                     Layout.fillWidth: true
                     Text { text: I18n.tr("SERVED MODEL"); color: Theme.muted; font.family: Theme.font; font.pixelSize: Theme.sizeDense; font.letterSpacing: I18n.rightToLeft ? 0 : 1.4; font.weight: Font.Bold }
-                    Text { text: inst.modelData.served_name; color: Theme.text; font.family: Theme.font; font.pixelSize: Theme.sizeFeatured; font.weight: Font.Bold }
+                    Text { Layout.fillWidth: true; elide: Text.ElideRight; text: inst.modelData.served_name; color: Theme.text; font.family: Theme.font; font.pixelSize: Theme.sizeFeatured; font.weight: Font.Bold }
                 }
-                Item { Layout.fillWidth: true }
                 Pill { text: inst.modelData.ready ? I18n.tr("Ready") : I18n.tr("Starting"); kind: inst.modelData.ready ? "ready" : "pending" }
                 Pill { text: I18n.tr("Agents use this"); kind: "ready"; visible: inst.modelData.current === true }
                 RButton {
@@ -61,6 +110,10 @@ ColumnLayout {
                     onClicked: page.backend.act("use:" + inst.modelData.id, ["use", inst.modelData.served_name, "--json"], "Agents now use %1", inst.modelData.served_name)
                 }
                 RButton {
+                    text: I18n.tr("Monitor")
+                    onClicked: { page.selectedId = inst.modelData.id; page.monitorOpen = true }
+                }
+                RButton {
                     variant: "danger"
                     text: page.backend.busy === "stop:" + inst.modelData.id ? I18n.tr("Stopping…") : I18n.tr("Stop")
                     enabled: page.backend.busy === ""
@@ -68,7 +121,7 @@ ColumnLayout {
                 }
             }
             RowLayout {
-                spacing: 60
+                spacing: 28
                 Repeater {
                     model: [[I18n.tr("Engine"), inst.modelData.engine === "vllm" ? "vLLM" : inst.modelData.engine],
                             [I18n.tr("Local port"), String(inst.modelData.port)],
@@ -81,61 +134,38 @@ ColumnLayout {
                         Text { text: parent.modelData[1]; color: Theme.text; font.family: Theme.mono; font.pixelSize: Theme.sizeNav; font.weight: Font.Bold }
                     }
                 }
-            }
-        }
-    }
-
-    RowLayout {
-        Layout.fillWidth: true
-        spacing: 16
-        visible: page.backend.instances.length > 0 || page.mem !== null
-        Card {
-            Layout.fillWidth: true
-            Layout.preferredWidth: 1
-            Text { text: I18n.tr("GENERATION SPEED"); color: Theme.muted; font.family: Theme.font; font.pixelSize: Theme.sizeCaption; font.weight: Font.Bold }
-            RowLayout {
-                Text { text: page.rate === null ? "—" : String(page.rate); color: Theme.text; font.family: Theme.font; font.pixelSize: Theme.sizeTelemetry; font.weight: Font.DemiBold }
-                Text { text: page.rate === null ? I18n.tr("Waiting for telemetry") : I18n.tr("tokens/s"); color: Theme.muted; font.family: Theme.font; font.pixelSize: Theme.sizeBody; Layout.alignment: Qt.AlignBottom; bottomPadding: 8 }
-            }
-            Row {
-                spacing: 6
-                height: 48
-                Repeater {
-                    model: page.history
-                    delegate: Rectangle {
-                        required property var modelData
-                        readonly property real peak: Math.max(1, Math.max.apply(null, page.history))
-                        width: 9
-                        height: Math.max(3, 48 * modelData / peak)
-                        anchors.bottom: parent.bottom
-                        radius: 4
-                        color: Theme.accent
-                    }
+                Text {
+                    Layout.fillWidth: true
+                    horizontalAlignment: Text.AlignRight
+                    visible: Logic.tokenModel(inst.modelData)
+                    text: Logic.metric(Logic.tokensPerSecond(page.backend.previousStats, page.backend.stats,
+                                                             inst.modelData.id), 1, " tok/s")
+                    color: Theme.focus; font.family: Theme.mono; font.pixelSize: Theme.sizeNav
                 }
             }
-            Text { text: I18n.tr("Last minute, sampled every 2 s"); color: Theme.muted; font.family: Theme.font; font.pixelSize: Theme.sizeCaption }
-        }
-        Card {
-            id: memCard
-            Layout.fillWidth: true
-            Layout.preferredWidth: 1
-            readonly property real used: page.mem ? page.mem.total - page.mem.available : 0
-            Text { text: I18n.tr("UNIFIED MEMORY"); color: Theme.muted; font.family: Theme.font; font.pixelSize: Theme.sizeCaption; font.weight: Font.Bold }
-            RowLayout {
-                Text { text: page.mem ? (memCard.used / 1073741824).toFixed(1) : "—"; color: Theme.text; font.family: Theme.font; font.pixelSize: Theme.sizeTelemetry; font.weight: Font.DemiBold }
-                Text { text: page.mem ? "/ " + (page.mem.total / 1073741824).toFixed(0) + " GiB" : ""; color: Theme.muted; font.family: Theme.font; font.pixelSize: Theme.sizeBody; Layout.alignment: Qt.AlignBottom; bottomPadding: 8 }
-            }
-            ProgressLine { Layout.fillWidth: true; value: page.mem ? memCard.used / page.mem.total : 0 }
-            Text {
-                text: page.mem ? I18n.tr("%1% in use · %2 GiB available", Math.round(100 * memCard.used / page.mem.total),
-                                          (page.mem.available / 1073741824).toFixed(1)) : ""
-                color: Theme.muted; font.family: Theme.font; font.pixelSize: Theme.sizeCaption
-            }
-            Text { text: I18n.tr("CPU and GPU share this memory on the Jetson AGX Thor."); color: Theme.muted; font.family: Theme.font; font.pixelSize: Theme.sizeCaption }
         }
     }
 
     Card {
+        id: memCard
+        Layout.fillWidth: true
+        visible: !page.monitorOpen && !!page.mem
+        readonly property real used: page.mem ? page.mem.total - page.mem.available : 0
+        Text { text: I18n.tr("UNIFIED MEMORY"); color: Theme.muted; font.family: Theme.font; font.pixelSize: Theme.sizeCaption; font.weight: Font.Bold }
+        RowLayout {
+            Text { text: page.mem ? (memCard.used / 1073741824).toFixed(1) : "—"; color: Theme.text; font.family: Theme.font; font.pixelSize: Theme.sizeTelemetry; font.weight: Font.DemiBold }
+            Text { text: page.mem ? "/ " + (page.mem.total / 1073741824).toFixed(0) + " GiB" : ""; color: Theme.muted; font.family: Theme.font; font.pixelSize: Theme.sizeBody; Layout.alignment: Qt.AlignBottom; bottomPadding: 8 }
+        }
+        ProgressLine { Layout.fillWidth: true; value: page.mem ? memCard.used / page.mem.total : 0 }
+        Text {
+            text: page.mem ? I18n.tr("%1% in use · %2 GiB available", Math.round(100 * memCard.used / page.mem.total),
+                                      (page.mem.available / 1073741824).toFixed(1)) : ""
+            color: Theme.muted; font.family: Theme.font; font.pixelSize: Theme.sizeCaption
+        }
+    }
+
+    Card {
+        visible: !page.monitorOpen
         Layout.fillWidth: true
         RowLayout {
             Layout.fillWidth: true

@@ -1,13 +1,14 @@
 """The privileged helper, the only part of Raytone Models that runs as root.
 
     raytone-models-helper start      (spec JSON on stdin)  register the instance, start its unit
+    raytone-models-helper start-workspace                   start the local RaytoneOS cluster
     raytone-models-helper stop ID                           stop the unit, unregister
     raytone-models-helper run ID                            the unit's ExecStart: exec the docker run
     raytone-models-helper unregister ID                     the unit's ExecStopPost
 
 Users reach it through pkexec (polkit action org.raytone.models.manage), which clears the
 environment; the paths below are fixed here, never taken from arguments or the environment.
-What it runs is only what spec.load() accepts, re-checked at every step, with the model resolved
+Engine requests must pass spec.load(), re-checked at every step, with the model resolved
 inside the store: a user who can start engines cannot turn that into root on the host.
 """
 import argparse
@@ -21,7 +22,7 @@ import subprocess
 import sys
 import tempfile
 
-from . import engines, spec as spec_mod
+from . import engines, spec as spec_mod, workspace
 
 CONFIG = pathlib.Path("/etc/raytone-models/helper.json")   # {"store": "/home/USER/.local/share/raytone/hf"}
 LOCAL_ENGINES = pathlib.Path("/etc/raytone-models/engines.json")   # written by build-engine, as root
@@ -172,6 +173,7 @@ def parse_args(argv):
     p = argparse.ArgumentParser(prog="raytone-models-helper")
     sub = p.add_subparsers(dest="command", required=True)
     sub.add_parser("start")
+    sub.add_parser("start-workspace")
     for name in ("stop", "run", "unregister"):
         sub.add_parser(name).add_argument("id")
     return p.parse_args(argv)
@@ -210,6 +212,11 @@ def _store_from_config():
 def main(argv=None):
     a = parse_args(sys.argv[1:] if argv is None else argv)
     try:
+        if a.command == "start-workspace":
+            if not workspace.NODE_UNIT.is_file():
+                raise HelperError("RaytoneOS workspace is not installed")
+            _systemctl(["--no-block", "start", "k3s.service"])
+            return 0
         store = _store_from_config()
         if a.command == "start":
             s = start(sys.stdin.read(), store=store)

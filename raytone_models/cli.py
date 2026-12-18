@@ -13,7 +13,9 @@
     raytone-models download REPO[@COMMIT] [--variant NAME | --include PATTERN...] [--json]
     raytone-models downloads [--json]      raytone-models download-cancel ID
     raytone-models delete REPO[@COMMIT]    raytone-models hf-token set|clear   (token on stdin)
-    raytone-models stats|engines [--json]  raytone-models chat   (request JSON on stdin, JSON lines out)
+    raytone-models music [--model NAME] [--test] (request JSON on stdin, WAV on stdout)
+    raytone-models stats [--gpu] [--media] [--json]  raytone-models engines [--json]
+    raytone-models chat   (request JSON on stdin, JSON lines out)
     raytone-models video --prompt TEXT [--size 480p|768p] [--seconds N] [--seed N] [--steps 2|4|8 | --no-turbo]  (JSON lines out)
     raytone-models recipes [--json]
     raytone-models recipe apply|stop|fetch ID [--json]
@@ -24,6 +26,7 @@ checks the spec first, so the helper sees only what it would accept anyway.
 """
 import argparse
 import dataclasses
+import http.client
 import json
 import os
 import pathlib
@@ -34,7 +37,7 @@ import sys
 import time
 import urllib.request
 
-from . import activity, updates, agents, downloads, engines, hf, live, ollama as ollama_mod, recipes, router, spec as spec_mod, store, video
+from . import activity, updates, agents, downloads, engines, hf, live, media, ollama as ollama_mod, recipes, router, spec as spec_mod, store, video, workspace
 
 HELPER = "/usr/lib/raytone-models/raytone-models-helper"
 ENGINES_FILE = pathlib.Path(__file__).with_name("engines.json")
@@ -113,6 +116,7 @@ class Env:
     downloads_dir: pathlib.Path = downloads.STATE
     config_dir: pathlib.Path = CONFIG_DIR
     counters: object = live.counters
+    gpu: object = live.gpu
     meminfo: object = live.memory
     video_sizes: object = live.video_sizes
     ollama: object = None
@@ -265,29 +269,19 @@ def cmd_agent_exec(a, env):
 
 HERMES_WEB = "http://127.0.0.1:9119/"
 
-# Raytone Codesphere: this machine's own workspace, behind the LAN name the local resolver answers
-# for. Unlike Hermes's dashboard it is not ours to start -- it is already serving or it is not.
-CODESPHERE_WEB = "https://raytone.lan"
-
 
 def cmd_agent_web(a, env):
-    """Open an entry's web UI. Codesphere is already serving on this machine and only gets opened;
-    OpenClaw's goes through Omarchy's launcher, which starts its gateway if needed; Hermes's
-    dashboard is started once as a user service (loopback only) and opened."""
+    """Start the local services needed by this web entry and hand off to Omarchy."""
     if a.agent == "codesphere":
-        # A hint, not a gate. What this probe can establish is narrower than it looks: it asks
-        # anonymously, trusts what Python's OpenSSL trust store trusts, and counts only a 200 --
-        # so a workspace behind a CA the browser does accept, or one that wants a login, or one
-        # that answers 204, all read as "nothing answers" while opening it would have worked.
-        # Refusing on that is worse than the blank window the check was added to replace, so say
-        # the useful part and open it regardless. The part worth saying is the clock: it falls
-        # back to 1970 here on a cold power loss, and NET::ERR_CERT_DATE_INVALID does not name
-        # that as the cause.
-        if env.page(CODESPHERE_WEB) is None:
-            print(f"nothing answered on {CODESPHERE_WEB}; opening it anyway. If the browser shows a "
+        if workspace.NODE_UNIT.is_file():
+            workspace.ensure_ready(env.helper)
+        # Other installations can have an externally managed workspace. Preserve
+        # browser handoff there even when our anonymous probe cannot log in.
+        elif env.page(workspace.URL) is None:
+            print(f"nothing answered on {workspace.URL}; opening it anyway. If the browser shows a "
                   "certificate date error, this machine's clock is wrong (check: timedatectl).",
                   file=sys.stderr, flush=True)
-        return env.execvpe("omarchy-launch-webapp", ["omarchy-launch-webapp", CODESPHERE_WEB], dict(os.environ))
+        return env.execvpe("omarchy-launch-webapp", ["omarchy-launch-webapp", workspace.URL], dict(os.environ))
     if a.agent == "openclaw":
         return env.execvpe("omarchy-launch-openclaw", ["omarchy-launch-openclaw"], dict(os.environ))
     if a.agent != "hermes":
@@ -509,13 +503,46 @@ def cmd_video(a, env):
     return 0
 
 
-def cmd_stats(env):
+def cmd_music(a, env):
+    models = [d for d in _registered(env) if d.get("engine") == "acestep"
+               and d.get("port") in spec_mod.INSTANCE_PORTS and (not a.model or d.get("served_name") == a.model)]
+    if len(models) != 1:
+        raise SystemExit("Select one running ACE-Step instance with --model.")
+    if not a.test and sys.stdout.isatty():
+        raise SystemExit("Redirect music output to a WAV file.")
+    d = models[0]
+    try:
+        if a.test:
+            with activity.acquire(), open(os.devnull, "wb") as sink:
+                media.music(d["port"], d["served_name"],
+                            {"prompt": "short soft piano chord, instrumental", "duration": 2, "seed": 42}, sink)
+            return
+        request = live.read_request()
+        if not isinstance(request, dict) or not isinstance(request.get("prompt"), str):
+            raise ValueError("expected a music request JSON object with a prompt")
+        with activity.acquire():
+            media.music(d["port"], d["served_name"], request, sys.stdout.buffer)
+    except (ValueError, OSError, http.client.HTTPException, activity.BusyError) as exc:
+        raise SystemExit(str(exc)) from None
+
+
+def cmd_stats(env, *, gpu=False, include_media=False):
     out = []
     for d in _registered(env):
         if isinstance(d.get("port"), int):
-            out.append({"id": d.get("id"), "served_name": d.get("served_name"),
-                        "counters": env.counters(f"http://127.0.0.1:{d['port']}/metrics")})
-    return {"time": time.time(), "memory": env.meminfo(), "instances": out, "video_sizes": env.video_sizes()}
+            counters = None
+            if engines.serves_chat(d.get("engine"), d.get("role")):
+                counters = env.counters(f"http://127.0.0.1:{d['port']}/metrics")
+            row = {"id": d.get("id"), "served_name": d.get("served_name"), "counters": counters}
+            if include_media and d.get("engine") == "comfyui":
+                row["media"] = media.video_queue(d["port"])
+            elif include_media and d.get("engine") == "acestep":
+                row["media"] = media.music_status(d["port"], d.get("served_name"))
+            out.append(row)
+    result = {"time": time.time(), "memory": env.meminfo(), "instances": out, "video_sizes": env.video_sizes()}
+    if gpu:
+        result["gpu"] = env.gpu()
+    return result
 
 
 def cmd_ollama(a, env):
@@ -616,8 +643,14 @@ def parse(argv):
     tk = sub.add_parser("hf-token")
     tk.add_argument("action", choices=["set", "clear"])
     tk.add_argument("--json", action="store_true")
-    for name in ("stats", "engines"):
-        sub.add_parser(name).add_argument("--json", action="store_true")
+    music = sub.add_parser("music")
+    music.add_argument("--model")
+    music.add_argument("--test", action="store_true", help="time a two-second piano sample and discard the audio")
+    stats = sub.add_parser("stats")
+    stats.add_argument("--media", action="store_true", help="include ComfyUI queue and ACE-Step status")
+    stats.add_argument("--json", action="store_true")
+    stats.add_argument("--gpu", action="store_true", help="include GPU 0 utilization, temperature and power")
+    sub.add_parser("engines").add_argument("--json", action="store_true")
     sub.add_parser("chat")
     ol = sub.add_parser("ollama")
     ol.add_argument("action", choices=["models", "run", "stop", "pull", "delete"])
@@ -751,8 +784,10 @@ def main(argv=None, env=None):
             _print(cmd_delete(a, env), a.json)
         elif a.command == "hf-token":
             _print(cmd_token(a, env), a.json)
+        elif a.command == "music":
+            cmd_music(a, env)
         elif a.command == "stats":
-            _print(cmd_stats(env), a.json)
+            _print(cmd_stats(env, gpu=a.gpu, include_media=a.media), a.json)
         elif a.command == "engines":
             _print(cmd_engines(env), a.json)
         elif a.command == "chat":
