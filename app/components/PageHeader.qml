@@ -17,7 +17,7 @@ Item {
         anchors.right: trail.left
         anchors.rightMargin: 16
         anchors.top: parent.top
-        Text { text: header.title; color: Theme.text; font.family: Theme.font; font.pixelSize: Theme.sizeTitle; font.weight: Font.Bold }
+        Text { text: header.title; color: Theme.text; font.family: Theme.displayFont; font.pixelSize: Theme.sizeTitle; font.weight: Font.Bold }
         Text { text: header.subtitle; color: Theme.muted; font.family: Theme.font; font.pixelSize: Theme.sizeBody; visible: header.subtitle !== ""; wrapMode: Text.Wrap; Layout.fillWidth: true; horizontalAlignment: Text.AlignLeft }
     }
     Row {

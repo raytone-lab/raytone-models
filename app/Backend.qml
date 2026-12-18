@@ -1,5 +1,6 @@
 import QtQuick
 import QtCore
+import Quickshell
 import Quickshell.Io
 import "."
 
@@ -7,6 +8,8 @@ import "."
 // its own. Lists refresh while the window is open; one action runs at a time.
 Item {
     id: root
+    readonly property string chatToken: Quickshell.env("RAYTONE_CHAT_TOKEN") || ""
+    readonly property string chatDirectory: Quickshell.env("RAYTONE_CHAT_DIR") || Quickshell.env("HOME") + "/.local/state/raytone-chat-preview"
 
     property string cli: "raytone-models"
     property var recipes: []
@@ -225,7 +228,13 @@ Item {
         openProc.running = true
     }
 
+    signal copyFinished(string value, bool success)
     function copy(text) {
+        if (copyProc.running) {
+            copyFinished(text, false)
+            return
+        }
+        copyProc.value = text
         copyProc.command = ["wl-copy", "--", text]
         copyProc.running = true
     }
@@ -402,7 +411,11 @@ Item {
 ").pop() }
         onExited: function(exitCode) { if (exitCode !== 0 && !root.lastError) root.lastError = I18n.tr("That did not work (exit %1)", exitCode) }
     }
-    Process { id: copyProc; onExited: function(code) { if (code === 0) root.notice = ["Endpoint copied"] } }
+    Process {
+        id: copyProc
+        property string value
+        onExited: function(code) { root.copyFinished(value, code === 0) }
+    }
     Process { id: launchProc }
 
     Component {

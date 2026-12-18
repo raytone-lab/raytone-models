@@ -10,8 +10,11 @@ Dialog {
     required property var backend
     focus: true
     anchors.centerIn: parent
-    width: Math.min(parent.width - 40, 440)
+    width: Math.min(parent.width - 40, 470)
     modal: true
+    enter: ModalEnter {}
+    exit: Transition { NumberAnimation { property: "opacity"; to: 0; duration: 100 } }
+    Overlay.modal: GlassOverlay {}
     padding: 24
     onAboutToShow: backend.refreshInstalledVersion()
 
@@ -23,23 +26,32 @@ Dialog {
         horizontalAlignment: Text.AlignLeft
         wrapMode: Text.Wrap
     }
+    component SettingIcon: Image {
+        required property string symbol
+        source: Theme.icon(symbol)
+        sourceSize: Qt.size(48, 48)
+        Layout.preferredWidth: 21
+        Layout.preferredHeight: 21
+        mipmap: true
+    }
     component SettingsGroup: Pane {
         Layout.fillWidth: true
         horizontalPadding: 14
         verticalPadding: 4
         background: Rectangle {
-            color: Theme.raised
+            color: Theme.dark ? Theme.background : Theme.surface
+            border.color: Theme.panelBorder
             radius: Theme.radiusCallout
         }
     }
     readonly property var info: settings.backend.updateInfo || ({})
-    background: Rectangle { color: Theme.surface; radius: Theme.radiusCard; border.color: Theme.border }
+    background: ModalSurface {}
     contentItem: ColumnLayout {
         Accessible.role: Accessible.Dialog
         Accessible.name: I18n.tr("Settings")
-        spacing: 14
+        spacing: 16
         ColumnLayout {
-            spacing: 4
+            spacing: 7
             Text {
                 text: I18n.tr("Settings")
                 color: Theme.text; font.family: Theme.font; font.pixelSize: Theme.sizeFeatured; font.bold: true
@@ -58,18 +70,38 @@ Dialog {
             }
         }
         SettingsGroup {
-            verticalPadding: 7
-            contentItem: RowLayout {
-                spacing: 12
-                SettingLabel { text: I18n.tr("Interface language") }
-                RComboBox {
-                    objectName: "languageSelector"
-                    model: I18n.languages.map(option => option.label)
-                    currentIndex: I18n.languages.findIndex(option => option.code === I18n.language)
-                    Layout.preferredWidth: 128
-                    Layout.preferredHeight: 30
-                    Accessible.name: I18n.tr("Interface language")
-                    onActivated: index => I18n.select(I18n.languages[index].code)
+            contentItem: ColumnLayout {
+                spacing: 0
+                RowLayout {
+                    Layout.minimumHeight: 52
+                    spacing: 12
+                    SettingIcon { symbol: "appearance" }
+                    SettingLabel { text: I18n.tr("Appearance") }
+                    RComboBox {
+                        readonly property var modes: ["light", "dark", "system"]
+                        model: [I18n.tr("Light"), I18n.tr("Dark"), I18n.tr("System")]
+                        currentIndex: modes.indexOf(Theme.preferences.appearance)
+                        onActivated: index => Theme.preferences.appearance = modes[index]
+                        Layout.preferredWidth: 128
+                        Layout.preferredHeight: 30
+                        Accessible.name: I18n.tr("Appearance")
+                    }
+                }
+                Rectangle { Layout.fillWidth: true; Layout.leftMargin: 36; implicitHeight: 1; color: Theme.border }
+                RowLayout {
+                    Layout.minimumHeight: 52
+                    spacing: 12
+                    SettingIcon { symbol: "language" }
+                    SettingLabel { text: I18n.tr("Interface language") }
+                    RComboBox {
+                        objectName: "languageSelector"
+                        model: I18n.languages.map(option => option.label)
+                        currentIndex: I18n.languages.findIndex(option => option.code === I18n.language)
+                        Layout.preferredWidth: 128
+                        Layout.preferredHeight: 30
+                        Accessible.name: I18n.tr("Interface language")
+                        onActivated: index => I18n.select(I18n.languages[index].code)
+                    }
                 }
             }
         }
@@ -80,7 +112,7 @@ Dialog {
                     id: automaticSwitch
                     objectName: "automaticUpdatesSwitch"
                     Layout.fillWidth: true
-                    implicitHeight: 44
+                    implicitHeight: 52
                     rightPadding: indicator.implicitWidth + 10
                     text: I18n.tr("Automatic updates")
                     checked: settings.backend.automaticUpdates
@@ -89,10 +121,13 @@ Dialog {
                     Accessible.name: text
                     onToggled: settings.backend.setAutomaticUpdates(checked)
                     ActionHover {}
-                    contentItem: SettingLabel {
-                        text: automaticSwitch.text
-                        color: automaticSwitch.enabled ? Theme.text : Theme.muted
-                        verticalAlignment: Text.AlignVCenter
+                    contentItem: RowLayout {
+                        spacing: 12
+                        SettingIcon { symbol: "lightning" }
+                        SettingLabel {
+                            text: automaticSwitch.text
+                            color: automaticSwitch.enabled ? Theme.text : Theme.muted
+                        }
                     }
                     indicator: RSwitchTrack {
                         x: automaticSwitch.width - width
@@ -100,13 +135,15 @@ Dialog {
                         checked: automaticSwitch.checked
                         focused: automaticSwitch.visualFocus
                         position: automaticSwitch.visualPosition
+                        Behavior on position { enabled: !automaticSwitch.pressed; SpringAnimation { spring: 4.5; damping: 0.36; epsilon: 0.002 } }
                     }
                 }
-                Rectangle { Layout.fillWidth: true; implicitHeight: 1; color: Theme.border; opacity: 0.55 }
+                Rectangle { Layout.fillWidth: true; Layout.leftMargin: 36; implicitHeight: 1; color: Theme.border }
                 RowLayout {
                     Layout.fillWidth: true
-                    Layout.minimumHeight: 44
+                    Layout.minimumHeight: 52
                     spacing: 12
+                    SettingIcon { symbol: "engines" }
                     SettingLabel { text: I18n.tr("Software update") }
                     RButton {
                         objectName: "checkUpdates"
@@ -118,6 +155,9 @@ Dialog {
                 }
                 SettingLabel {
                     objectName: "updateSummary"
+                    Layout.leftMargin: 36
+                    lineHeight: 1.3
+                    font.pixelSize: Theme.sizeControl
                     visible: text.length > 0
                     Layout.bottomMargin: 8
                     color: settings.info.error && !settings.backend.updating ? Theme.errorText : Theme.muted
@@ -135,13 +175,17 @@ Dialog {
                     }
                 }
                 ScrollView {
+                    ScrollBar.vertical: RScrollBar {}
+                    ScrollBar.horizontal.policy: ScrollBar.AlwaysOff
                     visible: settings.info.status === "available" && !!settings.info.notes
+                    Layout.leftMargin: 36
                     Layout.fillWidth: true
                     Layout.preferredHeight: Math.min(120, notes.implicitHeight)
                     Layout.bottomMargin: 8
                     contentWidth: availableWidth
                     Text {
                         id: notes
+                        lineHeight: 1.35
                         width: parent.width
                         text: settings.info.notes || ""; textFormat: Text.PlainText
                         color: Theme.muted; font.family: Theme.font; font.pixelSize: Theme.sizeControl
@@ -162,7 +206,7 @@ Dialog {
         }
         RButton {
             Layout.alignment: Qt.AlignRight
-            dense: true
+            Layout.minimumWidth: 88
             text: I18n.tr("Close")
             onClicked: settings.close()
         }
