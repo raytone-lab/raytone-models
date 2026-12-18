@@ -1,6 +1,6 @@
 # Raytone Models
 
-桌面 UIUX 联调分支：[移动端 H5 接口、真机接入与验收说明](RAYTONE-CHAT-HANDOFF.md)。离线预览不等于真机部署。
+[桌面与移动端 H5 联调说明](RAYTONE-CHAT-HANDOFF.md)涵盖离线原型、接口约定和真机验收步骤。
 
 A local model manager for [Omarchy](https://github.com/basecamp/omarchy): pick an inference engine,
 download models from Hugging Face, run them, point Omarchy's coding agents at them, generate
@@ -14,12 +14,14 @@ through them in a desktop session is still to do.
 
 ## What it has
 
-- **The app** (`raytone-models-app`, Quickshell in Raytone's navy and gold, dark or
-  light with the Omarchy theme): Recipes, Local models, Discover (search Hugging Face, pick a
-  GGUF variant, with an estimate of whether it fits the memory), Running (memory, tokens/s), Chat,
-  Video, Agents, Engines. Choose English, 简体中文, or العربية under **Settings** (⚙) at the bottom of the sidebar.
-  Arabic text reads right to left, with the same sidebar and control positions as other languages.
-  The app starts in the system language when supported and remembers your selection.
+- **The app** (`raytone-models-app`) has seven pages including Recipes, Local models, Discover,
+  Running, Chat, Agents and Engines. Switch between text and video in Chat. Settings offers
+  light, dark and system appearance, and a choice of English or 简体中文. Existing Arabic
+  preferences and supported system locales still work.
+- **Chat history** stores local messages, drafts and video file paths in Qt Local Storage
+  on this device. Delete entries from Chat history. This leaves generated video files on disk.
+  Setting `RAYTONE_CHAT_TOKEN` selects the separate [offline sharing prototype](RAYTONE-CHAT-HANDOFF.md).
+  Paired screens can see shared drafts before you send them.
 - **Running → Inference monitor** lists all running models. Select a row for details, pause on
   a sample or open a compact window. Both views share five minutes of in-memory samples.
   - **Open window** starts with a borderless list of models and GPU and memory meters.
@@ -42,7 +44,7 @@ through them in a desktop session is still to do.
     busy time, temperature and power. These GPU readings are shared across models.
     Missing metrics appear as a dash.
 - **The CLI** (`raytone-models`): everything the app does; listings take `--json`, chat and video
-  stream JSON lines. The app keeps no state of its own; it runs the CLI.
+  stream JSON lines. The CLI supplies the desktop with model and engine state.
 - **Engines**: vLLM, SGLang, llama.cpp and ComfyUI each run in a container as an unprivileged user
   with no capabilities, the model store read-only and the port on loopback only; their images are
   pinned by digest (or, when built on the device, by image ID) and never pulled at start. Ollama is

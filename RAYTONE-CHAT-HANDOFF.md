@@ -2,11 +2,11 @@
 
 当前是单机、单用户、单活动会话的离线接口原型，非真机 API。使用现有桌面 QML 和 Box `web/remote.html`，不部署、不访问真实模型。文本分片回显，视频为 FFmpeg 测试片。桌面未设置 `RAYTONE_CHAT_TOKEN` 时仍走原流程，不导入或覆盖本地对话。
 
-## 交付范围与合并顺序
+## 交付范围与回归检查
 
-本分支基于 `2b9f4c3`，不是已集成的 `release/v0.2.0` 安装包。核对时发布分支为 `c612844`，另有 3 个提交。先在集成分支合入最新 release，逐项复核 `Backend.qml`、运行监控、智能体按需启动、设置、翻译、CLI、缓存路径及打包依赖，不能用本分支整目录覆盖。完成下文验收后再向 release 提交 PR。回滚时保留上一版安装包及升级前的数据备份。
+桌面已接入 `release/v0.2.0` 的推理监控、独立窗口和睿动 AI 按需启动流程。默认使用本机 CLI 和签名配方。共享服务仍用于离线联调，真实执行器和 Box H5 需要单独验收。升级前备份数据和安装包，保留目标设备的本地签名配方、信任配置和引擎镜像。
 
-对 `c612844` 做 `git merge-tree --write-tree --name-only origin/release/v0.2.0 HEAD` 预检时，有 5 个文件存在内容冲突：`app/components/SettingsDialog.qml`、`app/pages/AgentsPage.qml`、`app/pages/RunningPage.qml`、`app/translations.js`、`packaging/PKGBUILD`。合并时逐项保留发布分支新增的业务行为和本分支的 UI、资源安装规则，不要整文件选择单边版本。
+在安装了 Quickshell 的机器上运行 `tests/ui/handoff-probe`，可以用模拟 CLI 检查模型冷启动、监控、工作台失败重试和草稿隔离。运行 `tests/ui/app-smoke` 检查真实后端加载。真机还需通过配方开关启动模型，在对话页生成结果，核对监控数据并停止本次测试实例。
 
 **同步的是状态，不是桌面画面，也不是两份 UI 源码。** 本仓库只交付桌面、共享服务原型和测试网关。Box H5 是独立项目，需单独交付、构建和发布。桌面改样式不会自动更新 H5。两端使用同一套场景 ID、命令、快照和产物 ID，不使用翻译后的标题做主键。
 
@@ -88,7 +88,7 @@ python tests/ui/launch_demo.py
 
 桌面保持在「对话」，H5 使用 `#history`。两端仍使用 QML 和 Web 各自的播放器，不传输屏幕画面。下列临时命令也走 `/api/chat/commands`，除 request_id、version、session_id 外必须带当前 epoch、每个客户端实例唯一的 writer 和递增正整数 order。每个 writer 的同类旧事件会被忽略，跨端以服务端接收顺序为准。仅增加 seq，不改变 version，不写入 SQLite，不发起生成。
 
-- `draft`：content 为完整未发送文本（可为空，最多 12000 字符），约 65 ms 合并一次。快照 `draft` 按会话隔离，发送、删除或服务重启清空。注意：输入内容在发送前就对同一工作区的配对屏幕可见。
+- `draft`：content 为完整未发送文本（可为空，最多 12000 字符），约 65 ms 合并一次。服务端快照 `draft` 按会话隔离，发送、删除或服务重启清空。桌面暂存尚未确认的输入，重连时仅向对应会话同步草稿。注意：输入内容在发送前就对同一工作区的配对屏幕可见。
 - `playback`：artifact_id 必须属于当前会话，playing 为布尔值，position_ms 为毫秒整数。快照 `playback` 另含 writer、request_id 和服务端 at_ms。只应用未处理的远端事件，播放时补偿传输时间。切换会话清空播放状态。演示环境同机时钟；真机须校准时钟差、处理浏览器自动播放限制并验证网络延迟。音量和全屏为本地设置。
 
 自动联调：使用含一条 5 秒视频的活动会话备份作为 `RAYTONE_DEMO_RESTORE`，设置 `RAYTONE_DESKTOP_PREVIEW` 为 `tests/ui/check_live_controls.py` 的绝对路径后运行 `launch_demo.py`。需要 Node Playwright 和 Chromium。
