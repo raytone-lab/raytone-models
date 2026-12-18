@@ -55,6 +55,8 @@ def docker_argv(spec, *, store, cache, user, groups):
         f"--volume={store}:/hf:ro",
         f"--volume={cache}:/cache",
         "--env=HF_HOME=/hf",
+        # Transformers writes dynamic modules even offline. Keep them in the instance cache.
+        "--env=HF_MODULES_CACHE=/cache/huggingface/modules",
         "--env=HF_HUB_OFFLINE=1",
         "--env=HOME=/cache",
         "--env=USER=raytone-engine",      # no passwd entry for the uid inside the image
