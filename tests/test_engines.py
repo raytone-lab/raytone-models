@@ -21,6 +21,8 @@ class VllmTests(unittest.TestCase):
         self.assertIn("--volume=/var/cache/raytone-models/qwen38-27b:/cache", a)
         for bad in ("--privileged", "--network=host", "--ipc=host", "--pid=host"):
             self.assertNotIn(bad, a)
+        self.assertIn("--env=HF_HOME=/hf", a)
+        self.assertIn("--env=HF_MODULES_CACHE=/cache/huggingface/modules", a)
         self.assertIn("--env=HF_HUB_OFFLINE=1", a)
         # nothing is ever pulled at start: offline at a show, and no surprise downloads
         self.assertIn("--pull=never", a)
@@ -85,6 +87,8 @@ class SglangTests(unittest.TestCase):
         a = self.argv()
         for flag in ("--pull=never", "--cap-drop=ALL", "--security-opt=no-new-privileges", "--user=961:961",
                      "--device=nvidia.com/gpu=all", "--publish=127.0.0.1:18001:8000", "--volume=/srv/hf:/hf:ro",
+                     "--volume=/var/cache/raytone-models/n:/cache", "--env=HF_HOME=/hf",
+                     "--env=HF_MODULES_CACHE=/cache/huggingface/modules",
                      "--env=HF_HUB_OFFLINE=1", "--env=HOME=/cache"):
             self.assertIn(flag, a)
         for bad in ("--network=host", "--ipc=host", "--privileged"):
