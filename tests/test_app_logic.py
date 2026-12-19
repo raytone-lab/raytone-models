@@ -32,6 +32,26 @@ class AppLogicTests(unittest.TestCase):
         self.assertIsNone(call("modelRecipe", [row, dict(row, id="other")], "main"))
         self.assertIsNone(call("modelRecipe", [dict(row, state="missing")], "main"))
 
+    def test_fp8_needs_its_own_image_and_never_uses_a_different_snapshot(self):
+        model = {"repo": "Qwen/Qwen3.6-35B-A3B-FP8", "snapshot": "fp8", "format": "safetensors", "complete": True}
+        other = {"id": "nvfp4", "state": "ready", "components": [{"snapshot": "nvfp4"}]}
+        args = ["start", "fp8", "--engine", "vllm", "--name", "fp8", "--json"]
+        self.assertIn("reason", call("localPlan", model, [other], []))
+        plan = call("localPlan", dict(model, local_vllm_image="exact"), [other], [])
+        self.assertEqual(call("localStart", plan, args, [], "exact"), args + ["--image", "exact"])
+        self.assertIsNone(call("localStart", plan, args, [{"id": "fp8"}], "exact"))
+
+    def test_model_switch_respects_multi_model_groups_and_conflicts(self):
+        model = {"repo": "repo", "snapshot": "main"}
+        c = {"snapshot": "main", "served_name": "chat"}
+        stack = {"running": True, "components": [c, {"snapshot": "video"}]}
+        self.assertIn("reason", call("localPlan", model, [stack], [c]))
+        self.assertIn("reason", call("localPlan", model, [], [c, c]))
+        row = {"id": "one", "components": [c], "state": "ready"}
+        self.assertIn("reason", call("localPlan", model, [dict(row, conflicts=["chat"])], []))
+        plan = call("localPlan", model, [row], [])
+        self.assertEqual(call("localStart", plan, [], [], None), ["recipe", "apply", "one", "--json"])
+
     def test_video_step_choices_match_the_loaded_lora(self):
         for available, choices in [([], []), ([2], [2]), ([2, 4], [2, 4]), ([8], [8, 20])]:
             self.assertEqual(call("videoSteps", available), choices)

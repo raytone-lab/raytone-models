@@ -171,7 +171,9 @@ ColumnLayout {
                     readonly property bool ollama: !modelData.repo
                     readonly property string key: ollama ? "ollama:" + modelData.name : modelData.snapshot || ""
                     readonly property var instance: page.backend.instances.find(entry => key && (ollama ? entry.engine === "ollama" && entry.served_name === modelData.name : entry.snapshot === key))
-                    readonly property var recipe: ollama ? null : Logic.modelRecipe(page.backend.recipes, key)
+                    readonly property var plan: ollama ? ({}) : Logic.localPlan(modelData, page.backend.recipes, page.backend.instances)
+                    readonly property var startArgs: ollama || instance || plan.reason ? null
+                        : Logic.localStart(plan, plan.recipe ? [] : page.runArgs(modelData), page.backend.instances, modelData.local_vllm_image)
                     readonly property bool running: ollama ? !!modelData.loaded : !!instance?.ready
                     readonly property bool starting: !ollama && ((!!instance && !instance.ready) || page.backend.busy === "run:" + modelData.repo)
                     readonly property bool stopping: !!instance && page.backend.busy === "stop:" + instance.id
@@ -179,10 +181,10 @@ ColumnLayout {
                     readonly property real capacity: Number(instance?.context || modelData.context || 0)
                     readonly property var storeState: Logic.modelState(modelData)
                     readonly property bool draft: modelData.role === "draft"
-                    readonly property bool chatCapable: !draft && modelData.chat !== false && instance?.chat !== false && modelData.format !== "diffusion" && !/^(iic\/funasr|Qwen\/Qwen3-TTS|AceStep\/Ace-Step)/i.test(modelData.repo || "")
-                    readonly property bool runnable: storeState.kind === "ready" && !draft
-                        && (!recipe || Logic.recipeAction(recipe) === "apply")
-                        && (modelData.format === "safetensors" || (modelData.format === "gguf" && Logic.ggufFiles(modelData) !== null) || /^iic\/funasr/i.test(modelData.repo))
+                    readonly property var signedPart: plan.recipe?.components[0]
+                    readonly property string role: instance?.role || signedPart?.role || modelData.role || ""
+                    readonly property bool chatCapable: !["embedding", "asr", "tts", "image", "video", "music"].includes(role)
+                        && !draft && modelData.chat !== false && instance?.chat !== false && modelData.format !== "diffusion" && !/^(iic\/funasr|Qwen\/Qwen3-TTS|AceStep\/Ace-Step)/i.test(modelData.repo || "")
                     readonly property string name: ollama ? modelData.name : Logic.modelName(modelData.repo)
                     readonly property var linked: page.linkedRecipes(modelData)
                     readonly property string stateText: draft ? I18n.tr("draft") : storeState.percent === undefined ? I18n.tr(storeState.kind)
@@ -273,32 +275,21 @@ ColumnLayout {
                             Layout.columnSpan: page.listMode ? 1 : 2
                             Layout.alignment: Qt.AlignRight | Qt.AlignVCenter
                             spacing: 8
-                            ModelAction {
-                                Layout.minimumWidth: page.actionWidth
-                                Layout.preferredWidth: page.actionWidth
-                                Layout.preferredHeight: 32
+                            RActionSwitch {
                                 objectName: "model:" + row.key
-                                visible: !row.ollama
-                                stopping: row.running
-                                text: row.stopping ? I18n.tr("Stopping…") : row.starting ? I18n.tr("Starting…")
-                                    : row.running ? I18n.tr("Stop") : I18n.tr("Run")
-                                enabled: !row.starting && (row.running || row.runnable) && page.backend.busy === ""
-                                RTip {
-                                    visible: parent.hovered && !row.running && !row.runnable
-                                    text: row.recipe?.conflicts?.length ? I18n.tr("Another instance serves %1. Stop it on Running to start this recipe.", row.recipe.conflicts.join(", "))
-                                            : row.draft ? I18n.tr("A speculative-decoding draft: it runs inside a recipe, next to its model")
-                                            : row.modelData.format === "gguf" ? I18n.tr("No GGUF model file in this download")
-                                            // Z-Image Turbo is text-to-image, not video: what these have in
-                                            // common is the engine, and ComfyUI needs a workflow to be any use.
-                                            // The app drives one from a recipe, and Apply is how a recipe starts.
-                                            : row.modelData.format === "diffusion" ? I18n.tr("Start this diffusion model with Apply, on Recipes")
-                                            : I18n.tr("Not downloaded completely")
-                                }
+                                label: I18n.tr("Run %1", row.name)
+                                checked: row.running || row.stopping
+                                enabled: !page.backend.busy && !row.starting && !row.plan.reason && (row.running || !!row.startArgs || row.ollama)
+                                hint: row.stopping ? I18n.tr("Stopping…") : row.starting ? I18n.tr("Starting…")
+                                    : row.plan.reason ? I18n.tr(row.plan.reason)
+                                    : row.running ? I18n.tr("Stop")
+                                    : !row.ollama && !row.startArgs ? I18n.tr("Name in use. Check Running.") : I18n.tr("Start")
                                 onClicked: {
-                                    if (row.running) return stopDialog.ask(row.instance.served_name, row.instance.id)
-                                    if (!row.runnable || row.instance) return
-                                    const args = row.recipe ? ["recipe", "apply", row.recipe.id, "--json"] : page.runArgs(row.modelData)
-                                    page.backend.act("run:" + row.modelData.repo, args, "Starting %1", row.name)
+                                    if (row.ollama) {
+                                        if (row.running) stopDialog.ask(row.name, row.key)
+                                        else page.backend.act(row.key, ["ollama", "run", row.name, "--json"], "Running %1", row.name)
+                                    } else if (row.running) stopDialog.ask(row.instance.served_name, row.instance.id)
+                                    else if (row.startArgs) page.backend.act("run:" + row.modelData.repo, row.startArgs, "Starting %1", row.name)
                                 }
                             }
                             RButton {
@@ -310,19 +301,6 @@ ColumnLayout {
                                 onClicked: {
                                     inspector.entry = row.modelData
                                     inspector.open()
-                                }
-                            }
-                            ModelAction {
-                                Layout.minimumWidth: page.actionWidth
-                                Layout.preferredWidth: page.actionWidth
-                                Layout.preferredHeight: 32
-                                visible: row.ollama
-                                stopping: !!row.modelData.loaded
-                                text: page.backend.busy === "ollama:" + row.modelData.name ? "…" : (row.modelData.loaded ? I18n.tr("Stop") : I18n.tr("Run"))
-                                enabled: page.backend.busy === ""
-                                onClicked: {
-                                    if (stopping) stopDialog.ask(row.name, row.key)
-                                    else page.backend.act(row.key, ["ollama", "run", row.name, "--json"], "Running %1", row.name)
                                 }
                             }
                         }
@@ -344,7 +322,7 @@ ColumnLayout {
                             RowLayout {
                                 visible: !row.chatCapable
                                 Layout.fillWidth: true
-                                Metric { label: I18n.tr("Engine"); value: row.instance?.engine || row.modelData.engine || "—" }
+                                Metric { label: I18n.tr("Engine"); value: row.instance?.engine || row.signedPart?.engine || row.modelData.engine || "—" }
                                 Metric { label: I18n.tr("Local port"); value: row.instance?.port ? String(row.instance.port) : "—" }
                             }
                             RowLayout {
@@ -366,7 +344,7 @@ ColumnLayout {
                             Text {
                                 Layout.fillWidth: true
                                 horizontalAlignment: Text.AlignHCenter
-                                text: !row.chatCapable ? I18n.tr(row.modelData.role || "Chat metrics do not apply to this model.") : row.sample ? I18n.tr("Latest chat · input and output tokens combined") : I18n.tr("Metrics appear after a chat in this app.")
+                                text: !row.chatCapable ? I18n.tr(row.role && row.role !== "model" ? row.role : "Chat metrics do not apply to this model.") : row.sample ? I18n.tr("Latest chat · input and output tokens combined") : I18n.tr("Metrics appear after a chat in this app.")
                                 font.family: Theme.font
                                 font.pixelSize: Theme.sizeCaption
                                 color: Theme.insetText

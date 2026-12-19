@@ -234,25 +234,32 @@ Rectangle {
                 easing.bezierCurve: Theme.settle
             }
             Loader {
-                sourceComponent: view.backend?.previewEnabled && view.backend?.sceneProfiles
-                    ? scenePage : signedPage
-                Component { id: scenePage; SceneRecipesPage { backend: view.backend } }
-                Component { id: signedPage; RecipesPage { backend: view.backend } }
+                id: recipesView
+                property bool showCatalog: false
+                sourceComponent: !showCatalog && view.backend?.sceneProfiles?.length ? scenePage : signedPage
+                Component {
+                    id: scenePage
+                    SceneRecipesPage { backend: view.backend; onCatalogRequested: recipesView.showCatalog = true }
+                }
+                Component {
+                    id: signedPage
+                    RecipesPage { backend: view.backend; onScenesRequested: recipesView.showCatalog = false }
+                }
             }
-            ModelsPage { backend: view.backend; responses: chatPage.responseByModel; onDiscoverRequested: view.current = 2; onRecipesRequested: view.current = 0 }
+            ModelsPage { backend: view.backend; responses: chatPage.responseByModel; onDiscoverRequested: view.current = 2; onRecipesRequested: { recipesView.showCatalog = true; view.current = 0 } }
             DiscoverPage { backend: view.backend }
             PageScroll {
                 id: runningScroll
                 ScrollBar.vertical: RScrollBar {}
                 RunningPage {
-                    onRecipesRequested: view.current = 0
+                    onRecipesRequested: { recipesView.showCatalog = true; view.current = 0 }
                     onModelsRequested: view.current = 1
                     backend: view.backend
                     width: runningScroll.width - 12
                     height: Math.max(implicitHeight, runningScroll.height)
                 }
             }
-            ChatPage { id: chatPage; backend: view.backend; onRecipesRequested: view.current = 0; onModelsRequested: view.current = 1 }
+            ChatPage { id: chatPage; backend: view.backend; onRecipesRequested: { recipesView.showCatalog = true; view.current = 0 } onModelsRequested: view.current = 1 }
             AgentsPage { backend: view.backend }
             PageScroll {
                 id: enginesScroll
@@ -313,7 +320,8 @@ Rectangle {
         anchors.right: parent.right
         anchors.bottom: parent.bottom
         anchors.margins: 20
-        message: I18n.tr(...view.backend.notice)
-        onDismissed: view.backend.notice = []
+        error: !!view.backend.lastError
+        message: error ? view.backend.lastError : I18n.tr(...view.backend.notice)
+        onDismissed: { view.backend.lastError = ""; view.backend.notice = [] }
     }
 }

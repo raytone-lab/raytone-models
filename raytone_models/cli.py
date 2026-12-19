@@ -6,6 +6,7 @@
     raytone-models stop ID
     raytone-models agents [--json]
     raytone-models agent connect|revert AGENT [--json]
+    raytone-models workspace-stop --confirm                stop the local K3s cluster and containers
     raytone-models agent-web codesphere|hermes|openclaw      open that entry's web UI
     raytone-models use SERVED [--json]          the model agents get when they ask for "local"
     raytone-models hub search QUERY [--kind video|image|speech] [--json]
@@ -19,6 +20,7 @@
     raytone-models video --prompt TEXT [--size 480p|768p] [--seconds N] [--seed N] [--steps 2|4|8 | --no-turbo]  (JSON lines out)
     raytone-models recipes [--json]
     raytone-models recipe apply|stop|fetch ID [--json]
+    raytone-models scene start|stop ID [--json]
     raytone-models router [--port 8090]
 
 Starting and stopping go through the privileged helper (pkexec), with the spec on stdin; the CLI
@@ -37,7 +39,7 @@ import sys
 import time
 import urllib.request
 
-from . import activity, updates, agents, downloads, engines, hf, live, media, ollama as ollama_mod, recipes, router, spec as spec_mod, store, video, workspace
+from . import activity, updates, agents, downloads, engines, hf, live, media, ollama as ollama_mod, recipes, router, scenes, spec as spec_mod, store, video, workspace
 
 HELPER = "/usr/lib/raytone-models/raytone-models-helper"
 ENGINES_FILE = pathlib.Path(__file__).with_name("engines.json")
@@ -356,8 +358,37 @@ def cmd_recipes(env):
         st["running"] = len(matching) == len(r.components)
         st["conflicts"] = conflicts
         st["description"] = r.description
+        for part, component in zip(st["components"], r.components):
+            part["engine"] = component.engine
         out.append(st)
-    return {"recipes": out, "refused": bad}
+    return {"recipes": out, "refused": bad, "scenes": scenes.catalog(good, out)}
+
+
+def cmd_scene(a, env):
+    # The same session lock protects requests, scene changes and package replacement.
+    with activity.acquire(update=True):
+        signed = {r.id: r for r in _recipes(env)[0]}
+        ids = scenes.PROFILES[a.id][2]
+        if a.action == "stop":
+            targets = []
+            for rid in ids:
+                r = signed.get(rid)
+                if not r or len(r.components) != 1:
+                    raise SystemExit(f"Unavailable scene recipe: {rid}")
+                match, conflicts = _matching(r, env)
+                if conflicts or len(match) != 1:
+                    raise SystemExit("Scene changed. Check Running.")
+                targets.extend(match.values())
+            return [env.helper(["stop", iid]) for iid in reversed(targets)]
+        if _registered(env):
+            raise SystemExit("Stop the running models before starting another scene.")
+        specs = scenes.plan(a.id, signed, env)
+        scenes.start(specs, env)
+        for s in specs:
+            if engines.serves_chat(s.engine, s.role):
+                _set_current(env, s.served_name)
+                break
+        return {"ready": [s.id for s in specs]}
 
 
 def cmd_recipe(a, env):
@@ -618,6 +649,7 @@ def parse(argv):
     u.add_argument("name")
     u.add_argument("--json", action="store_true")
     # its own command: everything after the agent's name is the agent's
+    sub.add_parser("workspace-stop").add_argument("--confirm", action="store_true", required=True)
     aw = sub.add_parser("agent-web")
     aw.add_argument("agent")
     ax = sub.add_parser("agent-exec")
@@ -667,6 +699,10 @@ def parse(argv):
     mode.add_argument("--steps", type=int, choices=(2, 4, 8), help="accelerated steps (default: fastest supported)")
     mode.add_argument("--no-turbo", action="store_true", help="use the legacy 20-step workflow")
     sub.add_parser("recipes").add_argument("--json", action="store_true")
+    sc = sub.add_parser("scene")
+    sc.add_argument("action", choices=["start", "stop"])
+    sc.add_argument("id", choices=scenes.PROFILES)
+    sc.add_argument("--json", action="store_true")
     rc = sub.add_parser("recipe")
     rc.add_argument("action", choices=["apply", "stop", "fetch"])
     rc.add_argument("id")
@@ -695,6 +731,10 @@ def _models(env):
     out, pending = [], []
     for m in store.list_models(env.hf_home):
         d = m.to_dict()
+        # The offline FP8 revision has no signed recipe. Its device image must
+        # not be inferred from the similarly named NVFP4 recipe.
+        if (m.repo, m.revision) == ("Qwen/Qwen3.6-35B-A3B-FP8", "302f9ec5dc799cce67f322444e5ffab964b5a45a"):
+            d["local_vllm_image"] = env.engines.get("vllm-inkling2", {}).get("image")
         mine = [r for r in rows if r["repo"] == m.repo and r["revision"] == m.revision]
         mine.sort(key=lambda r: rank.get(r["state"], 2))
         if mine:
@@ -740,11 +780,9 @@ def main(argv=None, env=None):
         elif a.command == "agents":
             rows = agents.catalog()
             for r in rows:
-                # every row carries "connected", including the ones with no adapter to ask. The
-                # Agents page binds button visibility to it, and a missing key reaches QML as
-                # undefined: "visible: connected && ..." then fails to assign and the button stays
-                # at its default, which is visible. That is how Raytone Codesphere -- web-only, so
-                # no adapter -- came to show Revert and TUI, the two buttons web_only removes.
+                # Older apps also need a boolean connected field on web-only entries.
+                if r["id"] == "codesphere" and workspace.NODE_UNIT.is_file():
+                    r["workspace_state"] = workspace.status()
                 r["connected"] = (agents.get(r["id"], home=env.home, state=env.state).status()["connected"]
                                   if r["connectable"] else False)
             _print(rows, a.json)
@@ -765,6 +803,13 @@ def main(argv=None, env=None):
             _print(cmd_use(a, env), a.json)
         elif a.command == "agent-exec":
             return cmd_agent_exec(a, env)
+        elif a.command == "workspace-stop":
+            if not workspace.NODE_UNIT.is_file():
+                raise SystemExit("RaytoneOS workspace is not installed")
+            try:
+                env.helper(["stop-workspace", "--confirm"])
+            except (OSError, SystemExit) as exc:
+                raise SystemExit("Could not stop all K3s services. Check permissions and the service log.") from exc
         elif a.command == "agent-web":
             cmd_agent_web(a, env)
         elif a.command == "agent":
@@ -802,6 +847,11 @@ def main(argv=None, env=None):
                 return 1
         elif a.command == "recipes":
             _print(cmd_recipes(env), a.json)
+        elif a.command == "scene":
+            try:
+                _print(cmd_scene(a, env), a.json)
+            except (activity.BusyError, OSError, recipes.RecipeError, spec_mod.SpecError) as exc:
+                raise SystemExit(str(exc)) from None
         elif a.command == "recipe":
             _print(cmd_recipe(a, env), a.json)
         elif a.command == "router":

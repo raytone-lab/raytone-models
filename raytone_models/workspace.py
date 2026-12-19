@@ -1,4 +1,4 @@
-"""Bring up the RaytoneOS workspace on demand. Only the fixed start runs as root."""
+"""Manage the local RaytoneOS workspace on demand."""
 from pathlib import Path
 import subprocess
 import time
@@ -7,6 +7,7 @@ URL = "https://raytone.lan"
 # An unrelated K3s installation must never be started by the Agents page.
 NODE_UNIT = Path("/etc/systemd/system/raytone-k3s-node.service")
 START_ERROR = "Could not start K3s. Check permissions and the K3s service log."
+SERVICE_GROUP = Path("/sys/fs/cgroup/system.slice/k3s.service")
 CHECKS = ("/health", "/workspace/", "/workspace/api/auth/me")
 
 
@@ -17,6 +18,26 @@ def _state():
     except (OSError, subprocess.SubprocessError):
         raise SystemExit("Cannot check the local K3s service.") from None
     return result.stdout.strip()
+
+
+def populated(group=None):
+    try:
+        return "populated 1" in ((group or SERVICE_GROUP) / "cgroup.events").read_text().splitlines()
+    except FileNotFoundError:
+        return False
+
+
+def status():
+    """Report the cluster lifecycle separately from agent configuration and HTTP readiness."""
+    try:
+        state = _state()
+        if state in ("inactive", "failed"):
+            return "residual" if populated() else "inactive"
+        if state in ("active", "activating", "deactivating", "reloading"):
+            return state
+    except (OSError, SystemExit):
+        pass
+    return "unknown"
 
 
 def _ready(path, deadline):

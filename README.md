@@ -16,13 +16,20 @@ through them in a desktop session is still to do.
 
 - **The app** (`raytone-models-app`) has seven pages including Recipes, Local models, Discover,
   Running, Chat, Agents and Engines. Switch between text and video in Chat. Settings offers
-  light, dark and system appearance, and a choice of English or 简体中文. Existing Arabic
-  preferences and supported system locales still work.
+  light, dark and system appearance, and a choice of English, 简体中文 or العربية.
+- **Scene recipes** shows the local combinations and their memory estimates. Review the
+  installed models before starting. Stop the current group before choosing another one.
+  **All recipes** keeps individual signed recipes available. The local presets are documented
+  in [the desktop handoff](RAYTONE-CHAT-HANDOFF.md).
+- **Agents** uses a switch for each connection. Click the name to open a connected agent.
+  On RaytoneOS, turning on Raytone AI starts K3s and opens the workspace. Confirming shutdown
+  stops the whole local K3s cluster including marketing applications, databases and sandboxes.
+- **Running → Mini view** shows GPU activity and unified memory in a small window.
 - **Chat history** stores local messages, drafts and video file paths in Qt Local Storage
   on this device. Delete entries from Chat history. This leaves generated video files on disk.
   Setting `RAYTONE_CHAT_TOKEN` selects the separate [offline sharing prototype](RAYTONE-CHAT-HANDOFF.md).
   Paired screens can see shared drafts before you send them.
-- **Running → Inference monitor** lists all running models. Select a row for details, pause on
+- **Running → Inference monitor** lists registered instances. Select a row for details, pause on
   a sample or open a compact window. Both views share five minutes of in-memory samples.
   - **Open window** starts with a borderless list of models and GPU and memory meters.
     Filled dots mark active or queued work. Drag the logo area to move and snap to an edge.
@@ -71,11 +78,11 @@ through them in a desktop session is still to do.
   name `local`, so switching models needs no change to them. The context length is the engine's,
   set when the model starts; vLLM and SGLang refuse a longer request with an error the agent can act
   on (Ollama instead drops the start of it). OpenCode, Claude Code, Crush, Pi, Oh My Pi, Hermes,
-  OpenClaw and Codex connect in one click (their own config files, restored byte for byte by Revert;
-  OpenClaw once its own onboarding has installed its gateway, which Revert leaves in place); GitHub
+  OpenClaw and Codex connect in one click (their own config files, restored byte for byte when switched off,
+  OpenClaw once its own onboarding has installed its gateway, which stays in place); GitHub
   Copilot CLI, which reads its
   endpoint from the environment only, starts on them with `raytone-models agent-exec copilot` (the
-  Agents page's Launch). Gemini, Cursor and Muse Code cannot use a local endpoint, nor could Grok's
+  agent name on the Agents page). Gemini, Cursor and Muse Code cannot use a local endpoint, nor could Grok's
   CLI as installed.
 - **Recipes**, signed by Raytone AI Lab (`ssh-keygen -Y`, verified offline):
 

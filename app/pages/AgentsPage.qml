@@ -8,6 +8,12 @@ import "../logic.js" as Logic
 ColumnLayout {
     id: page
     property var backend
+    readonly property var workspaceRow: backend.agents.find(a => a.id === "codesphere")
+    readonly property string workspaceState: workspaceRow && workspaceRow.workspace_state || ""
+    readonly property bool workspaceOn: ["active", "residual"].includes(workspaceState)
+    readonly property bool starting: backend.workspaceStarting || ["activating", "reloading"].includes(workspaceState)
+    readonly property bool stopping: backend.workspaceStopping || workspaceState === "deactivating"
+    readonly property bool changing: starting || stopping
     property var pendingActions: []
 
     function submitAgent(id, operation, name) {
@@ -55,7 +61,7 @@ ColumnLayout {
 
     PageHeader {
         title: I18n.tr("Agents")
-        subtitle: I18n.tr("Connect once: every agent uses whichever model runs. Revert puts their settings back exactly.")
+        subtitle: I18n.tr("Turn on a coding agent to use the current local model. Turn it off to restore its settings.")
         Pill { text: I18n.plural(page.backend.agents.length, "%1 coding agent", "%1 coding agents"); kind: "neutral" }
     }
 
@@ -129,18 +135,11 @@ ColumnLayout {
                         readonly property string displayName: modelData.id === "codesphere" ? I18n.tr("Raytone AI") : modelData.name
                         readonly property bool workspaceOnly: modelData.web_only === true
                         readonly property bool workspace: modelData.id === "codesphere"
-                        readonly property bool starting: workspace && page.backend.workspaceStarting
-                        // === true, like every other bool read off a row in this app: a row the CLI
-                        // has no adapter to ask used to omit this key, which reaches QML as
-                        // undefined, fails to assign to bool, and leaves a button at its default --
-                        // visible. The CLI now always sends it, but the app resolves the CLI through
-                        // PATH, so a checkout's QML can still meet an older installed CLI. Reading
-                        // it once here makes the destructive button fail closed instead.
+                        readonly property bool managed: workspace && page.workspaceState !== ""
                         readonly property bool connected: modelData.connected === true
                         readonly property string actionKey: "agent:" + modelData.id
                         readonly property bool queued: page.pendingActions.some(job => job.key === actionKey)
                         readonly property bool pending: queued || page.backend.busy === actionKey
-                        readonly property bool connecting: !connected && !workspaceOnly && pending
                         readonly property bool canOpen: modelData.web === true || command !== null
                         Layout.fillWidth: true
                         Layout.preferredWidth: 1
@@ -155,57 +154,69 @@ ColumnLayout {
                                 spacing: 6
                                 Layout.fillWidth: true
                                 Text {
+                                    // An already connected agent can be reopened from its name.
+                                    readonly property bool launchable: a.managed ? page.workspaceState === "active" && !page.changing
+                                                                               : !a.workspaceOnly && a.connected && a.canOpen && !a.pending
+                                    activeFocusOnTab: launchable
+                                    function launch() {
+                                        if (!launchable) return
+                                        if (a.workspace || a.modelData.web) page.backend.launchWeb(a.modelData.id)
+                                        else page.backend.launchAgent(a.command)
+                                    }
+                                    Keys.onReturnPressed: launch()
+                                    Accessible.role: launchable ? Accessible.Link : Accessible.StaticText
+                                    Accessible.onPressAction: launch()
+                                    HoverHandler { id: nameHover; enabled: parent.launchable; cursorShape: Qt.PointingHandCursor }
+                                    TapHandler { enabled: parent.launchable; onTapped: parent.launch() }
+                                    font.underline: activeFocus || nameHover.hovered
+                                    RTip { visible: nameHover.hovered; text: I18n.tr("Open") }
                                     maximumLineCount: 2; elide: Text.ElideRight
                                     text: a.displayName; color: Theme.text; font.family: Theme.font
                                     font.pixelSize: Theme.sizeCard; font.weight: Font.Bold
                                     Layout.fillWidth: true; wrapMode: Text.Wrap; horizontalAlignment: Text.AlignLeft
                                 }
-                                // Nothing of a web-only entry is configured here, so "Connected"
-                                // would be a claim about a state that does not exist: say what it is.
                                 Pill {
                                     visible: !a.workspaceOnly
-                                    text: a.queued ? I18n.tr("Queued") : a.connecting ? I18n.tr("Connecting…") : a.connected ? I18n.tr("Connected") : I18n.tr("Not connected")
+                                    text: a.queued ? I18n.tr("Queued")
+                                        : a.pending ? I18n.tr(a.connected ? "Restoring settings…" : "Connecting…")
+                                        : I18n.tr(a.connected ? "Connected" : "Not connected")
                                     kind: a.pending ? "pending" : a.connected ? "active" : "neutral"
                                 }
                                 Text {
                                     visible: a.workspaceOnly
-                                    text: a.starting ? I18n.tr("Starting local services…")
-                                          : a.workspace ? I18n.tr("This machine's workspace") : I18n.tr(a.modelData.note || "")
+                                    text: !a.workspace ? I18n.tr(a.modelData.note || "")
+                                        : page.stopping ? I18n.tr("Stopping…")
+                                        : page.starting ? I18n.tr("Starting local services…")
+                                        : page.workspaceState === "unknown" ? I18n.tr("Cannot check the local K3s service.")
+                                        : page.workspaceState === "residual" ? I18n.tr("Some containers are still running.")
+                                        : page.backend.workspaceFailed ? I18n.tr("Retry")
+                                        : I18n.tr("This machine's workspace")
                                     color: Theme.muted; font.family: Theme.font; font.pixelSize: Theme.sizeCaption
                                     wrapMode: Text.Wrap
                                     Layout.fillWidth: true
                                 }
                             }
+                            // Web-only entries on systems without local K3s still use their URL.
                             AgentButton {
-                                visible: a.connected && !a.workspaceOnly
-                                variant: "plain"
-                                text: I18n.tr("Revert")
-                                enabled: !a.pending
-                                onClicked: page.submitAgent(a.modelData.id, "revert", a.modelData.name)
-                            }
-                            AgentButton {
-                                visible: a.workspaceOnly || (a.connected ? a.canOpen : a.modelData.connectable === true)
-                                variant: a.connected || a.workspaceOnly ? "secondary" : "primary"
+                                visible: a.workspaceOnly && !a.managed
                                 objectName: a.workspace ? "openWorkspace" : ""
-                                text: a.starting ? I18n.tr("Starting…")
-                                    : a.workspace && page.backend.workspaceFailed ? I18n.tr("Retry")
-                                    : a.workspaceOnly || a.connected ? I18n.tr("Open") : I18n.tr("Connect")
-                                Accessible.name: a.queued ? I18n.tr("Queued") + " " + a.displayName
-                                    : a.connecting ? I18n.tr("Connecting…") + " " + a.displayName
-                                    : a.workspaceOnly || a.connected ? text + " " + a.displayName : I18n.tr("Connect to %1", a.displayName)
-                                contentItem.visible: !a.connecting
-                                WaitingDots {
-                                    anchors.centerIn: parent
-                                    visible: a.connecting
-                                }
-                                enabled: !a.pending && !a.starting
+                                text: page.starting ? I18n.tr("Starting…") : I18n.tr(page.backend.workspaceFailed ? "Retry" : "Open")
+                                enabled: !page.changing && !page.backend.busy
+                                onClicked: page.backend.launchWeb(a.modelData.id)
+                            }
+                            RActionSwitch {
+                                objectName: "agentSwitch-" + a.modelData.id
+                                visible: a.managed || (!a.workspaceOnly && a.modelData.connectable === true)
+                                checked: a.managed ? page.workspaceOn || page.stopping : a.connected
+                                enabled: a.managed ? !page.backend.busy && !page.changing && (page.workspaceOn || page.workspaceState === "inactive")
+                                                   : !a.pending && typeof a.modelData.connected === "boolean"
+                                label: a.displayName
+                                hint: a.managed ? I18n.tr(checked ? "Stop local K3s services" : "Start")
+                                                : I18n.tr(checked ? "Restore settings" : "Connect")
                                 onClicked: {
-                                    if (a.workspaceOnly || (a.connected && a.modelData.web === true))
-                                        page.backend.launchWeb(a.modelData.id)
-                                    else if (a.connected)
-                                        page.backend.launchAgent(a.command)
-                                    else
-                                        page.submitAgent(a.modelData.id, "connect", a.displayName)
+                                    if (!a.managed) page.submitAgent(a.modelData.id, checked ? "revert" : "connect", a.displayName)
+                                    else if (checked) confirmStop.open()
+                                    else page.backend.launchWeb(a.modelData.id)
                                 }
                             }
                         }
@@ -238,6 +249,36 @@ ColumnLayout {
                 Repeater {
                     model: page.unsupported
                     delegate: InactiveAgent {}
+                }
+            }
+        }
+    }
+
+    Popup {
+        id: confirmStop
+        objectName: "confirmWorkspaceStop"
+        parent: Overlay.overlay
+        anchors.centerIn: parent
+        width: Math.min(460, (parent?.width || 500) - 32)
+        modal: true
+        focus: true
+        padding: 22
+        enter: ModalEnter {}
+        Overlay.modal: GlassOverlay {}
+        background: ModalSurface {}
+        contentItem: ColumnLayout {
+            spacing: 16
+            DialogText { heading: true; text: I18n.tr("Stop all local K3s services?") }
+            DialogText { text: I18n.tr("Raytone AI, marketing apps, databases and all sandbox containers will stop. Running tasks will be interrupted. Save your work first.") }
+            RowLayout {
+                Layout.alignment: Qt.AlignRight
+                RButton { objectName: "cancelWorkspaceStop"; text: I18n.tr("Cancel"); onClicked: confirmStop.close() }
+                RButton {
+                    objectName: "stopWorkspace"
+                    text: I18n.tr("Stop all")
+                    variant: "danger"
+                    enabled: page.workspaceOn && !page.changing && page.backend.busy === ""
+                    onClicked: { confirmStop.close(); page.backend.manageWorkspace(true) }
                 }
             }
         }

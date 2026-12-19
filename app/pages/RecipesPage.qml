@@ -53,9 +53,10 @@ ColumnLayout {
         }
     }
     property var backend
+    signal scenesRequested()
     readonly property string featuredRecipeId: "raytone-studio"
     readonly property var displayedRecipes: {
-        var recipes = backend.recipes.filter(function (recipe) { return recipe.id !== "qwen38-27b-coder" })
+        var recipes = backend.recipes
         var index = recipes.findIndex(function (recipe) { return recipe.id === page.featuredRecipeId })
         return index > 0 ? [recipes[index]].concat(recipes.slice(0, index), recipes.slice(index + 1)) : recipes
     }
@@ -78,6 +79,12 @@ ColumnLayout {
 
     PageHeader {
         title: I18n.tr("Recipes")
+        RButton {
+            objectName: "showScenes"
+            visible: !!page.backend.sceneProfiles?.length
+            text: I18n.tr("Scene recipes")
+            onClicked: page.scenesRequested()
+        }
         subtitle: I18n.tr("Curated by Raytone AI Lab. Models, engines and parameters tested together on this machine.")
         Pill {
             text: I18n.tr("%1 running", page.backend.instances.filter(function (i) { return i.ready }).length)
@@ -425,35 +432,12 @@ ColumnLayout {
                             }
                             onClicked: page.backend.fetchRecipe(card.modelData.id)
                         }
-                        Button {
-                            id: runSwitch
+                        RActionSwitch {
                             objectName: "recipe:" + card.modelData.id
                             visible: card.action !== "download"
                             enabled: page.backend.busy === "" && !card.fetching && card.action !== "conflict"
-                            // Render the backend's state through completion instead of flipping on click.
-                            checkable: false
                             checked: card.action === "stop"
-                            implicitWidth: 52
-                            implicitHeight: 36
-                            padding: 0
-                            hoverEnabled: true
-                            ActionHover {}
-                            Accessible.role: Accessible.CheckBox
-                            Accessible.checkable: true
-                            Accessible.checked: checked
-                            Accessible.name: I18n.tr("Run %1", card.displayTitle)
-                            RTip { visible: runSwitch.enabled && (runSwitch.hovered || runSwitch.visualFocus); text: runSwitch.checked ? I18n.tr("Stop") : I18n.tr("Start") }
-                            background: null
-                            contentItem: Item {
-                                RSwitchTrack {
-                                    anchors.right: parent.right
-                                    anchors.verticalCenter: parent.verticalCenter
-                                    checked: runSwitch.checked
-                                    focused: runSwitch.visualFocus
-                                    position: runSwitch.checked !== runSwitch.mirrored ? 1 : 0
-                                    Behavior on position { SpringAnimation { spring: 4.5; damping: 0.36; epsilon: 0.002 } }
-                                }
-                            }
+                            label: I18n.tr("Run %1", card.displayTitle)
                             onClicked: page.backend.act("recipe:" + card.modelData.id,
                                                        ["recipe", card.action, card.modelData.id, "--json"],
                                                        ...(card.action === "apply" ? ["Starting %1", card.displayTitle] : ["Stopped"]))
