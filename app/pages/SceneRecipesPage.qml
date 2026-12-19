@@ -8,11 +8,20 @@ import "../components"
 ColumnLayout {
     id: page
     required property var backend
+    signal catalogRequested()
+    readonly property bool preview: !!backend.previewEnabled
+    property string selectedId: ""
+    readonly property var selection: backend.sceneProfiles.find(p => p.id === selectedId)
+    function inspect(profile) {
+        selectedId = profile.id
+        confirmScene.stopping = backend.activeProfile?.id === selectedId
+        confirmScene.open()
+    }
     readonly property bool loading: !!backend.pendingProfile
     readonly property var profile: backend.pendingProfile || backend.activeProfile
     readonly property string typeface: Qt.platform.os === "osx" && !I18n.rightToLeft ? "PingFang SC" : Theme.font
-    readonly property real available: backend.stats.memory.available / 1073741824
-    readonly property real total: backend.stats.memory.total / 1073741824
+    readonly property real available: (backend.stats?.memory?.available || 0) / 1073741824
+    readonly property real total: (backend.stats?.memory?.total || 0) / 1073741824
     readonly property real planned: profile ? profile.parts.reduce((sum, part) => sum + part[3], profile.os || 0) : 0
     spacing: 16
 
@@ -161,7 +170,79 @@ ColumnLayout {
             }
         }
     }
-    LabelText { text: I18n.tr("Scene recipes"); font.pixelSize: Theme.sizeTitle; font.weight: Font.DemiBold }
+    PageHeader {
+        title: I18n.tr("Scene recipes")
+        RButton {
+            objectName: "showRecipes"
+            text: I18n.tr("All recipes")
+            onClicked: page.catalogRequested()
+        }
+    }
+    Popup {
+        id: confirmScene
+        objectName: "confirmScene"
+        parent: Overlay.overlay
+        anchors.centerIn: parent
+        width: Math.min(490, (parent?.width || 540) - 32)
+        padding: 22
+        modal: true
+        focus: true
+        property bool stopping: false
+        readonly property var choice: page.selection
+        readonly property real requiredGiB: choice?.parts.reduce((sum, part) => sum + part[3], 0) || 0
+        readonly property string problem: {
+            if (!choice || page.backend.busy) return I18n.tr("Please wait…")
+            if (stopping) return page.backend.activeProfile?.id === choice.id ? "" : I18n.tr("Check Running.")
+            if (choice.missing?.length) return I18n.tr("Missing recipes or weights: %1", choice.missing.join(", "))
+            if (page.backend.instances.some(i => i.engine !== "ollama")) return I18n.tr("Stop the running models before starting another scene.")
+            return requiredGiB > page.available ? I18n.tr("Not enough available memory.") : ""
+        }
+        enter: ModalEnter {}
+        Overlay.modal: GlassOverlay {}
+        background: ModalSurface {}
+        contentItem: ColumnLayout {
+            spacing: 14
+            DialogText {
+                heading: true
+                text: I18n.tr(confirmScene.choice?.title || "")
+                font.pixelSize: Theme.sizeFeatured
+            }
+            Repeater {
+                model: confirmScene.choice?.parts || []
+                delegate: RowLayout {
+                    required property var modelData
+                    Layout.fillWidth: true
+                    ModelLogo { modelName: modelData[0]; extent: 22 }
+                    DialogText { text: modelData[0] + "  ·  " + modelData[2]; color: Theme.text }
+                    LabelText { text: modelData[3] + " GiB"; color: Theme.muted }
+                }
+            }
+            DialogText {
+                visible: page.selectedId === "kb"
+                text: I18n.tr("Includes chat and embeddings only. OCR and reranking are not configured.")
+            }
+            DialogText {
+                text: confirmScene.stopping ? I18n.tr("Active requests may be interrupted. Model files will stay on disk.")
+                    : I18n.tr("Planned memory") + "  " + confirmScene.requiredGiB + " GiB    ·    " +
+                      I18n.tr("Available memory") + "  " + page.available.toFixed(1) + " GiB"
+            }
+            DialogText { visible: !!text; text: confirmScene.problem; color: Theme.errorText }
+            RowLayout {
+                Layout.alignment: Qt.AlignRight
+                RButton { objectName: "cancelScene"; text: I18n.tr("Cancel"); onClicked: confirmScene.close() }
+                RButton {
+                    objectName: "applyScene"
+                    text: I18n.tr(confirmScene.stopping ? "Stop" : "Start")
+                    variant: confirmScene.stopping ? "danger" : "primary"
+                    enabled: !confirmScene.problem
+                    onClicked: {
+                        confirmScene.close()
+                        page.backend.requestProfile(page.selectedId, confirmScene.stopping)
+                    }
+                }
+            }
+        }
+    }
     Flickable {
         id: scroll
         Layout.fillWidth: true
@@ -380,7 +461,7 @@ ColumnLayout {
                             height: parent.height
                             radius: 2
                             color: "#edb635"
-                            width: parent.width * Math.min(1, Math.max(0, page.available / page.total))
+                            width: parent.width * Math.min(1, Math.max(0, page.available / Math.max(1, page.total)))
                             Behavior on width { NumberAnimation { duration: 340; easing.type: Easing.OutCubic } }
                         }
                     }
@@ -407,13 +488,16 @@ ColumnLayout {
                         hoverEnabled: true
                         text: I18n.tr(modelData.title)
                         readonly property bool pending: page.backend.pendingProfile?.id === modelData.id
-                        enabled: !page.loading
+                        enabled: !page.loading && !page.backend.busy
                         opacity: page.loading && !pending ? 0.44 : 1
                         Behavior on opacity { NumberAnimation { duration: 240 } }
                         checked: !page.loading && page.profile?.id === modelData.id
                         Accessible.role: Accessible.CheckBox
                         Accessible.name: text
-                        onClicked: page.backend.requestProfile(checked ? "" : modelData.id)
+                        onClicked: {
+                            if (page.preview) page.backend.requestProfile(checked ? "" : modelData.id)
+                            else page.inspect(modelData)
+                        }
                         background: GlassPanel {
                             elevated: tile.hovered || tile.checked || tile.pending
                         }
@@ -425,6 +509,14 @@ ColumnLayout {
                                 font.weight: Font.DemiBold
                                 maximumLineCount: 2
                                 wrapMode: Text.Wrap
+                            }
+                            LabelText {
+                                visible: !page.preview
+                                Layout.fillWidth: true
+                                font.pixelSize: Theme.sizeCaption
+                                color: Theme.muted
+                                text: tile.modelData.missing?.length ? I18n.tr("Incomplete")
+                                    : tile.modelData.parts.reduce((sum, part) => sum + part[3], 0) + " GiB"
                             }
                             Item { Layout.fillHeight: true }
                             RowLayout {
@@ -450,7 +542,10 @@ ColumnLayout {
             LabelText {
                 visible: !page.profile
                 color: Theme.muted
-                text: I18n.tr("Select a scene to start its models.")
+                Layout.fillWidth: true
+                wrapMode: Text.Wrap
+                text: page.preview ? I18n.tr("Select a scene to start its models.") :
+                    I18n.tr("Select a scene to review local models and memory before starting.")
             }
             Card {
                 Layout.fillWidth: true

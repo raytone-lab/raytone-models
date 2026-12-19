@@ -34,6 +34,7 @@ case "$1" in
     else echo '{"time":99,"memory":{"total":100,"available":60},"instances":[]}'; fi ;;
   agents) echo '[{"id":"codesphere","name":"Raytone AI","supported":true,"web_only":true}]' ;;
   agent-web) sleep 0.4; exit 1 ;;
+  workspace-stop) touch "$dir/unexpected-stop"; exit 1 ;;
   update) echo '{}' ;;
   start) echo 'Unexpected generic start' >&2; exit 1 ;;
   *) echo '[]' ;;
@@ -42,5 +43,6 @@ CLI
 chmod +x "$cfg/fake-cli"
 QT_QPA_PLATFORM=offscreen QT_QUICK_BACKEND=software timeout 30 qs -p "$cfg" >"$cfg/log" 2>&1 || { cat "$cfg/log"; exit 1; }
 cat "$cfg/log"
+test ! -e "$cfg/unexpected-stop"
 grep -q "HANDOFF PASS" "$cfg/log"
 ! grep -Eq 'ERROR|ReferenceError|TypeError|Binding loop' "$cfg/log"

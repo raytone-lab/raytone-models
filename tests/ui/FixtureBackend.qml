@@ -51,6 +51,7 @@ Item {
     property var repoDetail: parse(discoverFile.text())
     property bool searching: false
     property bool loadingRepo: false
+    property bool workspaceStopping: false
     property bool workspaceStarting: false
     property bool workspaceFailed: false
     property string busy: ""

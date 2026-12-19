@@ -2,6 +2,7 @@
 
     raytone-models-helper start      (spec JSON on stdin)  register the instance, start its unit
     raytone-models-helper start-workspace                   start the local RaytoneOS cluster
+    raytone-models-helper stop-workspace --confirm          stop the local cluster and its containers
     raytone-models-helper stop ID                           stop the unit, unregister
     raytone-models-helper run ID                            the unit's ExecStart: exec the docker run
     raytone-models-helper unregister ID                     the unit's ExecStopPost
@@ -12,15 +13,18 @@ Engine requests must pass spec.load(), re-checked at every step, with the model 
 inside the store: a user who can start engines cannot turn that into root on the host.
 """
 import argparse
+import fcntl
 import grp
 import json
 import os
 import pathlib
 import pwd
+import re
 import stat
 import subprocess
 import sys
 import tempfile
+import time
 
 from . import engines, spec as spec_mod, workspace
 
@@ -169,11 +173,72 @@ def run_argv(instance_id, *, store, run_dir=RUN_DIR, cache=CACHE, systemctl=None
     return engines.docker_argv(s, store=str(store), cache=str(pathlib.Path(cache) / s.id), user=user, groups=groups)
 
 
+# On RaytoneOS K3s uses KillMode=process. Its container scopes survive a service stop,
+# including gVisor shims installed outside the K3s binary directory. Only use the local
+# runtime's task IDs. A global killall would also reset unrelated CNI and network state.
+TASKS = pathlib.Path("/run/k3s/containerd/io.containerd.runtime.v2.task/k8s.io")
+PODS = pathlib.Path("/sys/fs/cgroup/kubepods.slice")
+WORKSPACE_LOCK = pathlib.Path("/run/raytone-models-workspace.lock")
+
+
+def _workspace_scopes():
+    names = {"cri-containerd-" + task.name + ".scope" for task in TASKS.glob("*")
+             if re.fullmatch("[a-f0-9]{64}", task.name)}
+    return {p for p in PODS.rglob("cri-containerd-*.scope") if p.name in names}
+
+
+def _stop_workspace():
+    if not (workspace.SERVICE_GROUP.parent.parent / "cgroup.controllers").is_file():
+        raise HelperError("Stopping K3s requires cgroup v2")
+    scopes = _workspace_scopes()
+    if workspace._state() == "active" and not scopes:
+        raise HelperError("Cannot identify the local K3s containers")
+    _systemctl(["stop", "k3s.service"])
+    # Include containers that appeared while the server was shutting down.
+    scopes |= _workspace_scopes()
+    units = sorted(p.name for p in scopes if p.exists())
+    if units:
+        # A unit can disappear between discovery and stop. Verify the outcome below.
+        subprocess.run(["/usr/bin/systemctl", "stop", *units], capture_output=True, timeout=100)
+    if any(workspace.populated(p) for p in scopes):
+        raise HelperError("Some K3s containers are still running")
+    # Once the pods are down, release only the remaining local runtime and shim processes.
+    if workspace.populated():
+        if workspace._state() not in ("inactive", "failed"):
+            raise HelperError("K3s restarted during shutdown")
+        try:
+            with (workspace.SERVICE_GROUP / "cgroup.kill").open("w") as stream:
+                stream.write("1")
+        except FileNotFoundError:
+            pass
+    for _ in range(50):
+        if not workspace.populated():
+            break
+        time.sleep(0.1)
+    if workspace.status() != "inactive":
+        raise HelperError("K3s did not fully stop")
+
+
+def _manage_workspace(command):
+    if not workspace.NODE_UNIT.is_file():
+        raise HelperError("RaytoneOS workspace is not installed")
+    try:
+        with WORKSPACE_LOCK.open("a") as lock:
+            fcntl.flock(lock, fcntl.LOCK_EX | fcntl.LOCK_NB)
+            if command == "start-workspace":
+                _systemctl(["--no-block", "start", "k3s.service"])
+            else:
+                _stop_workspace()
+    except (OSError, subprocess.SubprocessError, SystemExit) as exc:
+        raise HelperError(f"Cannot change workspace state: {exc}") from exc
+
+
 def parse_args(argv):
     p = argparse.ArgumentParser(prog="raytone-models-helper")
     sub = p.add_subparsers(dest="command", required=True)
     sub.add_parser("start")
     sub.add_parser("start-workspace")
+    sub.add_parser("stop-workspace").add_argument("--confirm", action="store_true", required=True)
     for name in ("stop", "run", "unregister"):
         sub.add_parser(name).add_argument("id")
     return p.parse_args(argv)
@@ -212,10 +277,8 @@ def _store_from_config():
 def main(argv=None):
     a = parse_args(sys.argv[1:] if argv is None else argv)
     try:
-        if a.command == "start-workspace":
-            if not workspace.NODE_UNIT.is_file():
-                raise HelperError("RaytoneOS workspace is not installed")
-            _systemctl(["--no-block", "start", "k3s.service"])
+        if a.command in ("start-workspace", "stop-workspace"):
+            _manage_workspace(a.command)
             return 0
         store = _store_from_config()
         if a.command == "start":

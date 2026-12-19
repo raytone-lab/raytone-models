@@ -25,6 +25,7 @@ Rectangle {
         anchors.fill: parent
         anchors.margins: 14
         anchors.rightMargin: 30
+        textFormat: Text.PlainText
         text: toast.message
         color: toast.error ? Theme.errorText : Theme.text
         wrapMode: Text.Wrap

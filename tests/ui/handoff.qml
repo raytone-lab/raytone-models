@@ -1,4 +1,5 @@
 import QtQuick
+import QtQuick.Controls
 import Quickshell
 import "app" as App
 import "app/components" as Components
@@ -51,8 +52,9 @@ ShellRoot {
                 break
             case 2:
                 if (!be.instances[0]?.ready) return
-                if (!run.enabled || !run.stopping) return root.fail("ready model cannot stop")
+                if (!run.enabled || !run.checked) return root.fail("ready model cannot stop")
                 ui.current = 3
+                root.find(ui, "runningTabs").selected(1)
                 stage++
                 break
             case 3:
@@ -98,6 +100,27 @@ ShellRoot {
                 link.receive({epoch:"new", seq:1, current:{id:"b"}})
                 if (link.draftFor("b","other") !== "other" || link.draftFor("a","old") !== "unsent")
                     return root.fail("offline draft isolation")
+                be.agents = [{id:"codesphere", name:"Raytone AI", supported:true, web_only:true, workspace_state:"active"}]
+                ui.current = 5
+                stage++
+                break
+            case 9: {
+                const toggle = root.find(ui, "agentSwitch-codesphere")
+                if (!toggle?.checked || !toggle.visible || workspace.visible) return root.fail("managed workspace switch")
+                toggle.click()
+                stage++
+                break
+            }
+            case 10: {
+                const cancel = root.find(ui.Overlay.overlay, "cancelWorkspaceStop")
+                if (!cancel?.visible || be.workspaceStopping) return root.fail("confirmation required")
+                cancel.click()
+                stage++
+                break
+            }
+            case 11:
+                if (be.workspaceStopping || !root.find(ui,"agentSwitch-codesphere").checked)
+                    return root.fail("cancel changed workspace state")
                 console.log("HANDOFF PASS")
                 Qt.quit()
                 break

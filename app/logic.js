@@ -50,6 +50,43 @@ function modelRecipe(recipes, snapshot) {
     return matches.length === 1 ? matches[0] : null
 }
 
+// Do not guess a recipe for a different revision or bypass a conflict by
+// starting a generic vLLM instance. Stop is always scoped to one instance ID.
+function localPlan(m, recipes, instances) {
+    const same = c => !!m.snapshot && c.snapshot === m.snapshot && (!c.repo || c.repo === m.repo)
+    const live = instances.filter(i => m.snapshot && i.snapshot === m.snapshot)
+    if (live.length > 1) return {reason:"Manage instances on Running"}
+    if (live.length) {
+        const group = recipes.find(r => r.running && r.components.length > 1 &&
+            r.components.some(c => same(c) && c.served_name === live[0].served_name))
+        return group ? {reason:"Manage this combination on Recipes"} : {}
+    }
+    if (m.role === "draft") return {reason:"Used for speculative decoding"}
+    const singles = recipes.filter(r => r.components?.length === 1 && same(r.components[0]))
+    const recipe = modelRecipe(singles, m.snapshot)
+    if (recipe) {
+        if (recipe.running || recipe.conflicts?.length) return {reason:"Name in use. Check Running."}
+        return {recipe}
+    }
+    if (singles.length) return {reason:"Manage this combination on Recipes"}
+    if (modelState(m).kind !== "ready") return {reason:"Not downloaded completely"}
+    if (m.format === "gguf" && !ggufFiles(m)) return {reason:"No GGUF model file in this download"}
+    if (m.format !== "gguf" && m.format !== "safetensors" && !/^iic\/funasr/i.test(m.repo))
+        return {reason:"No matching recipe"}
+    if (m.repo === "Qwen/Qwen3.6-35B-A3B-FP8" && !m.local_vllm_image)
+        return {reason:"Needs a compatible engine"}
+    return {}
+}
+
+function localStart(plan, args, instances, image) {
+    if (plan.reason) return null
+    if (plan.recipe) return ["recipe", "apply", plan.recipe.id, "--json"]
+    const name = args[args.indexOf("--name") + 1]
+    const id = name.toLowerCase().replace(/[^a-z0-9-]+/g, "-").replace(/^-+|-+$/g, "").slice(0, 64)
+    if (instances.some(i => i.served_name === name || i.id === id)) return null
+    return image && args[args.indexOf("--engine") + 1] === "vllm" ? args.concat(["--image", image]) : args
+}
+
 function recipeAction(r) {
     if (r.running) return "stop"
     if (r.conflicts && r.conflicts.length) return "conflict"

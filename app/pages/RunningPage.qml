@@ -11,7 +11,7 @@ ColumnLayout {
     signal recipesRequested()
     signal modelsRequested()
     readonly property bool preview: !!backend.previewEnabled
-    property bool monitoring: !preview
+    property bool monitoring: false
     property string selectedId: ""
     readonly property var models: backend.instances
     readonly property var instance: models.find(m => m.id === selectedId) || models.find(m => m.current) || models[0] || null
@@ -22,7 +22,7 @@ ColumnLayout {
     Binding {
         target: page.backend
         property: "monitoring"
-        value: page.visible || detached.active
+        value: page.visible || detached.active || mini.visible
     }
 
     // Load the layer-shell window only on demand. Other pages and headless
@@ -38,6 +38,23 @@ ColumnLayout {
         }
         onLoaded: item.dismiss.connect(() => detached.active = false)
         onStatusChanged: if (status === Loader.Error) active = false
+    }
+
+    Window {
+        id: mini
+        title: I18n.tr("System resources")
+        flags: Qt.Tool | Qt.WindowStaysOnTopHint | Qt.WindowCloseButtonHint
+        width: 310
+        height: 56
+        color: Theme.surface
+        Text {
+            anchors.centerIn: parent
+            font.family: Theme.font
+            font.pixelSize: Theme.sizeNav
+            color: Theme.text
+            text: "GPU  " + Logic.metric(page.gpu?.busy, 0, "%") + "    ·    " +
+                  (page.mem ? ((page.mem.total - page.mem.available) / Logic.GIB).toFixed(1) + " GiB" : "—")
+        }
     }
 
     StopDialog {
@@ -64,6 +81,11 @@ ColumnLayout {
                     page.selectedId = ""
                     page.backend.resetScene(index === 1)
                 }
+            }
+            RButton {
+                objectName: "miniView"
+                text: I18n.tr(mini.visible ? "Close mini view" : "Mini view")
+                onClicked: mini.visible = !mini.visible
             }
             RButton {
                 objectName: "monitorWindow"

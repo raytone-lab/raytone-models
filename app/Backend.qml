@@ -15,6 +15,20 @@ Item {
     property string cli: "raytone-models"
     property var recipes: []
     property var refusedRecipes: []
+    property var sceneProfiles: []
+    readonly property var activeProfile: sceneProfiles.find(p => p.registered &&
+        p.parts.every(part => instances.some(i => i.ready && i.served_name === part[0]))) || null
+    readonly property var pendingProfile: busy.startsWith("scene:start:")
+        ? sceneProfiles.find(p => busy === "scene:start:" + p.id) || null : null
+    readonly property real profileProgress: pendingProfile && pendingProfile.parts.length
+        ? pendingProfile.parts.filter(part => instances.some(i => i.ready && i.served_name === part[0])).length / pendingProfile.parts.length : 0
+    property int elapsedSeconds: 0
+    onPendingProfileChanged: if (!pendingProfile) elapsedSeconds = 0
+    Timer { interval: 1000; running: !!root.pendingProfile; repeat: true; onTriggered: root.elapsedSeconds++ }
+    function requestProfile(id, stop) {
+        const action = stop ? "stop" : "start"
+        act("scene:" + action + ":" + id, ["scene", action, id, "--json"], stop ? "Stopped" : "Ready")
+    }
     property var models: []
     property var ollamaModels: []      // Ollama's own library, when its service is up
     property var instances: []
@@ -244,15 +258,21 @@ Item {
     }
 
     // an agent's own web UI (Hermes, OpenClaw): the CLI starts what it needs and opens it
-    readonly property bool workspaceStarting: workspaceProc.running
+    readonly property bool workspaceStarting: workspaceProc.running && !workspaceProc.stopping
+    readonly property bool workspaceStopping: workspaceProc.running && workspaceProc.stopping
     property bool workspaceFailed: false
+
+    function manageWorkspace(stop) {
+        if (workspaceProc.running || busy !== "") return
+        lastError = ""
+        workspaceFailed = false
+        workspaceProc.stopping = stop
+        workspaceProc.running = true
+    }
 
     function launchWeb(id) {
         if (id === "codesphere") {
-            if (workspaceProc.running) return
-            lastError = ""
-            workspaceFailed = false
-            workspaceProc.running = true
+            manageWorkspace(false)
             return
         }
         // Keep stderr for launch failures without blocking unrelated actions.
@@ -306,7 +326,12 @@ Item {
             waitForEnd: true
             onStreamFinished: {
                 var d = root.parse(text, null)
-                if (d) { root.recipes = d.recipes || []; root.refusedRecipes = d.refused || [] }
+                if (d) {
+                    root.recipes = d.recipes || []
+                    root.refusedRecipes = d.refused || []
+                    if (JSON.stringify(root.sceneProfiles) !== JSON.stringify(d.scenes || []))
+                        root.sceneProfiles = d.scenes || []
+                }
             }
         }
     }
@@ -340,7 +365,17 @@ Item {
     Process {
         id: agentsProc
         command: [root.cli, "agents", "--json"]
-        stdout: StdioCollector { waitForEnd: true; onStreamFinished: root.agents = root.parse(text, root.agents) }
+        property string previous: ""
+        stdout: StdioCollector {
+            waitForEnd: true
+            onStreamFinished: {
+                if (text === agentsProc.previous) return
+                const rows = root.parse(text, null)
+                if (!Array.isArray(rows)) return
+                agentsProc.previous = text
+                root.agents = rows
+            }
+        }
     }
     Process {
         id: downloadsProc
@@ -424,7 +459,7 @@ Item {
             onStreamFinished: if (String(text).trim()) root.lastError = String(text).trim().split("\n").pop()
         }
         onExited: function(exitCode) {
-            if (exitCode === 0 && (root.busy.startsWith("run:") || root.busy.startsWith("recipe:") || root.busy.startsWith("stop:"))) {
+            if (exitCode === 0 && (root.busy.startsWith("scene:") || root.busy.startsWith("run:") || root.busy.startsWith("recipe:") || root.busy.startsWith("stop:"))) {
                 instancesProc.afterAction()
                 recipesProc.afterAction()
             } else {
@@ -474,7 +509,8 @@ Item {
     // A cold cluster start may take a while. Other web launchers remain independent.
     Process {
         id: workspaceProc
-        command: [root.cli, "agent-web", "codesphere"]
+        property bool stopping: false
+        command: stopping ? [root.cli, "workspace-stop", "--confirm"] : [root.cli, "agent-web", "codesphere"]
         stderr: StdioCollector {
             waitForEnd: true
             onStreamFinished: {
@@ -483,8 +519,9 @@ Item {
             }
         }
         onExited: function(exitCode) {
-            root.workspaceFailed = exitCode !== 0
-            if (root.workspaceFailed && !root.lastError)
+            root.workspaceFailed = !stopping && exitCode !== 0
+            if (!agentsProc.running) agentsProc.running = true
+            if (exitCode !== 0 && !root.lastError)
                 root.lastError = I18n.tr("That did not work (exit %1)", exitCode)
         }
     }
