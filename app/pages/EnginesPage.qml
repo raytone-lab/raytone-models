@@ -19,29 +19,46 @@ ColumnLayout {
 
     PageHeader { title: I18n.tr("Engines"); subtitle: I18n.tr("What runs the models. Images are pinned by digest; nothing is pulled when an engine starts.") }
 
-    Repeater {
-        model: page.backend.engines
-        delegate: Card {
-            id: e
-            required property var modelData
-            Layout.fillWidth: true
-            padding: 18
-            RowLayout {
+    Card {
+        Layout.fillWidth: true
+        padding: 16
+        spacing: 0
+        Repeater {
+            model: page.backend.engines
+            delegate: ColumnLayout {
+                id: engineRow
+                required property var modelData
+                required property int index
                 Layout.fillWidth: true
-                ColumnLayout {
-                    spacing: 4
+                spacing: 0
+                Rectangle {
+                    visible: engineRow.index > 0
                     Layout.fillWidth: true
-                    Text { text: page.names[e.modelData.engine] || e.modelData.engine; color: Theme.text; font.family: Theme.font; font.pixelSize: Theme.sizeCard; font.weight: Font.Bold }
-                    Text { text: page.about[e.modelData.engine] || ""; color: Theme.muted; font.family: Theme.font; font.pixelSize: Theme.sizeBody; wrapMode: Text.Wrap; Layout.fillWidth: true }
-                    Text {
-                        visible: !!e.modelData.image
-                        text: (e.modelData.tag ? e.modelData.tag + " · " : "") + String(e.modelData.image || "").replace(/@sha256:([0-9a-f]{12}).*/, "@sha256:$1…")
-                        color: Theme.muted; font.family: Theme.mono; font.pixelSize: Theme.sizeCaption
-                    }
-                    Text { visible: !!e.modelData.checked; text: e.modelData.checked || ""; color: Theme.muted; font.family: Theme.font; font.pixelSize: Theme.sizeCaption; wrapMode: Text.Wrap; Layout.fillWidth: true }
+                    Layout.leftMargin: 52
+                    implicitHeight: 1
+                    color: Theme.border
                 }
-                Item { Layout.fillWidth: true }
-                Pill { text: e.modelData.configured ? I18n.tr("Configured") : I18n.tr("Not configured"); kind: e.modelData.configured ? "ready" : "neutral" }
+                RowLayout {
+                    Layout.minimumHeight: 82
+                    Layout.fillWidth: true
+                    spacing: 18
+                    BrandMark { brand: engineRow.modelData.engine }
+                    ColumnLayout {
+                        spacing: 4
+                        Layout.fillWidth: true
+                        Text { text: page.names[engineRow.modelData.engine] || engineRow.modelData.engine; color: Theme.text; font.family: Theme.font; font.pixelSize: Theme.sizeCard; font.weight: Font.Bold }
+                        Text { text: page.about[engineRow.modelData.engine] || ""; color: Theme.muted; font.family: Theme.font; font.pixelSize: Theme.sizeBody; wrapMode: Text.Wrap; Layout.fillWidth: true }
+                        Text {
+                            visible: !!engineRow.modelData.image
+                            Layout.fillWidth: true
+                            wrapMode: Text.Wrap
+                            text: (engineRow.modelData.tag ? engineRow.modelData.tag + " · " : "") + String(engineRow.modelData.image || "").replace(/@sha256:([0-9a-f]{12}).*/, "@sha256:$1…")
+                            color: Theme.muted; font.family: Theme.mono; font.pixelSize: Theme.sizeCaption
+                        }
+                        Text { visible: !!engineRow.modelData.checked; text: engineRow.modelData.checked || ""; color: Theme.muted; font.family: Theme.font; font.pixelSize: Theme.sizeCaption; wrapMode: Text.Wrap; Layout.fillWidth: true }
+                    }
+                    Pill { text: engineRow.modelData.configured ? I18n.tr("Configured") : I18n.tr("Not configured"); kind: engineRow.modelData.configured ? "ready" : "neutral" }
+                }
             }
         }
     }

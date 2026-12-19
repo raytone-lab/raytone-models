@@ -2,11 +2,12 @@ import QtQuick
 import QtQuick.Controls
 import ".."
 
-// The theme's select: a pill like the buttons, a surface popup.
 ComboBox {
     id: box
     property bool openAbove: false
-    implicitHeight: 36
+    implicitHeight: 32
+    hoverEnabled: true
+    padding: 0
     font.family: Theme.font
     font.pixelSize: Theme.sizeControl
     ActionHover {}
@@ -20,34 +21,67 @@ ComboBox {
         verticalAlignment: Text.AlignVCenter
         elide: Text.ElideRight
     }
-    indicator: Text {
+    indicator: Image {
         x: box.width - width - 14
         y: (box.height - height) / 2
-        text: box.openAbove ? "▴" : "▾"
-        color: Theme.muted
-        font.pixelSize: 12
+        source: "../icons/chevron.svg"
+        sourceSize: Qt.size(14, 14)
+        rotation: box.popup.visible !== box.openAbove ? 180 : 0
+        Behavior on rotation { NumberAnimation { duration: 160; easing.type: Easing.OutCubic } }
     }
     background: Rectangle {
-        radius: height / 2
-        color: box.hovered ? Theme.raised : Theme.surface
-        border.color: box.visualFocus ? Theme.focus : Theme.border
+        radius: Theme.radiusOption
+        Behavior on color { ColorAnimation { duration: 140 } }
+        color: box.hovered ? Theme.glassRaised : Theme.glass
+        border.color: box.visualFocus ? Theme.focus : box.popup.visible || box.hovered ? Theme.hoverBorder : Theme.border
+        Behavior on border.color { ColorAnimation { duration: 130 } }
         border.width: box.visualFocus ? 2 : 1
     }
     delegate: ItemDelegate {
         required property var modelData
         required property int index
+        horizontalPadding: 10
+        RTip { visible: parent.hovered && parent.contentItem.truncated; text: parent.modelData }
         ActionHover {}
         width: ListView.view ? ListView.view.width : box.width
-        contentItem: Text { text: modelData; color: Theme.text; font: box.font; horizontalAlignment: Text.AlignLeft; elide: Text.ElideRight }
-        background: Rectangle { color: highlighted ? Theme.raised : Theme.surface; radius: Theme.radiusOption }
+        contentItem: Text {
+            text: modelData
+            color: Theme.text
+            font: box.font
+            rightPadding: 22
+            horizontalAlignment: Text.AlignLeft
+            verticalAlignment: Text.AlignVCenter
+            elide: Text.ElideRight
+            Text {
+                anchors.right: parent.right
+                anchors.verticalCenter: parent.verticalCenter
+                text: "✓"
+                color: Theme.text
+                opacity: index === box.currentIndex ? 1 : 0
+                Behavior on opacity { NumberAnimation { duration: Theme.pressDuration } }
+            }
+        }
+        implicitHeight: 34
+        background: Rectangle {
+            color: highlighted ? Theme.raised : index === box.currentIndex ? Theme.selected : Theme.surface
+            radius: Theme.radiusOption
+            Behavior on color { ColorAnimation { duration: 100 } }
+        }
         highlighted: box.highlightedIndex === index
     }
     popup: Popup {
-        y: box.openAbove ? -height - 4 : box.height + 4
+        transformOrigin: box.openAbove ? Item.Bottom : Item.Top
+        enter: Reveal {}
+        exit: Transition { NumberAnimation { property: "opacity"; to: 0; duration: 100 } }
+        margins: 10
+        y: box.openAbove ? -height - 8 : box.height + 8
         width: box.width
-        padding: 4
+        padding: 6
         contentItem: ListView {
-            implicitHeight: contentHeight
+            spacing: 4
+            implicitHeight: Math.min(contentHeight, 262)
+            currentIndex: box.highlightedIndex
+            ScrollBar.vertical: RScrollBar {}
             model: box.popup.visible ? box.delegateModel : null
             clip: true
         }

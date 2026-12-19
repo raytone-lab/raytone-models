@@ -51,7 +51,7 @@ def _gguf_file(v):
 
 
 def _draft_path(v):
-    # the one path an engine takes: a snapshot inside the store the container mounts at /hf
+    # a draft is a snapshot inside the store the container mounts at /hf
     return isinstance(v, str) and v.startswith("/hf/hub/") and bool(SNAPSHOT_RE.fullmatch(v[len("/hf/hub/"):]))
 
 
@@ -138,6 +138,15 @@ ENGINES = {
             "kv-cache-dtype": _choice("auto", "fp8_e4m3", "fp8_e5m2", "bf16", "bfloat16"),
             "mamba-ssm-dtype": _choice("float16", "bfloat16", "float32"),
             "max-mamba-cache-size": _int(1, 1024),
+            # Spark Qwen4 uses a sparse PLE file in the per-instance cache.
+            # The signed kit only needs this fixed container directory.
+            "ple-offload-embedding": _flag,
+            "ple-offload-backend": _choice("file", "pinned"),
+            "ple-offload-dir": _choice("/cache/ple"),
+            "qsa-indexer-dtype": _choice("auto", "bfloat16", "fp8_e4m3"),
+            "linear-attn-prefill-backend": _choice("triton", "flashinfer", "cutedsl"),
+            "linear-attn-decode-backend": _choice("triton", "flashinfer", "cutedsl"),
+            "mamba-track-interval": _int(1, 1_048_576),
             "quantization": _word,
             "reasoning-parser": _word,
             "tool-call-parser": _word,
@@ -156,12 +165,19 @@ ENGINES = {
             "speculative-algorithm": _choice("DSPARK", "NEXTN", "EAGLE", "EAGLE3", "DFLASH"),
             "speculative-draft-model-path": _draft_path,
             "speculative-dspark-block-size": _int(1, 64),
+            "speculative-dflash-block-size": _int(1, 64),
+            "speculative-use-block-verification": _flag,
+            "speculative-draft-kv-cache-dtype": _choice("auto", "fp8_e5m2", "fp8_e4m3", "bf16", "bfloat16"),
             "speculative-num-steps": _int(1, 64),
             "speculative-eagle-topk": _int(1, 64),
             "speculative-num-draft-tokens": _int(1, 64),
         },
         "env": {"SGLANG_ENABLE_SPEC_V2": _BIT, "SGLANG_ALLOW_OVERWRITE_LONGER_CONTEXT_LEN": _BIT,
-                "SGLANG_JIT_DEEPGEMM_PRECOMPILE": _BIT, "FLASHINFER_DISABLE_VERSION_CHECK": _BIT},
+                "SGLANG_JIT_DEEPGEMM_PRECOMPILE": _BIT, "FLASHINFER_DISABLE_VERSION_CHECK": _BIT,
+                "CUTE_DSL_ARCH": re.compile(r"sm_121a?"),
+                "TORCH_CUDA_ARCH_LIST": re.compile(r"12\.1a?"),
+                "FLASHINFER_CUDA_ARCH_LIST": re.compile(r"12\.1a?"),
+                "SGLANG_QWEN4_PLE_FILE_RSS_BUDGET_GB": re.compile(r"([1-9]|[1-5][0-9]|6[0-4])")},
     },
     # GGUF models; llama.cpp built on this machine with CUDA 13.0 for sm_110 (engines/llamacpp)
     "llamacpp": {

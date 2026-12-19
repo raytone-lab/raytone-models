@@ -34,6 +34,22 @@ function recommended(variants, total) {
     return pool.length ? pool[0].name : ""
 }
 
+// The legacy 8-step LoRA can also run the original 20-step workflow.
+function videoSteps(available) {
+    if (available[0] === 8) return [8, 20]
+    if (available[0] === 2 && available.includes(4)) return [2, 4]
+    return available.slice(0, 1)
+}
+
+// Local Models starts exactly one model. Use its signed settings when the
+// snapshot identifies one recipe unambiguously, never a multi-service stack.
+function modelRecipe(recipes, snapshot) {
+    if (!snapshot) return null
+    const matches = recipes.filter(r => r.components?.length === 1 &&
+        r.components[0].snapshot === snapshot && r.state === "ready")
+    return matches.length === 1 ? matches[0] : null
+}
+
 function recipeAction(r) {
     if (r.running) return "stop"
     if (r.conflicts && r.conflicts.length) return "conflict"
@@ -179,6 +195,21 @@ function clock(seconds) {
 }
 
 // Instances an agent or the Chat page can talk to: ready, and not a video engine.
+function responseMetrics(summary, context) {
+    const usage = summary.usage || {}
+    const first = summary.first_token_seconds
+    const elapsed = summary.seconds - first
+    const validFirst = typeof first === "number" && first >= 0
+    const total = usage.total_tokens ?? (usage.prompt_tokens != null && usage.completion_tokens != null
+                                        ? usage.prompt_tokens + usage.completion_tokens : null)
+    return {
+        first: validFirst ? first : null,
+        speed: validFirst && elapsed > 0 && usage.completion_tokens > 0 ? usage.completion_tokens / elapsed : null,
+        tokens: total,
+        capacity: Number(context) > 0 ? Number(context) : null
+    }
+}
+
 function chatModels(instances) {
     return (instances || []).filter(function (i) { return i.ready && i.chat !== false })
 }

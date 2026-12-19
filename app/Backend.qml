@@ -1,5 +1,6 @@
 import QtQuick
 import QtCore
+import Quickshell
 import Quickshell.Io
 import "."
 import "logic.js" as Logic
@@ -8,6 +9,8 @@ import "logic.js" as Logic
 // its own. Lists refresh while the window is open; one action runs at a time.
 Item {
     id: root
+    readonly property string chatToken: Quickshell.env("RAYTONE_CHAT_TOKEN") || ""
+    readonly property string chatDirectory: Quickshell.env("RAYTONE_CHAT_DIR") || Quickshell.env("HOME") + "/.local/state/raytone-chat-preview"
 
     property string cli: "raytone-models"
     property var recipes: []
@@ -20,6 +23,7 @@ Item {
     property var engines: []
     property var stats: null
     property var previousStats: null
+    readonly property bool openMonitor: Quickshell.env("RAYTONE_MONITOR_OPEN") === "1"
     property bool monitoring: false
     property var statsHistory: []
     property var searchResults: []
@@ -162,7 +166,7 @@ Item {
 
     // One action at a time; the key names it for the button that started it.
     function act(key, args, ...doneNotice) {
-        if (actionProc.running) return
+        if (busy || actionProc.running) return
         busy = key
         lastError = ""
         actionProc.doneNotice = doneNotice
@@ -228,7 +232,13 @@ Item {
         openProc.running = true
     }
 
+    signal copyFinished(string value, bool success)
     function copy(text) {
+        if (copyProc.running) {
+            copyFinished(text, false)
+            return
+        }
+        copyProc.value = text
         copyProc.command = ["wl-copy", "--", text]
         copyProc.running = true
     }
@@ -274,7 +284,22 @@ Item {
         }
     }
 
-    Process {
+    // A successful start registers the instance before health checks pass.
+    // Keep actions disabled until both lists have been polled after the command.
+    component RegistryPoll: Process {
+        property int remaining: 0
+        function afterAction() {
+            remaining = running ? 2 : 1
+            if (!running) running = true
+        }
+        onExited: {
+            if (!remaining) return
+            remaining--
+            if (remaining) Qt.callLater(() => running = true)
+            else if (!instancesProc.remaining && !recipesProc.remaining) root.busy = ""
+        }
+    }
+    RegistryPoll {
         id: recipesProc
         command: [root.cli, "recipes", "--json"]
         stdout: StdioCollector {
@@ -298,7 +323,7 @@ Item {
         command: [root.cli, "models", "--json"]
         stdout: StdioCollector { waitForEnd: true; onStreamFinished: root.models = root.parse(text, root.models) }
     }
-    Process {
+    RegistryPoll {
         id: instancesProc
         command: [root.cli, "instances", "--json"]
         stdout: StdioCollector {
@@ -399,7 +424,12 @@ Item {
             onStreamFinished: if (String(text).trim()) root.lastError = String(text).trim().split("\n").pop()
         }
         onExited: function(exitCode) {
-            root.busy = ""
+            if (exitCode === 0 && (root.busy.startsWith("run:") || root.busy.startsWith("recipe:") || root.busy.startsWith("stop:"))) {
+                instancesProc.afterAction()
+                recipesProc.afterAction()
+            } else {
+                root.busy = ""
+            }
             if (exitCode !== 0 && !root.lastError) root.lastError = I18n.tr("That did not work (exit %1)", exitCode)
             if (exitCode === 0 && doneNotice.length) root.notice = doneNotice
             root.refresh()
@@ -464,7 +494,11 @@ Item {
 ").pop() }
         onExited: function(exitCode) { if (exitCode !== 0 && !root.lastError) root.lastError = I18n.tr("That did not work (exit %1)", exitCode) }
     }
-    Process { id: copyProc; onExited: function(code) { if (code === 0) root.notice = ["Endpoint copied"] } }
+    Process {
+        id: copyProc
+        property string value
+        onExited: function(code) { root.copyFinished(value, code === 0) }
+    }
     Process { id: launchProc }
 
     Component {

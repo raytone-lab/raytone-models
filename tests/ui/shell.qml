@@ -26,11 +26,11 @@ ShellRoot {
         running: true
         repeat: true
         onTriggered: {
-            var mode = modes[Math.floor(step / 8)]
+            var mode = modes[Math.floor(step / main.pages.length)]
             if (mode === undefined) { Qt.quit(); return }
             App.Theme.mode = mode
-            main.current = step % 8
-            var name = mode + "-" + (step % 8)
+            main.current = step % main.pages.length
+            var name = mode + "-" + main.current
             running = false
             interval = real ? 2500 : 900
             Qt.callLater(function () {

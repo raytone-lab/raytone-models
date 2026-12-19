@@ -7,184 +7,228 @@ import ".."
 import "../components"
 import "../logic.js" as Logic
 
-// Text to video with MiniMax H3 on the local ComfyUI instance; videos land in ~/Videos/Raytone.
 ColumnLayout {
-    id: page
-    property var backend
-    property bool generating: false
-    property var status: []
-    property bool failed: false
-    property string lastVideo: ""
-    property real started: 0
-    property int duration: 5
-    // i.role, not the engine: comfyui serves video and stills both, and with only a text-to-image
-    // instance running this page used to show it as ready, enable Generate, and hide the "no video
-    // model" card -- then the CLI refused the request it had just invited. The CLI sends the role
-    // already resolved (cli._role), so there is one answer rather than a default on each side.
-    readonly property var videoModels: page.backend.instances.filter(function (i) { return i.role === "video" && i.ready })
-    readonly property var videoModel: videoModels.length === 1 ? videoModels[0] : null
-    readonly property var steps: videoModel ? videoModel.accelerated_steps || [] : []
+    id: panel
+    required property var backend
+    required property bool openAbove
+    property bool shared: false
+    property var capabilities: null
+    signal recipesRequested()
+    signal optionsEdited()
+    signal submitted(string prompt, string summary)
+    signal updated(string status, string path, bool failed)
+    readonly property var models: shared ? (capabilities?.models.video || []).map(name => ({served_name:name, accelerated_steps:capabilities.options.steps})) : backend.instances.filter(instance => instance.ready && instance.role === "video")
+    readonly property var videoModel: models.length === 1 ? models[0] : null
+    readonly property string modelName: videoModel?.served_name || ""
+    readonly property var steps: videoModel?.accelerated_steps || []
     readonly property int autoSteps: steps[0] || 0
-    readonly property int alternateSteps: autoSteps === 2 && steps.includes(4) ? 4 : autoSteps === 8 ? 20 : 0
-    property bool useAlternate: false
-    readonly property string modelName: videoModel ? videoModel.served_name : ""
-    onModelNameChanged: useAlternate = false
-    onAlternateStepsChanged: useAlternate = false
-    readonly property string folder: Quickshell.env("HOME") + "/Videos/Raytone"
-    spacing: 14
+    readonly property var stepChoices: shared ? steps : Logic.videoSteps(steps)
+    readonly property int selectedSteps: stepChoices[sampling.currentIndex] || autoSteps
+    onModelNameChanged: sampling.currentIndex = 0
+    readonly property string sizes: JSON.stringify(shared ? capabilities?.options.size || [] : backend.stats?.video_sizes || ["480p"])
+    readonly property bool ready: autoSteps > 0 && !!resolution.currentText
+    property bool generating: false
+    property bool stopping: false
+    property bool reported: false
+    property real started: 0
+    spacing: 8
 
-    function generate() {
-        var text = prompt.text.trim()
-        if (!text || generating || !autoSteps) return
-        generating = true
-        failed = false
-        lastVideo = ""
+    function showRecent() { recent.open() }
+    function artifactUrl(key) {
+        return /^[a-f0-9]{32}$/.test(key) ? "file://" + backend.chatDirectory + "/" + key + ".mp4" : ""
+    }
+    function openArtifact(key) {
+        if (artifactUrl(key)) Qt.openUrlExternally(artifactUrl(key))
+    }
+    function options() { return {size: resolution.currentText, duration: duration.currentIndex, steps: selectedSteps} }
+    function restore(options) {
+        resolution.currentIndex = options ? Math.max(0, resolution.find(options.size)) : 0
+        duration.currentIndex = options?.duration || 0
+        sampling.currentIndex = Math.max(0, stepChoices.indexOf(options?.steps))
+    }
+    function generate(prompt) {
+        if (!ready || generating || !prompt) return
+        const seconds = duration.currentIndex === 1 ? 10 : 5
         started = Date.now()
-        status = ["Queued"]
-        page.backend.video(text, size.currentText, duration, modelName, useAlternate ? alternateSteps : autoSteps)
+        stopping = reported = false
+        generating = true
+        submitted(prompt, [modelName, resolution.currentText, I18n.tr("%1 s", seconds)].join("  ·  "))
+        backend.video(prompt, resolution.currentText, seconds, modelName, selectedSteps)
     }
-
+    function stop() {
+        if (!generating || stopping) return
+        stopping = true
+        backend.stopVideo()
+    }
     Timer {
-        interval: 1000; repeat: true; running: page.generating
-        onTriggered: page.status = ["Generating · %1 elapsed", Logic.clock((Date.now() - page.started) / 1000)]
+        interval: 1000
+        running: !panel.shared && panel.generating && !panel.reported && !panel.stopping
+        repeat: true
+        onTriggered: panel.updated(I18n.tr("Generating · %1 elapsed", Logic.clock((Date.now() - panel.started) / 1000)), "", false)
     }
-
     Connections {
-        target: page.backend
-        function onVideoDone(path, secs) {
-            page.generating = false
-            page.lastVideo = path
-            page.status = ["Done in %1 · %2", Logic.clock(secs), path.split("/").pop()]
+        target: panel.shared ? null : panel.backend
+        function onVideoDone(path, seconds) {
+            panel.reported = true
+            panel.updated(I18n.tr("Done in %1 · %2", Logic.clock(seconds), path.split("/").pop() || I18n.tr("Video generated")), path, false)
         }
-        function onVideoError(message) { page.generating = false; page.failed = true; page.status = [message] }
-        function onVideoEnded() { page.generating = false }
-    }
-
-    PageHeader {
-        title: I18n.tr("Video")
-        subtitle: I18n.tr("Text to video with sound, generated on this machine.")
-        Pill { text: "MiniMax H3"; kind: page.videoModels.length ? "ready" : "neutral" }
-    }
-
-    Card {
-        Layout.fillWidth: true
-        visible: page.videoModels.length === 0
-        Text {
-            text: I18n.tr("No video model is running. Start the MiniMax H3 recipe on Recipes; it takes a few minutes to load.")
-            color: Theme.muted; font.family: Theme.font; font.pixelSize: Theme.sizeBody; wrapMode: Text.Wrap; Layout.fillWidth: true
+        function onVideoError(message) {
+            if (panel.stopping) return
+            panel.reported = true
+            panel.updated(message, "", true)
+        }
+        function onVideoEnded() {
+            if (panel.generating && !panel.reported) panel.updated(I18n.tr("Stopped"), "", false)
+            panel.generating = panel.stopping = false
         }
     }
-
-    Card {
-        Layout.fillWidth: true
-        spacing: 12
-        Text { text: I18n.tr("DESCRIBE THE VIDEO"); color: Theme.muted; font.family: Theme.font; font.pixelSize: Theme.sizeDense; font.weight: Font.Bold; font.letterSpacing: I18n.rightToLeft ? 0 : 1.4 }
-        Rectangle {
-            Layout.fillWidth: true
-            implicitHeight: 130
-            radius: Theme.radiusCallout
-            color: Theme.background
-            border.color: prompt.activeFocus ? Theme.focus : Theme.border
-            border.width: prompt.activeFocus ? 2 : 1
-            ScrollView {
-                anchors.fill: parent
-                anchors.margins: 10
-                contentWidth: availableWidth
-                ScrollBar.vertical.policy: ScrollBar.AlwaysOff
-                ScrollBar.horizontal.policy: ScrollBar.AlwaysOff
-                TextArea {
-                    id: prompt
-                    placeholderText: I18n.tr("The scene, the shots and the camera, then the sound: dialogue, effects, music.")
-                    placeholderTextColor: Theme.muted
-                    color: Theme.text
-                    font.family: Theme.font
-                    font.pixelSize: Theme.sizeNav
-                    wrapMode: TextArea.Wrap
-                    background: null
+    RowLayout {
+        visible: panel.autoSteps > 0
+        enabled: !panel.generating
+        spacing: 2
+        component Parameter: RComboBox {
+            id: option
+            onActivated: panel.optionsEdited()
+            required property string label
+            required property string symbol
+            openAbove: panel.openAbove
+            Accessible.name: label
+            implicitWidth: caption.implicitWidth + 42
+            Layout.minimumWidth: 70
+            popup.width: Math.max(132, implicitWidth + 22)
+            indicator: null
+            background: Rectangle {
+                radius: 8
+                color: option.hovered || option.popup.visible ? Theme.glassTrack : "transparent"
+                border.color: option.visualFocus ? Theme.focus : "transparent"
+                Behavior on color { ColorAnimation { duration: 140 } }
+            }
+            contentItem: Item {
+                Canvas {
+                    width: 16
+                    height: 16
+                    x: 9
+                    anchors.verticalCenter: parent.verticalCenter
+                    property color ink: option.enabled ? Theme.text : Theme.muted
+                    onInkChanged: requestPaint()
+                    onPaint: {
+                        const ctx = getContext("2d")
+                        ctx.reset()
+                        ctx.strokeStyle = ink
+                        ctx.lineWidth = 1.35
+                        ctx.lineJoin = "round"
+                        ctx.lineCap = "round"
+                        ctx.beginPath()
+                        if (option.symbol === "screen") {
+                            ctx.roundedRect(1, 3, 14, 10, 2, 2)
+                        } else if (option.symbol === "steps") {
+                            for (let i = 0; i < 3; ++i) {
+                                ctx.moveTo(2 + i * 4, 14)
+                                ctx.lineTo(2 + i * 4, 10 - i * 4)
+                            }
+                        } else {
+                            ctx.arc(8, 8, 6.3, 0, 2 * Math.PI)
+                            ctx.moveTo(8, 4.5); ctx.lineTo(8, 8); ctx.lineTo(10.5, 9.5)
+                        }
+                        ctx.stroke()
+                    }
+                }
+                Text {
+                    id: caption
+                    x: 31
+                    width: parent.width - 36
+                    anchors.verticalCenter: parent.verticalCenter
+                    text: option.displayText
+                    font: option.font
+                    color: option.enabled ? Theme.text : Theme.muted
+                    elide: Text.ElideRight
                 }
             }
+            RTip { visible: option.hovered && !option.popup.visible; text: option.label + " · " + option.displayText }
         }
-        RowLayout {
-            Layout.fillWidth: true
-            spacing: 10
-            // 768p only where the CLI allows it: with JetPack's fan curve it passed the Thor's thermal
-            // guard (docs/evidence/p4-video.md); the Thor edition's curve (raytone-thor-omarchy) allows it
-            RComboBox { id: size; model: page.backend.stats && page.backend.stats.video_sizes ? page.backend.stats.video_sizes : ["480p"]; implicitWidth: 110 }
-            RComboBox {
-                model: [I18n.tr("%1 s", 5), I18n.tr("%1 s", 10)]
-                currentIndex: page.duration === 5 ? 0 : 1
-                onActivated: index => page.duration = index === 0 ? 5 : 10
-                implicitWidth: 100
-            }
-            RComboBox {
-                id: mode
-                objectName: "videoMode"
-                visible: page.autoSteps > 0
-                enabled: page.alternateSteps > 0 && !page.generating
-                Accessible.name: I18n.tr("Generation mode")
-                model: page.alternateSteps ? [I18n.tr("Auto acceleration"), I18n.tr("%1 steps", page.alternateSteps)]
-                                           : [I18n.tr("Auto acceleration")]
-                currentIndex: page.useAlternate ? 1 : 0
-                onActivated: index => page.useAlternate = index === 1
-                implicitWidth: Math.ceil(modeMetrics.advanceWidth(I18n.tr("Auto acceleration"))) + 52
-                FontMetrics { id: modeMetrics; font: mode.font }
-            }
-            Item { Layout.fillWidth: true }
-            RButton {
-                variant: page.generating ? "danger" : "primary"
-                text: page.generating ? I18n.tr("Stop") : I18n.tr("Generate")
-                enabled: page.generating || (prompt.text.trim() !== "" && page.autoSteps > 0)
-                onClicked: page.generating ? page.backend.stopVideo() : page.generate()
-            }
+        Parameter {
+            id: resolution
+            symbol: "screen"
+            label: I18n.tr("Resolution")
+            model: JSON.parse(panel.sizes)
         }
-        RowLayout {
-            Layout.fillWidth: true
-            Text {
-                id: progressText
-                text: page.status.length ? I18n.tr(...page.status)
-                         : page.videoModels.length > 1 ? I18n.tr("Several video models are running. Keep one active to generate.")
-                         : page.videoModel && !page.autoSteps ? I18n.tr("No acceleration mode is available for this model.") : ""
-                color: page.failed ? Theme.errorText : Theme.muted
-                font.family: Theme.font; font.pixelSize: Theme.sizeBody; wrapMode: Text.Wrap; Layout.fillWidth: true
-            }
-            visible: progressText.text !== ""
-            RButton { text: I18n.tr("Open"); dense: true; visible: page.lastVideo !== ""; onClicked: page.backend.open(page.lastVideo) }
+        Parameter {
+            id: duration
+            symbol: "clock"
+            label: I18n.tr("Duration")
+            model: [I18n.tr("%1 s", 5), I18n.tr("%1 s", 10)]
+        }
+        Parameter {
+            id: sampling
+            objectName: "videoSteps"
+            symbol: "steps"
+            label: I18n.tr("Sampling steps")
+            visible: panel.stepChoices.length > 1
+            model: panel.stepChoices.map(n => I18n.tr("%1 steps", n))
         }
     }
-
-    Card {
-        Layout.fillWidth: true
-        Layout.fillHeight: true
-        Text { text: I18n.tr("RECENT VIDEOS"); color: Theme.muted; font.family: Theme.font; font.pixelSize: Theme.sizeDense; font.weight: Font.Bold; font.letterSpacing: I18n.rightToLeft ? 0 : 1.4 }
+    RowLayout {
+        visible: !panel.autoSteps
         Text {
-            visible: files.count === 0
-            text: I18n.tr("Videos you generate are saved in ~/Videos/Raytone.")
-            color: Theme.muted; font.family: Theme.font; font.pixelSize: Theme.sizeBody
+            Layout.fillWidth: true
+            wrapMode: Text.Wrap
+            color: Theme.muted
+            font.family: Theme.font
+            font.pixelSize: Theme.sizeControl
+            text: !panel.models.length ? I18n.tr("No video model is running. Start the MiniMax H3 recipe on Recipes; it takes a few minutes to load.")
+                : panel.models.length > 1 ? I18n.tr("Several video models are running. Keep one active to generate.") : I18n.tr("No acceleration mode is available for this model.")
         }
-        Repeater {
-            model: FolderListModel {
+        RButton { text: I18n.tr("Recipes"); onClicked: panel.recipesRequested() }
+    }
+    Popup {
+        id: recent
+        parent: Overlay.overlay
+        anchors.centerIn: parent
+        modal: true
+        focus: true
+        width: Math.min(560, parent.width - 48)
+        padding: 22
+        background: ModalSurface {}
+        Overlay.modal: GlassOverlay {}
+        enter: ModalEnter {}
+        contentItem: ColumnLayout {
+            spacing: 14
+            RowLayout {
+                Text { Layout.fillWidth: true; text: I18n.tr("RECENT VIDEOS"); font.family: Theme.font; font.pixelSize: 16; font.weight: Font.DemiBold; color: Theme.text }
+                RButton { text: I18n.tr("Close"); dense: true; variant: "plain"; onClicked: recent.close() }
+            }
+            Text {
+                visible: !files.count
+                Layout.fillWidth: true
+                text: I18n.tr("Videos you generate are saved in ~/Videos/Raytone.")
+                color: Theme.muted; font.family: Theme.font; font.pixelSize: Theme.sizeBody; wrapMode: Text.Wrap
+            }
+            FolderListModel {
                 id: files
-                folder: "file://" + page.folder
+                folder: "file://" + (panel.shared ? panel.backend.chatDirectory : Quickshell.env("HOME") + "/Videos/Raytone")
                 nameFilters: ["*.mp4", "*.webm", "*.mkv"]
                 sortField: FolderListModel.Time
                 showDirs: false
             }
-            delegate: RowLayout {
-                required property string fileName
-                required property string filePath
-                required property int fileSize
-                required property int index
-                visible: index < 5
+            ListView {
+                visible: files.count > 0
                 Layout.fillWidth: true
-                Text { text: fileName; color: Theme.text; font.family: Theme.mono; font.pixelSize: Theme.sizeControl; elide: Text.ElideMiddle; Layout.fillWidth: true }
-                Text { text: Math.round(fileSize / 1048576 * 10) / 10 + " MiB"; color: Theme.muted; font.family: Theme.font; font.pixelSize: Theme.sizeCaption }
-                RButton { text: I18n.tr("Open"); dense: true; onClicked: page.backend.open(filePath) }
+                Layout.preferredHeight: Math.min(files.count, 5) * 44
+                clip: true
+                model: files
+                ScrollBar.vertical: RScrollBar {}
+                delegate: RowLayout {
+                    required property string fileName
+                    required property string filePath
+                    required property int fileSize
+                    width: ListView.view.width - 12
+                    height: 44
+                    spacing: 12
+                    Text { text: fileName; textFormat: Text.PlainText; color: Theme.text; font.family: Theme.font; font.pixelSize: Theme.sizeControl; elide: Text.ElideMiddle; Layout.fillWidth: true }
+                    Text { text: (fileSize / 1048576).toFixed(1) + " MiB"; color: Theme.muted; font.family: Theme.font; font.pixelSize: Theme.sizeCaption }
+                    RButton { text: I18n.tr("Open"); dense: true; onClicked: panel.shared ? panel.openArtifact(fileName.split(".")[0]) : panel.backend.open(filePath) }
+                }
             }
         }
-    }
-
-    Text {
-        text: I18n.tr("Video model: MiniMax H3 by MiniMax, open weights (Comfy-Org's repackage), run locally with ComfyUI.")
-        color: Theme.muted; font.family: Theme.font; font.pixelSize: Theme.sizeCaption; wrapMode: Text.Wrap; Layout.fillWidth: true
     }
 }

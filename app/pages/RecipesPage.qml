@@ -7,6 +7,51 @@ import "../logic.js" as Logic
 
 ColumnLayout {
     id: page
+    readonly property string readingFont: I18n.language.startsWith("zh") && Qt.platform.os === "osx" ? "PingFang SC" : Theme.font
+    component SectionHeading: DialogText {
+        heading: true
+        font.family: page.readingFont
+        font.pixelSize: 16
+        font.weight: Font.DemiBold
+        Layout.topMargin: 12
+        Layout.bottomMargin: 4
+    }
+    component ReadingRows: Repeater {
+        required property string copyText
+        model: copyText.trim().split(/\n\s*\n/).filter(Boolean)
+        delegate: GridLayout {
+            id: entry
+            required property string modelData
+            readonly property int separator: modelData.indexOf("\t")
+            readonly property string value: modelData.slice(separator + 1)
+            readonly property bool command: value.startsWith("raytone-models ")
+            Layout.fillWidth: true
+            Layout.bottomMargin: 4
+            columns: parent.width < 420 ? 1 : 2
+            columnSpacing: 16
+            rowSpacing: 2
+            DialogText {
+                visible: entry.separator > 0
+                Layout.alignment: Qt.AlignTop
+                Layout.preferredWidth: 96
+                Layout.fillWidth: false
+                text: entry.modelData.slice(0, entry.separator)
+                font.family: page.readingFont
+                font.pixelSize: 13
+                font.weight: Font.Medium
+                lineHeightMode: Text.FixedHeight
+                lineHeight: 21
+            }
+            DialogText {
+                text: entry.command ? entry.value : entry.value.replace(/(\d) (GiB|MiB|GB|MB)\b/g, "$1\u00a0$2")
+                font.family: entry.command ? Theme.mono : page.readingFont
+                font.pixelSize: entry.command ? 12 : 13
+                color: Theme.dark ? "#d3d9e4" : "#364153"
+                lineHeightMode: Text.FixedHeight
+                lineHeight: 21
+            }
+        }
+    }
     property var backend
     readonly property string featuredRecipeId: "raytone-studio"
     readonly property var displayedRecipes: {
@@ -14,14 +59,29 @@ ColumnLayout {
         var index = recipes.findIndex(function (recipe) { return recipe.id === page.featuredRecipeId })
         return index > 0 ? [recipes[index]].concat(recipes.slice(0, index), recipes.slice(index + 1)) : recipes
     }
-    spacing: 18
+    readonly property var summaries: ({
+        "raytone-studio": I18n.tr("Run Inkling-2 Mini and pi-H3 together for chat and video with sound."),
+        "inkling2-mini": I18n.tr("A 256K context window for long conversations and agent tasks."),
+        "minicpm5-2b": I18n.tr("Lightweight chat and short tool calls, with thinking disabled."),
+        "muse-glimmer-30b": I18n.tr("Long conversations with a 128K context window and DFlash decoding."),
+        "nemotron-35-lightning": I18n.tr("Reasoning and tool calls with 3B active parameters."),
+        "pi-h3": I18n.tr("Generate video with sound from text using two or four sampling steps.")
+    })
+    readonly property var shortTitles: ({
+        "inkling2-mini": "Inkling-2 Mini",
+        "minicpm5-2b": "MiniCPM5-2B",
+        "muse-glimmer-30b": "Muse Glimmer 30B",
+        "nemotron-35-lightning": "Nemotron 3.5 Lightning",
+        "pi-h3": "MiniMax H3"
+    })
+    spacing: 16
 
     PageHeader {
         title: I18n.tr("Recipes")
         subtitle: I18n.tr("Curated by Raytone AI Lab. Models, engines and parameters tested together on this machine.")
         Pill {
             text: I18n.tr("%1 running", page.backend.instances.filter(function (i) { return i.ready }).length)
-            kind: "ready"
+            kind: "active"
             visible: page.backend.instances.length > 0
         }
     }
@@ -39,7 +99,7 @@ ColumnLayout {
         Layout.fillWidth: true
         Layout.fillHeight: true
         contentWidth: width
-        contentHeight: grid.implicitHeight
+        contentHeight: grid.implicitHeight + 24
         flickableDirection: Flickable.VerticalFlick
         boundsBehavior: Flickable.StopAtBounds
         clip: true
@@ -60,19 +120,35 @@ ColumnLayout {
         }
         FontMetrics { id: wheelFont; font.family: Theme.font; font.pixelSize: Theme.sizeBody }
         ScrollBar.vertical: RScrollBar {}
-        GridLayout {
+        CardGrid {
             id: grid
-            width: recipesScroll.width
-            columns: 2
-            uniformCellWidths: true
-            columnSpacing: 16
-            rowSpacing: 16
+            uniformCellHeights: false
+            firstUniformIndex: page.displayedRecipes[0]?.id === page.featuredRecipeId ? 1 : 0
+            x: 7; y: 6
+            width: recipesScroll.width - 20
+            columns: width >= 880 ? 3 : width >= 570 ? 2 : 1
+            columnSpacing: 14
+            rowSpacing: 14
             Repeater {
-                model: page.displayedRecipes
+                model: page.displayedRecipes.length
                 delegate: Card {
                     id: card
-                    required property var modelData
+                    property Loader studioArt: Loader {
+                        parent: card
+                        anchors.fill: parent
+                        anchors.margins: 1
+                        z: 0
+                        active: card.featured
+                        sourceComponent: StudioCover {
+                            radius: card.radius - 1
+                            inView: recipesScroll.contentY < card.y + grid.y + card.height
+                        }
+                    }
                     required property int index
+                    readonly property var modelData: page.displayedRecipes[index] || ({})
+                    readonly property bool featured: modelData.id === page.featuredRecipeId
+                    readonly property bool member: !featured && page.displayedRecipes[0]?.id === page.featuredRecipeId && (modelData.components || []).some(part => page.displayedRecipes[0].components.some(entry => entry.served_name === part.served_name))
+                    Layout.columnSpan: featured ? grid.columns : 1
                     readonly property string titleSource: modelData.id === page.featuredRecipeId ? "Raytone Text & Video" : modelData.title
                     readonly property string displayTitle: I18n.tr(titleSource)
                     readonly property string action: Logic.recipeAction(modelData)
@@ -80,126 +156,227 @@ ColumnLayout {
                     readonly property bool changing: page.backend.busy === "recipe:" + modelData.id
                     Layout.fillWidth: true
                     Layout.fillHeight: true
-                    Layout.columnSpan: index === 0 ? 2 : 1
+                    Layout.minimumHeight: featured ? implicitHeight : Math.max(216, grid.tallest)
                     Layout.preferredWidth: 1
                     fillContentHeight: true
                     highlighted: modelData.running
-                    spacing: 10
+                    readonly property color secondaryInk: featured ? "#bcc6d8" : Theme.muted
+                    border.color: featured ? "#151c2c" : Theme.glassEdge
+                    readonly property string componentsText: (modelData.components || []).map(component => I18n.isolate(component.served_name) + " / " + I18n.tr(component.role)).join("  +  ")
+                    padding: featured ? 20 : 16
+                    spacing: featured ? 9 : 8
                     RowLayout {
                         Layout.fillWidth: true
-                        Text {
-                            text: I18n.tr("RAYTONE AI LAB · SIGNED RECIPE")
-                            color: Theme.muted
-                            font.family: Theme.font
-                            font.pixelSize: Theme.sizeDense
-                            font.letterSpacing: I18n.rightToLeft ? 0 : 1.4
-                            font.weight: Font.Bold
-                            elide: Text.ElideRight
-                            Layout.fillWidth: true
+                        spacing: 8
+                        Layout.minimumHeight: 32
+                        Rectangle {
+                            implicitWidth: 34
+                            implicitHeight: 34
+                            radius: Theme.radiusCallout
+                            color: card.featured ? "transparent" : Theme.surface
+                            border.color: card.featured ? "transparent" : Theme.panelBorder
+                            Image { anchors.centerIn: parent; width: 30; height: 30; visible: card.featured; source: visible ? "../brand/raytone-symbol-reverse.svg" : ""; fillMode: Image.PreserveAspectFit }
+                            visible: mark.brand !== ""
+                            ModelLogo { id: mark; visible: !card.featured; anchors.centerIn: parent; modelName: card.modelData.id || ""; extent: 23 }
                         }
+                        Text {
+                            visible: card.featured || card.member
+                            text: card.featured ? "RAYTONE STUDIO" : I18n.tr("Studio component")
+                            font.family: Theme.font
+                            font.pixelSize: Theme.sizeCaption
+                            font.weight: Font.DemiBold
+                            font.letterSpacing: card.featured ? 1.4 : 0
+                            color: card.secondaryInk
+                        }
+                        Item { Layout.fillWidth: true }
                         Pill {
+                            inverse: card.featured
                             text: card.changing ? (card.action === "stop" ? I18n.tr("Stopping…") : I18n.tr("Starting…"))
                                 : card.modelData.running ? I18n.tr("Running") : card.fetching ? I18n.tr("Downloading…")
                                 : card.action === "conflict" ? I18n.tr("Conflict") : card.modelData.state === "ready" ? I18n.tr("Ready") : I18n.tr("Not downloaded")
                             kind: card.changing || card.fetching ? "pending"
-                                : card.modelData.running || card.modelData.state === "ready" && card.action !== "conflict" ? "ready"
-                                : card.action === "conflict" ? "error" : "neutral"
+                                : card.modelData.running ? "active" : card.action === "conflict" ? "error"
+                                : card.modelData.state === "ready" ? "ready" : "neutral"
                         }
                     }
-                    Text {
-                        // Bounded, like the description and the source line below. A card has to
-                        // keep room for its Apply button whatever the recipe says, and these three
-                        // are the only unbounded text on it -- the trio's title is 69 characters,
-                        // which is three lines on a half-width card. What is cut is on hover, so
-                        // the bound costs nothing that cannot be got back.
-                        id: titleText
-                        text: card.displayTitle
-                        color: Theme.text
-                        font.family: Theme.font
-                        font.pixelSize: card.index === 0 ? Theme.sizeFeatured : Theme.sizeCard
-                        font.weight: Font.Bold
-                        wrapMode: Text.Wrap
-                        maximumLineCount: 2
-                        elide: Text.ElideRight
-                        Layout.fillWidth: true
-                        verticalAlignment: Text.AlignTop
-                        readonly property int titleHeight: card.index === 0 ? implicitHeight : 2 * Math.ceil(titleMetrics.height) + 1
-                        Layout.minimumHeight: titleHeight
-                        Layout.preferredHeight: titleHeight
-                        Layout.maximumHeight: titleHeight
-                        FontMetrics { id: titleMetrics; font: titleText.font }
-                        HoverHandler { id: titleHover }
-                        ToolTip.visible: titleHover.hovered && titleText.truncated
-                        ToolTip.text: titleText.text
-                    }
-                    Text {
-                        // Only the featured card shows this, and it runs to 917 characters on the
-                        // trio -- a wall of text where the card is meant to be a summary.
-                        id: descriptionText
-                        text: I18n.tr(card.modelData.description || "")
-                        visible: text !== "" && card.index === 0
-                        color: Theme.muted
-                        font.family: Theme.font
-                        font.pixelSize: Theme.sizeBody
-                        wrapMode: Text.Wrap
-                        maximumLineCount: 3
-                        elide: Text.ElideRight
-                        Layout.fillWidth: true
-                        HoverHandler { id: descriptionHover }
-                        ToolTip.visible: descriptionHover.hovered && descriptionText.truncated
-                        ToolTip.text: descriptionText.text
-                    }
-                    Flow {
-                        id: facts
-                        // A Flow, not a RowLayout. Card's content column is anchored to both sides
-                        // of the card, so the column cannot be widened by what is in it -- what
-                        // overflowed was this row: without Layout.fillWidth a RowLayout takes its
-                        // implicit width and the layout cannot shrink it below that, and the
-                        // component list is the widest thing on a card (monospace, one entry per
-                        // component). Nothing here clips, so it simply drew on top of the next
-                        // card, and the scroller pins contentWidth to the viewport, so there
-                        // was no horizontal scroll to reach it either. Narrowing the window made it
-                        // worse rather than better: still nothing could shrink, so the memory and
-                        // disk figures went off the edge instead.
-                        //
-                        // Giving the list Layout.fillWidth also stops the overflow, but then the
-                        // two figures keep their implicit widths and the list gets whatever is
-                        // left -- a sliver, two or three characters wide on a half-width card. A
-                        // Flow instead moves the figures to the next line whole and leaves the list
-                        // the full width, which is also the existing look when it all fits.
+                    ColumnLayout {
                         Layout.fillWidth: true
                         Layout.fillHeight: true
-                        spacing: 18
+                        spacing: card.featured ? 7 : 4
                         Text {
-                            // width, not Layout.fillWidth: a Flow positions its children at their
-                            // own widths rather than distributing space, so capping it here is what
-                            // makes the list wrap instead of overflow. implicitWidth is the
-                            // unwrapped width and does not depend on width, so this is not a loop.
-                            width: Math.min(implicitWidth, facts.width)
-                            text: (card.modelData.components || []).map(c => I18n.isolate(c.served_name) + " / " + I18n.tr(c.role)).join("  +  ")
-                            color: Theme.text
-                            font.family: Theme.mono
-                            font.pixelSize: Theme.sizeControl
-                            // Wrap, not WordWrap: it prefers the "  +  " separators and falls back
-                            // to breaking inside an entry only when one does not fit at all, which
-                            // is the right order but is not a promise that entries stay whole.
+                            id: titleText
+                            text: page.shortTitles[card.modelData.id] || card.displayTitle
+                            color: card.featured ? "white" : Theme.text
+                            font.family: Theme.font
+                            font.pixelSize: card.featured ? 25 : Theme.sizeCard
+                            font.weight: card.featured ? Font.Bold : Font.DemiBold
+                            Layout.fillWidth: true
                             wrapMode: Text.Wrap
+                            maximumLineCount: 2
+                            elide: Text.ElideRight
+                            HoverHandler { id: titleHover }
+                            RTip { visible: titleHover.hovered && titleText.truncated; text: card.displayTitle }
                         }
-                        // capped the same way: a Flow does not shrink its children either, so
-                        // without this the figures are what hangs over the next card once the row
-                        // is narrow enough -- which is the thing this page must not do again
-                        Text { width: Math.min(implicitWidth, facts.width); text: I18n.tr("<b>%1 GiB</b> memory", card.modelData.memory_gib); textFormat: Text.StyledText; wrapMode: Text.Wrap; color: Theme.text; font.family: Theme.font; font.pixelSize: Theme.sizeBody }
-                        Text { width: Math.min(implicitWidth, facts.width); text: I18n.tr("<b>%1 GiB</b> disk", card.modelData.disk_gib); textFormat: Text.StyledText; wrapMode: Text.Wrap; color: Theme.text; font.family: Theme.font; font.pixelSize: Theme.sizeBody }
+                        Text {
+                            Layout.fillWidth: true
+                            text: card.componentsText
+                            visible: !composition.visible
+                            color: card.secondaryInk
+                            font.family: Theme.font
+                            font.pixelSize: Theme.sizeControl
+                            elide: Text.ElideRight
+                            horizontalAlignment: Text.AlignLeft
+                        }
+                        Text {
+                            visible: card.featured
+                            Layout.fillWidth: true
+                            text: page.summaries[card.modelData.id] || I18n.tr(card.modelData.description || "")
+                            color: card.secondaryInk
+                            font.family: Theme.font
+                            font.pixelSize: Theme.sizeControl
+                            wrapMode: Text.Wrap
+                            maximumLineCount: 2
+                            elide: Text.ElideRight
+                        }
+                        Item { Layout.fillHeight: true }
                     }
+                    Popup {
+                        id: details
+                        parent: Overlay.overlay
+                        anchors.centerIn: parent
+                        width: Math.min(684, parent.width - 40)
+                        padding: 24
+                        modal: true
+                        focus: true
+                        enter: ModalEnter {}
+                        onAboutToShow: notesScroll.contentY = 0
+                        Overlay.modal: GlassOverlay {}
+                        background: ModalSurface {}
+                        exit: Transition { NumberAnimation { property: "opacity"; to: 0; duration: 110 } }
+                        contentItem: ColumnLayout {
+                            spacing: 16
+                            RowLayout {
+                                Layout.fillWidth: true
+                                spacing: 12
+                                ModelLogo { modelName: card.modelData.id || ""; extent: 34; visible: brand !== "" }
+                                ColumnLayout {
+                                    spacing: 4
+                                    DialogText { heading: true; font.pixelSize: Theme.sizeFeatured; text: card.displayTitle; maximumLineCount: 2; elide: Text.ElideRight }
+                                    DialogText { font.pixelSize: Theme.sizeCaption; text: I18n.tr("RAYTONE AI LAB · SIGNED RECIPE") }
+                                }
+                            }
+                            Flickable {
+                                id: notesScroll
+                                Layout.fillWidth: true
+                                implicitHeight: Math.min(560, Math.max(80, details.parent.height - 220), body.implicitHeight)
+                                contentHeight: body.implicitHeight
+                                contentWidth: width
+                                boundsBehavior: Flickable.StopAtBounds
+                                clip: true
+                                ScrollBar.vertical: RScrollBar {}
+                                ColumnLayout {
+                                    id: body
+                                    width: notesScroll.width - 12
+                                    spacing: 8
+                                    Pane {
+                                        Layout.fillWidth: true
+                                        padding: 14
+                                        background: Rectangle {
+                                            radius: Theme.radiusCallout
+                                            color: Theme.dark ? Theme.insetSurface : Qt.rgba(0, 0, 0, 0.075)
+                                        }
+                                        contentItem: GridLayout {
+                                            id: summaryGrid
+                                            columns: notesScroll.width < 430 ? 1 : parts.count === 2 && notesScroll.width >= 510 ? 3 : 2
+                                            uniformCellWidths: parts.count > 2
+                                            columnSpacing: 16
+                                            rowSpacing: 16
+                                                Repeater {
+                                                    id: parts
+                                                    model: details.visible ? card.modelData.components : []
+                                                    RowLayout {
+                                                        required property var modelData
+                                                        Layout.fillWidth: true
+                                                        Layout.preferredWidth: 1
+                                                        spacing: 10
+                                                        ModelLogo { modelName: modelData.served_name; extent: 28; visible: brand !== "" }
+                                                        ColumnLayout {
+                                                            Layout.fillWidth: true
+                                                            spacing: 3
+                                                            DialogText { heading: true; text: modelData.served_name; font.pixelSize: 15 }
+                                                            DialogText { text: I18n.tr(modelData.role); font.pixelSize: Theme.sizeCaption; color: Theme.insetText }
+                                                        }
+                                                    }
+                                                }
+                                            RowLayout {
+                                                Layout.columnSpan: summaryGrid.columns === 2 && parts.count % 2 === 0 ? 2 : 1
+                                                Layout.alignment: Qt.AlignLeft | Qt.AlignVCenter
+                                                spacing: 20
+                                                Rectangle { visible: summaryGrid.columns > 1 && (summaryGrid.columns === 3 || parts.count % 2 === 1); implicitWidth: 1; implicitHeight: 32; color: Qt.alpha(Theme.text, 0.16) }
+                                                ResourceValue { label: I18n.tr("Memory"); amount: card.modelData.memory_gib; caption: Theme.insetText }
+                                                ResourceValue { label: I18n.tr("Disk"); amount: card.modelData.disk_gib; caption: Theme.insetText }
+                                            }
+                                        }
+                                    }
+                                    SectionHeading { visible: notes.count > 0; text: I18n.tr("Recipe notes") }
+                                    ReadingRows { id: notes; copyText: details.visible ? I18n.tr(card.modelData.description || "") : "" }
+                                    Rectangle { visible: sources.count && notes.count; Layout.fillWidth: true; Layout.topMargin: 6; implicitHeight: 1; color: Theme.border }
+                                    SectionHeading { visible: sources.count > 0; text: I18n.tr("Model sources") }
+                                    ReadingRows { id: sources; copyText: details.visible ? I18n.tr(card.modelData.source || "") : "" }
+                                }
+                            }
+                            RButton { Layout.alignment: Qt.AlignRight; Layout.minimumWidth: 88; text: I18n.tr("Close"); onClicked: details.close() }
+                        }
+                    }
+                    Item {
+                        Layout.fillWidth: true
+                        implicitHeight: Math.max(memory.implicitHeight, disk.implicitHeight)
+                        ResourceValue { id: memory; featured: card.featured; width: Math.min(card.featured ? 134 : 164,parent.width / 2); label: I18n.tr("Memory"); amount: card.modelData.memory_gib }
+                        ResourceValue { id: disk; featured: card.featured; x: memory.width; width: memory.width; label: I18n.tr("Disk"); amount: card.modelData.disk_gib }
+                        Row {
+                            id: composition
+                            anchors.right: parent.right
+                            anchors.verticalCenter: parent.verticalCenter
+                            visible: card.featured && card.width >= 760 && countFits
+                            readonly property bool countFits: (card.modelData.components || []).length * 166 <= parent.width - memory.width - disk.width
+                            spacing: 10
+                            Repeater {
+                                model: card.featured ? card.modelData.components : []
+                                Rectangle {
+                                    required property var modelData
+                                    width: 156
+                                    height: 40
+                                    color: "#99132642"
+                                    border.color: "#26ffffff"
+                                    radius: Theme.radiusOption
+                                    RowLayout {
+                                        anchors.centerIn: parent
+                                        spacing: 8
+                                        ModelLogo { modelName: modelData.served_name; extent: 21; darkBackground: true }
+                                        Text { text: modelData.served_name; font.family: Theme.font; font.pixelSize: Theme.sizeControl; font.weight: Font.DemiBold; color: "#f1f5fc" }
+                                    }
+                                }
+                            }
+                        }
+                    }
+                    Rectangle { Layout.fillWidth: true; implicitHeight: 1; color: card.featured ? "#28ffffff" : Theme.border }
                     RowLayout {
                         Layout.fillWidth: true
+                        RButton {
+                            variant: "plain"
+                            inverse: card.featured
+                            Layout.leftMargin: -10
+                            leftPadding: 10
+                            rightPadding: 10
+                            text: I18n.tr("Details")
+                            onClicked: details.open()
+                        }
                         Text {
-                            // Bound the source text so it leaves room for the action control.
                             id: sourceText
                             text: card.action === "conflict"
                                 ? I18n.tr("Another instance serves %1. Stop it on Running to start this recipe.", card.modelData.conflicts.join(", "))
-                                : I18n.tr(card.modelData.source || "")
-                            color: card.action === "conflict" ? Theme.errorText : Theme.muted
+                                : ""
+                            color: card.action === "conflict" ? (card.featured ? "#ffb8af" : Theme.errorText) : card.secondaryInk
                             font.family: Theme.font
                             font.pixelSize: Theme.sizeCaption
                             wrapMode: Text.Wrap
@@ -207,18 +384,50 @@ ColumnLayout {
                             elide: Text.ElideRight
                             Layout.fillWidth: true
                             HoverHandler { id: sourceHover }
-                            ToolTip.visible: sourceHover.hovered && sourceText.truncated
-                            ToolTip.text: sourceText.text
+                            RTip { visible: sourceHover.hovered && sourceText.truncated; text: sourceText.text }
                         }
                         RButton {
+                            id: downloadButton
+                            Layout.minimumWidth: Math.max(78, downloadLabel.advanceWidth + 26)
                             visible: card.action === "download"
-                            variant: "primary"
-                            text: card.fetching ? I18n.tr("Downloading…") : I18n.tr("Download")
-                            enabled: page.backend.busy === "" && !card.fetching
+                            variant: "download"
+                            inverse: card.featured
+                            text: card.fetching ? "" : downloadLabel.text
+                            Accessible.name: card.fetching ? I18n.tr("Downloading…") : downloadLabel.text
+                            enabled: !card.fetching
+                            opacity: 1
+                            TextMetrics { id: downloadLabel; font: downloadButton.font; text: I18n.tr("Download") }
+                            Canvas {
+                                anchors.centerIn: parent
+                                width: 18
+                                height: 18
+                                visible: card.fetching
+                                readonly property color ink: Theme.ink
+                                onInkChanged: requestPaint()
+                                onVisibleChanged: if (visible) requestPaint()
+                                onPaint: {
+                                    const brush = getContext("2d")
+                                    brush.reset()
+                                    brush.lineWidth = 2
+                                    brush.lineCap = "round"
+                                    brush.strokeStyle = ink
+                                    brush.beginPath()
+                                    brush.arc(9, 9, 7, 0, Math.PI * 1.45)
+                                    brush.stroke()
+                                }
+                                RotationAnimator on rotation {
+                                    running: card.fetching
+                                    from: 0
+                                    to: 360
+                                    duration: 850
+                                    loops: Animation.Infinite
+                                }
+                            }
                             onClicked: page.backend.fetchRecipe(card.modelData.id)
                         }
                         Button {
                             id: runSwitch
+                            objectName: "recipe:" + card.modelData.id
                             visible: card.action !== "download"
                             enabled: page.backend.busy === "" && !card.fetching && card.action !== "conflict"
                             // Render the backend's state through completion instead of flipping on click.
@@ -233,8 +442,7 @@ ColumnLayout {
                             Accessible.checkable: true
                             Accessible.checked: checked
                             Accessible.name: I18n.tr("Run %1", card.displayTitle)
-                            ToolTip.visible: enabled && (hovered || visualFocus)
-                            ToolTip.text: checked ? I18n.tr("Stop") : I18n.tr("Start")
+                            RTip { visible: runSwitch.enabled && (runSwitch.hovered || runSwitch.visualFocus); text: runSwitch.checked ? I18n.tr("Stop") : I18n.tr("Start") }
                             background: null
                             contentItem: Item {
                                 RSwitchTrack {
@@ -243,7 +451,7 @@ ColumnLayout {
                                     checked: runSwitch.checked
                                     focused: runSwitch.visualFocus
                                     position: runSwitch.checked !== runSwitch.mirrored ? 1 : 0
-                                    Behavior on position { NumberAnimation { duration: 120; easing.type: Easing.OutCubic } }
+                                    Behavior on position { SpringAnimation { spring: 4.5; damping: 0.36; epsilon: 0.002 } }
                                 }
                             }
                             onClicked: page.backend.act("recipe:" + card.modelData.id,

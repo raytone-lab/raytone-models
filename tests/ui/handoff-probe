@@ -1,0 +1,46 @@
+#!/bin/bash
+# Exercise real QML and CLI polling with a cold engine, without starting a service.
+set -euo pipefail
+here=$(cd "$(dirname "$0")" && pwd)
+cfg=$(mktemp -d)
+trap 'rm -rf "$cfg"' EXIT
+cp -r "$here/../../app" "$cfg/app"
+cp "$here/handoff.qml" "$cfg/shell.qml"
+export XDG_CONFIG_HOME="$cfg/config" XDG_DATA_HOME="$cfg/data" XDG_CACHE_HOME="$cfg/cache"
+export RAYTONE_UI_FAKE_CLI="$cfg/fake-cli" LANG=C.UTF-8
+unset RAYTONE_CHAT_TOKEN RAYTONE_MONITOR_OPEN
+mkdir -p "$XDG_CONFIG_HOME/raytone-models"
+cat > "$cfg/fake-cli" <<'CLI'
+#!/bin/bash
+dir=$(dirname "$0")
+case "$1" in
+  models) echo '[{"repo":"example/Test","revision":"rev","snapshot":"snap","complete":true,"format":"safetensors","size":1048576}]' ;;
+  recipes)
+    running=false
+    if [[ -e "$dir/registered" ]]; then running=true; fi
+    echo '{"recipes":[{"id":"single","state":"ready","title":"Test","running":'"$running"',"components":[{"repo":"example/Test","snapshot":"snap","served_name":"test","state":"ready","role":"chat"}]}]}' ;;
+  recipe)
+    [[ "$2 $3" == "apply single" && ! -e "$dir/registered" ]] || exit 1
+    touch "$dir/registered" ;;
+  instances)
+    if [[ ! -e "$dir/registered" ]]; then echo '[]'; exit; fi
+    ready=false
+    if [[ -e "$dir/observed" ]]; then ready=true; fi
+    touch "$dir/observed"
+    echo '[{"id":"test","snapshot":"snap","served_name":"test","engine":"sglang","role":"chat","port":18001,"ready":'"$ready"'}]' ;;
+  stats)
+    if [[ "$*" == *"--gpu --media"* ]]; then
+      echo '{"time":100,"memory":{"total":100,"available":60},"gpu":{"busy":31,"watts":11.5},"instances":[{"id":"test","counters":{"ttft_sum":0.5,"ttft_count":2,"kv_fraction":0.25}}]}'
+    else echo '{"time":99,"memory":{"total":100,"available":60},"instances":[]}'; fi ;;
+  agents) echo '[{"id":"codesphere","name":"Raytone AI","supported":true,"web_only":true}]' ;;
+  agent-web) sleep 0.4; exit 1 ;;
+  update) echo '{}' ;;
+  start) echo 'Unexpected generic start' >&2; exit 1 ;;
+  *) echo '[]' ;;
+esac
+CLI
+chmod +x "$cfg/fake-cli"
+QT_QPA_PLATFORM=offscreen QT_QUICK_BACKEND=software timeout 30 qs -p "$cfg" >"$cfg/log" 2>&1 || { cat "$cfg/log"; exit 1; }
+cat "$cfg/log"
+grep -q "HANDOFF PASS" "$cfg/log"
+! grep -Eq 'ERROR|ReferenceError|TypeError|Binding loop' "$cfg/log"
