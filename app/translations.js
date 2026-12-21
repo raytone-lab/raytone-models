@@ -2,6 +2,13 @@
 
 // English source strings double as the fallback for missing translations.
 var zhCN = Object.freeze({
+    "K3s shutdown was not authorized.": "未获得关闭 K3s 的授权，请重新确认。",
+    "A workspace operation is already in progress.": "正在启动或关闭工作区，请稍候。",
+    "Cannot identify the local K3s containers": "无法确认哪些容器属于本机 K3s，已取消关闭。",
+    "Could not stop k3s.service. Check the helper log.": "无法停止 K3s 主服务，请查看 raytone-models-helper 日志。",
+    "K3s is still active or restarted during shutdown.": "K3s 仍在运行或已重新启动，已中止清理。",
+    "Some K3s containers are still running. Check the helper log.": "部分 K3s 容器仍在运行，请重试或查看 raytone-models-helper 日志。",
+    "K3s runtime processes are still running. Check the helper log.": "K3s 容器运行时仍有残留进程，请查看 raytone-models-helper 日志。",
     "All recipes": "全部配方",
     "Select a scene to review local models and memory before starting.": "点击场景，查看本地模型组合和所需内存，确认后启动。",
     "Includes chat and embeddings only. OCR and reranking are not configured.": "当前组合提供对话和嵌入模型，尚未配置文字识别和重排序。",
@@ -403,6 +410,13 @@ var zhCN = Object.freeze({
 })
 
 var ar = Object.freeze({
+    "K3s shutdown was not authorized.": "لم يتم تفويض إيقاف K3s.",
+    "A workspace operation is already in progress.": "يجري تغيير حالة مساحة العمل. يرجى الانتظار.",
+    "Cannot identify the local K3s containers": "تعذر تحديد حاويات K3s المحلية. تم إلغاء الإيقاف.",
+    "Could not stop k3s.service. Check the helper log.": "تعذر إيقاف خدمة K3s. راجع سجل raytone-models-helper.",
+    "K3s is still active or restarted during shutdown.": "ما زال K3s يعمل أو أعيد تشغيله. تم إلغاء التنظيف.",
+    "Some K3s containers are still running. Check the helper log.": "لا تزال بعض حاويات K3s تعمل. أعد المحاولة أو راجع سجل raytone-models-helper.",
+    "K3s runtime processes are still running. Check the helper log.": "لا تزال عمليات بيئة K3s تعمل. راجع سجل raytone-models-helper.",
     "All recipes": "كل الوصفات",
     "Select a scene to review local models and memory before starting.": "اختر مشهداً لمراجعة النماذج المحلية والذاكرة قبل التشغيل.",
     "Includes chat and embeddings only. OCR and reranking are not configured.": "يتوفر نموذج المحادثة والتضمين فقط. لم يتم إعداد التعرف على النص أو إعادة الترتيب.",
