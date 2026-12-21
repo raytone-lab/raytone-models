@@ -15,6 +15,9 @@ class WorkspaceTests(unittest.TestCase):
         tmp = tempfile.TemporaryDirectory()
         self.addCleanup(tmp.cleanup)
         self.root = pathlib.Path(tmp.name)
+        log = patch.object(helper, "_workspace_log")
+        self.log = log.start()
+        self.addCleanup(log.stop)
         for module, name, relative in [(helper, "WORKSPACE_LOCK", "lock"), (helper, "TASKS", "tasks"),
                                        (helper, "PODS", "pods"), (workspace, "SERVICE_GROUP", "system.slice/k3s.service")]:
             change = patch.object(module, name, self.root / relative)
@@ -145,35 +148,131 @@ class WorkspaceTests(unittest.TestCase):
                 env.helper.side_effect = SystemExit("denied")
                 self.assertEqual(cli.main(["workspace-stop", "--confirm"], env=env), 1)
 
-    def test_only_stop_scopes_matching_local_tasks_then_release_shims(self):
+    def add_scope(self, char, *, local=True, populated=True):
+        name = char * 64
+        group = helper.PODS / "pod" / ("cri-containerd-" + name + ".scope")
+        group.mkdir(parents=True)
+        if local:
+            (helper.TASKS / name).mkdir(parents=True)
+        self.set_populated(group, populated)
+        return group
+
+    @staticmethod
+    def set_populated(group, populated):
+        (group / "cgroup.events").write_text(f"populated {int(populated)}\nfrozen 0\n")
+
+    def prepare_shutdown(self):
         (self.root / "cgroup.controllers").touch()
         workspace.SERVICE_GROUP.mkdir(parents=True)
-        events = workspace.SERVICE_GROUP / "cgroup.events"
-        events.write_text("populated 1")
+        self.set_populated(workspace.SERVICE_GROUP, True)
         kill = workspace.SERVICE_GROUP / "cgroup.kill"
         kill.touch()
-        for name in ["a" * 64, "b" * 64, "invalid"]:
-            (helper.PODS / "pod" / ("cri-containerd-" + name + ".scope")).mkdir(parents=True)
-            if not name.startswith("b"):
-                (helper.TASKS / name).mkdir(parents=True)
-        with patch.object(workspace, "_state", side_effect=["active", "inactive", "inactive"]), \
-                patch.object(helper, "_systemctl") as ctl, patch.object(subprocess, "run") as run, \
-                patch.object(helper.time, "sleep", side_effect=lambda _: events.write_text("populated 0")):
-            helper._stop_workspace()
-            ctl.assert_called_once_with(["stop", "k3s.service"])
-            self.assertEqual(run.call_args.args[0], ["/usr/bin/systemctl", "stop", "cri-containerd-" + "a" * 64 + ".scope"])
-            self.assertEqual(kill.read_text(), "1")
+        return kill
 
-    def test_unknown_runtime_or_occupied_scope_fails_closed(self):
+    def test_skip_empty_gvisor_and_nonlocal_groups_then_release_shims(self):
+        kill = self.prepare_shutdown()
+        local = self.add_scope("a")
+        self.add_scope("b", populated=False)
+        other = self.add_scope("c", local=False)
+        self.add_scope("x")
+
+        def run(cmd, **kwargs):
+            if cmd[-1] != "k3s.service":
+                self.set_populated(local, False)
+            return subprocess.CompletedProcess(cmd, 0)
+
+        with patch.object(workspace, "_state", side_effect=["active", "inactive", "inactive", "inactive"]), \
+                patch.object(subprocess, "run", side_effect=run) as ctl, \
+                patch.object(helper.time, "sleep", side_effect=lambda _: self.set_populated(workspace.SERVICE_GROUP, False)):
+            helper._stop_workspace()
+        self.assertEqual([c.args[0] for c in ctl.call_args_list], [
+            ["/usr/bin/systemctl", "stop", "k3s.service"], ["/usr/bin/systemctl", "stop", local.name]])
+        self.assertTrue(workspace.populated(other))
+        self.assertEqual(kill.read_text(), "1")
+
+    def test_batch_rejected_after_scope_disappears_retry_only_remaining(self):
+        kill = self.prepare_shutdown()
+        gone, b, c = [self.add_scope(x) for x in "abc"]
+
+        def run(cmd, **kwargs):
+            if "--no-block" not in cmd:
+                (gone / "cgroup.events").unlink()
+                gone.rmdir()
+                return subprocess.CompletedProcess(cmd, 5, stderr="Failed to enqueue jobs: Unit not loaded")
+            self.set_populated(b if cmd[-1] == b.name else c, False)
+            return subprocess.CompletedProcess(cmd, 0)
+
+        with patch.object(workspace, "_state", return_value="inactive"), \
+                patch.object(subprocess, "run", side_effect=run) as ctl, \
+                patch.object(helper.time, "sleep", side_effect=lambda _: self.set_populated(workspace.SERVICE_GROUP, False)):
+            helper._stop_workspace()
+        self.assertEqual([c.args[0][2:] for c in ctl.call_args_list], [
+            [gone.name, b.name, c.name], ["--no-block", b.name], ["--no-block", c.name]])
+        self.assertIn("Failed to enqueue jobs", str(self.log.call_args_list))
+        self.assertEqual(kill.read_text(), "1")
+
+    def test_stop_on_an_already_stopped_machine_is_idempotent(self):
         (self.root / "cgroup.controllers").touch()
-        with patch.object(workspace, "_state", return_value="active"), patch.object(helper, "_systemctl") as ctl:
+        self.add_scope("a", populated=False)
+        with patch.object(workspace, "_state", return_value="inactive"), patch.object(subprocess, "run") as ctl:
+            helper._stop_workspace()
+        ctl.assert_not_called()
+
+    def test_new_service_or_unidentified_runtime_prevents_cleanup(self):
+        kill = self.prepare_shutdown()
+        with patch.object(workspace, "_state", return_value="active"), patch.object(subprocess, "run") as ctl:
             with self.assertRaisesRegex(helper.HelperError, "identify"):
                 helper._stop_workspace()
             ctl.assert_not_called()
-            (helper.TASKS / ("a" * 64)).mkdir(parents=True)
-            scope = helper.PODS / ("cri-containerd-" + "a" * 64 + ".scope")
-            scope.mkdir(parents=True)
-            (scope / "cgroup.events").write_text("populated 1")
-            with patch.object(subprocess, "run"), self.assertRaisesRegex(helper.HelperError, "still running"):
+        self.add_scope("a", populated=False)
+        with patch.object(workspace, "_state", side_effect=["inactive", "inactive", "active"]):
+            with self.assertRaisesRegex(helper.HelperError, "restarted"):
                 helper._stop_workspace()
-            self.assertFalse((workspace.SERVICE_GROUP / "cgroup.kill").exists())
+        self.assertEqual(kill.read_text(), "")
+
+    def test_late_scope_prevents_runtime_cleanup_even_after_successful_batch(self):
+        kill = self.prepare_shutdown()
+        first = self.add_scope("a")
+
+        def run(cmd, **kwargs):
+            self.set_populated(first, False)
+            self.add_scope("b")
+            return subprocess.CompletedProcess(cmd, 0)
+
+        with patch.object(workspace, "_state", return_value="inactive"), \
+                patch.object(subprocess, "run", side_effect=run):
+            with self.assertRaisesRegex(helper.HelperError, "still running"):
+                helper._stop_workspace()
+        self.assertEqual(kill.read_text(), "")
+
+    def test_surviving_scope_after_timeout_does_not_kill_shims(self):
+        kill = self.prepare_shutdown()
+        self.add_scope("a")
+        with patch.object(workspace, "_state", return_value="inactive"), \
+                patch.object(subprocess, "run", side_effect=subprocess.TimeoutExpired("systemctl", 60)), \
+                patch.object(helper.time, "sleep"):
+            with self.assertRaisesRegex(helper.HelperError, "still running"):
+                helper._stop_workspace()
+        self.assertIn("timed out", str(self.log.call_args_list))
+        self.assertEqual(kill.read_text(), "")
+
+    def test_failed_service_stop_does_not_stop_containers(self):
+        kill = self.prepare_shutdown()
+        self.add_scope("a")
+        with patch.object(workspace, "_state", return_value="active"), \
+                patch.object(subprocess, "run", return_value=subprocess.CompletedProcess([], 1, stderr="denied")) as run:
+            with self.assertRaisesRegex(helper.HelperError, "k3s.service"):
+                helper._stop_workspace()
+            self.assertEqual(run.call_count, 1)
+        self.assertEqual(kill.read_text(), "")
+
+    def test_stop_errors_reach_the_ui(self):
+        env = Mock()
+        reason = "Some K3s containers are still running. Check the helper log."
+        env.helper.side_effect = SystemExit('warning\n{"error": "' + reason + '"}')
+        with patch.object(workspace, "NODE_UNIT", pathlib.Path(__file__)), redirect_stderr(io.StringIO()) as errors:
+            self.assertEqual(cli.main(["workspace-stop", "--confirm"], env=env), 1)
+        self.assertEqual(errors.getvalue().strip(), "raytone-models: " + reason)
+        with patch.object(subprocess, "run", return_value=subprocess.CompletedProcess([], 126, stderr="cancelled")):
+            with self.assertRaisesRegex(SystemExit, "not authorized"):
+                cli._pkexec(["stop-workspace", "--confirm"])

@@ -65,6 +65,8 @@ def elevate_argv(environ):
 def _pkexec(args, stdin=None):
     r = subprocess.run([*elevate_argv(os.environ), *args], input=stdin, capture_output=True, text=True)
     if r.returncode:
+        if args and args[0] == "stop-workspace" and r.returncode in (126, 127):
+            raise SystemExit("K3s shutdown was not authorized.")
         raise SystemExit(r.stderr.strip() or f"helper failed ({r.returncode})")
     return json.loads(r.stdout or "{}")
 
@@ -808,8 +810,20 @@ def main(argv=None, env=None):
                 raise SystemExit("RaytoneOS workspace is not installed")
             try:
                 env.helper(["stop-workspace", "--confirm"])
-            except (OSError, SystemExit) as exc:
-                raise SystemExit("Could not stop all K3s services. Check permissions and the service log.") from exc
+            except OSError as exc:
+                raise SystemExit(f"Cannot run the workspace helper: {exc}") from None
+            except SystemExit as exc:
+                # pkexec returns the helper's JSON on stderr. Keep the reason
+                # on one line so that the desktop can translate the exact failure.
+                detail = str(exc).strip()
+                try:
+                    payload = json.loads(detail.splitlines()[-1])
+                except (ValueError, IndexError):
+                    payload = None
+                if isinstance(payload, dict) and payload.get("error"):
+                    detail = str(payload["error"])
+                reason = " ".join(detail.splitlines())[:512]
+                raise SystemExit(reason or "Could not stop k3s.service. Check the helper log.") from None
         elif a.command == "agent-web":
             cmd_agent_web(a, env)
         elif a.command == "agent":

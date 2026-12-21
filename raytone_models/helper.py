@@ -23,6 +23,7 @@ import re
 import stat
 import subprocess
 import sys
+import syslog
 import tempfile
 import time
 
@@ -187,25 +188,81 @@ def _workspace_scopes():
     return {p for p in PODS.rglob("cri-containerd-*.scope") if p.name in names}
 
 
+def _workspace_log(message, level=syslog.LOG_WARNING):
+    syslog.openlog("raytone-models-helper")
+    syslog.syslog(level, "stop-workspace: " + message)
+
+
+def _stop_units(units, *, no_block=False):
+    """Submit only local task scopes or the fixed K3s service. Verify cgroups separately."""
+    cmd = ["/usr/bin/systemctl", "stop"]
+    if no_block:
+        cmd.append("--no-block")
+    try:
+        result = subprocess.run([*cmd, *units], capture_output=True, text=True,
+                                errors="replace", timeout=5 if no_block else 60)
+    except subprocess.TimeoutExpired:
+        _workspace_log(f"systemctl timed out for {units[0]} ({len(units)} units)")
+        return False
+    if result.returncode:
+        detail = " ".join(result.stderr.splitlines())[:1024]
+        _workspace_log(f"systemctl exited {result.returncode} for {units[0]} ({len(units)} units): {detail}")
+        return False
+    return True
+
+
+def _require_stopped():
+    if workspace._state() not in ("inactive", "failed"):
+        raise HelperError("K3s is still active or restarted during shutdown.")
+
+
+def _live_scopes(scopes):
+    # gVisor can leave empty cgroups for which systemd no longer has a unit.
+    # Including one in a batch can reject the entire stop transaction.
+    return sorted(p for p in scopes if workspace.populated(p))
+
+
 def _stop_workspace():
     if not (workspace.SERVICE_GROUP.parent.parent / "cgroup.controllers").is_file():
         raise HelperError("Stopping K3s requires cgroup v2")
     scopes = _workspace_scopes()
-    if workspace._state() == "active" and not scopes:
+    state = workspace._state()
+    if state == "active" and not scopes:
         raise HelperError("Cannot identify the local K3s containers")
-    _systemctl(["stop", "k3s.service"])
+    if state not in ("inactive", "failed"):
+        if not _stop_units(["k3s.service"]):
+            raise HelperError("Could not stop k3s.service. Check the helper log.")
+    _require_stopped()
     # Include containers that appeared while the server was shutting down.
     scopes |= _workspace_scopes()
-    units = sorted(p.name for p in scopes if p.exists())
-    if units:
-        # A unit can disappear between discovery and stop. Verify the outcome below.
-        subprocess.run(["/usr/bin/systemctl", "stop", *units], capture_output=True, timeout=100)
-    if any(workspace.populated(p) for p in scopes):
-        raise HelperError("Some K3s containers are still running")
-    # Once the pods are down, release only the remaining local runtime and shim processes.
+    live = _live_scopes(scopes)
+    _workspace_log(f"{len(live)} populated scopes, {len(scopes) - len(live)} empty or gone", syslog.LOG_INFO)
+    if live:
+        ok = _stop_units([p.name for p in live])
+        # A unit can vanish between reading cgroup.events and submitting the
+        # batch. Independent jobs isolate that failure without serial stop waits.
+        remaining = _live_scopes(scopes)
+        if remaining:
+            _require_stopped()
+            _workspace_log(f"retrying {len(remaining)} scopes individually (batch success={ok})")
+            deadline = time.monotonic() + 30
+            for group in remaining:
+                if time.monotonic() >= deadline:
+                    break
+                if workspace.populated(group):
+                    _stop_units([group.name], no_block=True)
+            for _ in range(100):
+                if not any(workspace.populated(p) for p in remaining):
+                    break
+                time.sleep(0.1)
+
+    # Fail closed if a task survived, including one added after the first scan.
+    remaining = _live_scopes(scopes | _workspace_scopes())
+    if remaining:
+        _workspace_log(f"{len(remaining)} scopes still populated: " + ", ".join(p.name for p in remaining[:5]))
+        raise HelperError("Some K3s containers are still running. Check the helper log.")
     if workspace.populated():
-        if workspace._state() not in ("inactive", "failed"):
-            raise HelperError("K3s restarted during shutdown")
+        _require_stopped()
         try:
             with (workspace.SERVICE_GROUP / "cgroup.kill").open("w") as stream:
                 stream.write("1")
@@ -216,7 +273,8 @@ def _stop_workspace():
             break
         time.sleep(0.1)
     if workspace.status() != "inactive":
-        raise HelperError("K3s did not fully stop")
+        raise HelperError("K3s runtime processes are still running. Check the helper log.")
+    _workspace_log("verified shutdown of K3s, containers and runtime", syslog.LOG_INFO)
 
 
 def _manage_workspace(command):
@@ -224,7 +282,10 @@ def _manage_workspace(command):
         raise HelperError("RaytoneOS workspace is not installed")
     try:
         with WORKSPACE_LOCK.open("a") as lock:
-            fcntl.flock(lock, fcntl.LOCK_EX | fcntl.LOCK_NB)
+            try:
+                fcntl.flock(lock, fcntl.LOCK_EX | fcntl.LOCK_NB)
+            except BlockingIOError:
+                raise HelperError("A workspace operation is already in progress.") from None
             if command == "start-workspace":
                 _systemctl(["--no-block", "start", "k3s.service"])
             else:
@@ -293,6 +354,8 @@ def main(argv=None):
             argv = run_argv(a.id, store=store)
             os.execvp(argv[0], argv)
     except (HelperError, subprocess.CalledProcessError) as e:
+        if a.command == "stop-workspace":
+            _workspace_log(str(e), syslog.LOG_ERR)
         print(json.dumps({"error": str(e)}), file=sys.stderr)
         return 1
     return 0
