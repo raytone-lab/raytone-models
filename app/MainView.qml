@@ -43,11 +43,6 @@ Rectangle {
                 if (q.page === "recipes") view.openRecipes()
                 else if (q.page === "models") view.current = 1
                 else if (q.page === "chat") view.current = 4
-                else if (q.page === "agents") view.current = 5
-            } else if (q.op === "agent") {
-                const error = mobileAgents.mobileRun(q.id, q.action)
-                if (error) return JSON.stringify({error})
-                view.current = 5
             } else if (q.op === "scene") {
                 const plan = view.backend.sceneProfiles.find(p=>p.id===q.id)
                 if (!plan || view.backend.busy || view.backend.pendingProfile || chatPage.busy ||
@@ -65,7 +60,7 @@ Rectangle {
                 view.current = 4
             }
             return JSON.stringify({page:["recipes","models","discover","running","chat","agents","engines"][view.current],
-                agents:mobileAgents.mobileRows(),sceneLoad:view.backend.pendingProfile ? {
+                sceneLoad:view.backend.pendingProfile ? {
                     id:view.backend.pendingProfile.id,progress:view.backend.profileProgress,
                     elapsed:view.backend.elapsedSeconds,stop:view.backend.busy.startsWith("scene:stop:")} : null,
                 listMode:mobileModels.listMode,chat:chatPage.mobileSnapshot()})
@@ -306,7 +301,7 @@ Rectangle {
                 }
             }
             ChatPage { id: chatPage; backend: view.backend; onRecipesRequested: view.openRecipes(); onModelsRequested: view.current = 1 }
-            AgentsPage { id: mobileAgents; backend: view.backend }
+            AgentsPage { backend: view.backend }
             PageScroll {
                 id: enginesScroll
                 ScrollBar.vertical: RScrollBar {}

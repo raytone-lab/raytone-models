@@ -43,7 +43,6 @@ const panels = [
   'profile',
   'plans',
   'catalog',
-  'agents',
   'playground',
   'net',
   'system',
@@ -176,7 +175,6 @@ function navigate(next) {
   if (next === 'access') openAccess().catch(notice);
   if (next === 'maintenance') openMaintenance(state.recipes).catch(notice);
   if (next === 'history') syncChat();
-  if (next === 'agents') renderAgents();
   else chatRequest?.abort();
   if (next === 'catalog') {
     renderCatalog(state, action, posting, joint(state)?desktopState:undefined);
@@ -275,7 +273,6 @@ function route() {
     navigate(
       {
         models: 'catalog',
-        agents: 'agents',
         net: 'net',
         network: 'net',
         system: 'system',
@@ -730,7 +727,7 @@ async function controlDesktop(command){
   posting=true;
   try{await syncDesktop(command);}finally{posting=false;render(state);}
 }
-const desktopPages={home:'recipes',catalog:'models',history:'chat',agents:'agents'};
+const desktopPages={home:'recipes',catalog:'models',history:'chat'};
 function followMobilePage(){
   const page=desktopPages[view];
   if(page && state?.desktopLinked)api('/api/desktop',{op:'page',page}).catch(notice);
@@ -767,7 +764,7 @@ async function toggleRecipe(id){
       return;
     }
     if(!await askConfirmation(`${stop?'停止':'启动'}「${plan.name}」？盒子实际配置：${plan.members.map(m=>m.title).join('、')}`) || locked())return;
-    if(state.desktopLinked && Array.isArray(state.agents)){
+    if(state.desktopLinked && state.sceneControls){
       posting=true;
       try{
         const reply=await api('/api/desktop',{op:'scene',id,parts:plan.parts,stop});
@@ -810,49 +807,7 @@ async function toggleRecipe(id){
   }finally{loading.finish();posting=false;render(state);}
 }
 
-let agentKey='',agentSending='',liveLoad;
-function renderAgents(){
-  const rows=state?.desktopLinked && state.agents;
-  const key=JSON.stringify([rows,agentSending,locked()]);
-  if(agentKey===key)return;
-  agentKey=key;
-  const list=$('agent-list');list.replaceChildren();
-  if(!rows?.length){list.append(el('p',rows?'暂无智能体':'请先连接盒子桌面','muted'));return}
-  for(const [label,group] of [['可用',rows.filter(a=>a.available)],['暂不可用',rows.filter(a=>!a.available)]]){
-    if(!group.length)continue;
-    list.append(el('h2',`${label} · ${group.length}`));
-    const section=el('div',undefined,'agent-group');list.append(section);
-    for(const a of group){
-      const row=el('div',undefined,'agent-row');
-      const title=el('div');
-      const pending=a.pending||agentSending===a.id;
-      const status=pending?'处理中…':!a.available?(a.supported?'待适配':'暂不支持'):a.workspace?(a.active?'运行中':'未启动'):a.active?'已连接':'未连接';
-      title.append(el('b',a.name),el('small',status,a.active?'ready':''));row.append(title);
-      function add(action,text){
-        const btn=el('button',text);
-        btn.disabled=!!agentSending||locked()||pending||!owner();
-        btn.setAttribute('aria-label',text+' '+a.name);
-        if(action!=='open'){
-          btn.setAttribute('role','switch');btn.setAttribute('aria-checked',String(a.active));
-          btn.replaceChildren(el('i'));
-        }
-        btn.onclick=handle(async()=>{
-          if(action!=='open' && !await askConfirmation(a.workspace&&a.active?'停止 Raytone AI 本地服务？正在使用的工作区将中断。':`在盒子上为「${a.name}」${text}？`))return;
-          agentSending=a.id;renderAgents();
-          try{
-            const result=await api('/api/desktop',{op:'agent',id:a.id,action});
-            state.agents=result.agents;
-            if(action==='open')notice('已向盒子发送打开指令');
-          }finally{agentSending='';renderAgents()}
-        });
-        row.append(btn);
-      }
-      if(a.open)add('open','在盒子打开');
-      if(a.toggle)add(a.active?'revert':'connect',a.workspace?(a.active?'停止':'启动'):(a.active?'恢复设置':'连接'));
-      section.append(row);
-    }
-  }
-}
+let liveLoad;
 function render(data) {
   if(!data.plansV3)data.plansV3=standardPlans(data.scenes);
   if(view==='history' && !syncingChat && (data.chat || state?.chat))displayChat(data);
@@ -898,7 +853,6 @@ function render(data) {
     setAcceleration,
   );
   renderProfiles(state, view, locked());
-  if(view==='agents')renderAgents();
   const load=view==='home' && state.desktopLinked && state.sceneLoad;
   if(liveLoad && (!load || load.id!==liveLoad.id)){liveLoad.finish();liveLoad=null}
   updateMobile(state, posting || !!load, toggleRecipe, joint(state)?desktopState:undefined);

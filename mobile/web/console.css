@@ -392,20 +392,3 @@ body:has(#connect-panel:not([hidden])) main{padding-block:0}
 #home .load-line output span{display:flex;color:white}
 .load-line output i{font-style:normal;font-size:14px}
 @media(prefers-reduced-motion:no-preference){.load-line output .roll{animation:recipeRoll .145s cubic-bezier(.3,.15,.3,1)}}
-#controls nav{grid-template-columns:repeat(5,minmax(0,1fr))}
-#controls nav:after{width:calc((100% - 40px)/5)}
-#agents h2{font-size:13px;font-weight:500;color:var(--muted);margin:22px 2px 10px}
-.agent-group{padding:0 16px;border-radius:16px;border:1px solid var(--line);background:var(--paper)}
-.agent-row{min-height:74px;display:flex;align-items:center;gap:10px}
-.agent-row+.agent-row{border-top:1px solid var(--line)}
-.agent-row>div{flex:1;min-width:0;overflow-wrap:anywhere}
-.agent-row b,.agent-row small{display:block;font-size:15px;font-weight:550;line-height:1.45}
-.agent-row small{color:var(--muted);font-size:12px;font-weight:400;margin-top:3px}
-.agent-row .ready{color:var(--positive)}
-#agents button{color:var(--ink);background:var(--wash);border:0;box-shadow:none;border-radius:22px;width:auto;padding:0 12px;min-height:38px;font-size:12px;margin:0;white-space:nowrap}
-#agents button[role=switch]{display:grid;place-items:center;background:none;padding:0;width:46px;height:46px}
-#agents button i{width:44px;height:26px;background:var(--line);border-radius:16px;padding:3px;transition:background .22s}
-#agents button i:before{content:'';display:block;background:white;width:20px;height:20px;border-radius:50%;transition:transform .26s var(--ease)}
-#agents button[aria-checked=true] i{background:#2870df}
-#agents button[aria-checked=true] i:before{transform:translateX(18px)}
-.load-track>div[data-measured]{transition:width .2s ease-out}
