@@ -32,6 +32,66 @@ ColumnLayout {
             if (operation === "edit") editor.close()
         }
     }
+    readonly property string mobileEpoch: Date.now().toString() + Math.random()
+    property int mobileVersion: 0
+    property int mobileSeq: 0
+    property var mobileOrders: ({})
+    onVideoModeChanged: mobileVersion++
+    onActiveKeyChanged: mobileVersion++
+    onBusyChanged: mobileVersion++
+    function mobileSnapshot() {
+        if (shared) return null
+        const rows = []
+        const opts = video.options()
+        const options = {size:opts.size, seconds:opts.duration === 1 ? 10 : 5}
+        for (let i=0; i<messages.count; ++i) {
+            const m = messages.get(i)
+            rows.push({id:String(i),role:m.role === "prompt" ? "user" : m.role,localVideo:m.role === "video" ? m.filePath : "",content:m.content,model:m.author,options,
+                status:busy && i===messages.count-1 ? "running" : "completed"})
+        }
+        return {native:true,epoch:mobileEpoch,seq:++mobileSeq,version:mobileVersion,busy,draft:input.text,
+            sessions:archive.entries.map(e=>({id:e.id,title:e.title,mode:e.video?"video":"text"})),
+            models:{text:ready.map(r=>r.served_name),video:[]},options:{seconds:[5,10],size:[opts.size]},
+            current:{id:activeKey || "new",mode:videoMode?"video":"text",messages:rows,options,
+                model:videoMode ? video.modelName : (model.currentText || "请先启动对话模型")}}
+    }
+    function mobileAction(c) {
+        if (shared || c.epoch !== mobileEpoch || c.version !== mobileVersion) return "会话已变化"
+        if (c.op !== "select" && c.session_id !== (activeKey || "new")) return "会话已变化"
+        if (c.op === "stop" && busy) {
+            if (videoMode) video.stop(); else backend.stopChat()
+            return ""
+        }
+        if (busy) return "正在生成"
+        if (c.op === "draft" || c.op === "send") {
+            if (typeof c.content !== "string" || c.content.length > 12000) return "输入无效"
+            if (c.op === "draft") {
+                if (!(c.order > (mobileOrders[c.writer] || 0))) return "会话已变化"
+                mobileOrders[c.writer] = c.order
+            }
+            input.text = c.content
+            scheduleSave()
+            if (c.op === "send") {
+                if (!input.text.trim() || !(videoMode ? video.ready : ready[model.currentIndex])) return "请先启动对应模型"
+                send()
+            }
+        } else if (c.op === "new" || c.op === "mode") {
+            const movie = c.mode === "video"
+            if (!navigate(movie,c.op === "new" ? "" : (movie ? videoKey : textKey))) return "切换失败"
+            mobileVersion++
+        } else if (c.op === "select") {
+            const e = archive.entries.find(row=>row.id===c.session_id)
+            if (!e || !navigate(e.video,e.id)) return "历史会话不可用"
+        } else if (c.op === "configure" && !videoMode && model.find(c.model)>=0) {
+            model.currentIndex = model.find(c.model)
+            scheduleSave()
+            mobileVersion++
+        } else if (c.op === "configure" && videoMode && [5,10].includes(c.options?.seconds)) {
+            video.restore(Object.assign(video.options(),{duration:c.options.seconds===10?1:0}))
+            mobileVersion++
+        } else return "不支持此操作"
+        return ""
+    }
     function applyShared(state) {
         const session = state.current
         const changed = activeKey !== session.id

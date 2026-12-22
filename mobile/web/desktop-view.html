@@ -1,0 +1,31 @@
+<!doctype html><html lang="zh-CN"><meta charset="utf-8"><title>Spark · 桌面</title>
+<style>body{margin:0;background:#101216;color:white;font:15px system-ui}main{height:calc(100dvh - 54px)}header{height:54px;display:flex;align-items:center;gap:12px;padding:0 20px;background:#1d2026}span{margin-right:auto}button,a{font:inherit;color:white;background:#343942;border:0;border-radius:10px;padding:7px 14px;cursor:pointer;text-decoration:none}button[aria-pressed=true]{background:#9c422b}</style>
+<header><span role="status">正在连接桌面…</span><a hidden href="/remote#system" target="_blank">机主验证</a><button hidden id="toggle">开启控制</button><button onclick="location.reload()">重新连接</button></header><main></main>
+<script type=module>
+const label=document.querySelector('span'),button=document.querySelector('#toggle');
+try {
+const account=await (await fetch('/api/account')).json();
+if(account.user?.role!=='owner'){
+ label.textContent='请先完成机主验证，再返回这里重新连接';document.querySelector('a').hidden=false;
+}else{
+ const {default:RFB}=await import('/novnc/core/rfb.js');
+ const socket=new WebSocket(`${location.protocol==='https:'?'wss':'ws'}://${location.host}/ws/desktop`,['binary']);
+ let reason='';
+ socket.addEventListener('close',e=>{label.textContent=reason||`桌面已断开 · ${e.code} ${e.reason}`;button.hidden=true});
+ const screen=new RFB(document.querySelector('main'),socket);
+ screen.viewOnly=true;screen.scaleViewport=true;screen.resizeSession=false;
+ function mode(readOnly){
+  screen.viewOnly=readOnly;
+  button.setAttribute('aria-pressed',String(!readOnly));
+  button.textContent=readOnly?'开启控制':'停止控制';
+  label.textContent=readOnly?'Spark · 只读':'Spark · 正在控制真实桌面';
+  if(!readOnly)screen.focus();
+ }
+ screen.addEventListener('connect',()=>{mode(true);button.hidden=false});
+ screen.addEventListener('securityfailure',e=>{reason=e.detail.reason||'桌面验证失败'});
+ screen.addEventListener('credentialsrequired',()=>{label.textContent=reason='需要桌面服务验证'});
+ button.onclick=()=>mode(!screen.viewOnly);
+ document.addEventListener('visibilitychange',()=>{if(document.hidden&&!button.hidden)mode(true)});
+}
+}catch(e){label.textContent='无法连接 Spark 桌面 · '+e.message}
+</script></html>

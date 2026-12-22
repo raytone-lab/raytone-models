@@ -1,4 +1,5 @@
 import QtQuick
+import Quickshell.Io
 import QtQuick.Controls
 import QtQuick.Layouts
 import QtQuick.Effects
@@ -33,6 +34,27 @@ Rectangle {
     property var backend
     property int current: 0
 
+    IpcHandler {
+        target: "mobile"
+        function dispatch(payload: string): string {
+            const q = JSON.parse(payload)
+            if (q.op !== "state" && Theme.modalDepth > 0) return JSON.stringify({error:"请先关闭桌面弹窗"})
+            if (q.op === "page") {
+                if (q.page === "recipes") view.openRecipes()
+                else if (q.page === "models") view.current = 1
+                else if (q.page === "chat") view.current = 4
+            } else if (q.op === "layout") {
+                view.current = 1
+                mobileModels.listMode = q.listMode
+            } else if (q.op === "chat") {
+                const error = chatPage.mobileAction(q.command)
+                if (error) return JSON.stringify({error})
+                view.current = 4
+            }
+            return JSON.stringify({page:["recipes","models","discover","running","chat"][view.current],
+                listMode:mobileModels.listMode,chat:chatPage.mobileSnapshot()})
+        }
+    }
     function openRecipes() {
         recipesView.showCatalog = false
         view.current = 0
@@ -254,7 +276,7 @@ Rectangle {
                     RecipesPage { backend: view.backend; onScenesRequested: recipesView.showCatalog = false }
                 }
             }
-            ModelsPage { backend: view.backend; responses: chatPage.responseByModel; onDiscoverRequested: view.current = 2; onRecipesRequested: view.openRecipes() }
+            ModelsPage { id: mobileModels; backend: view.backend; responses: chatPage.responseByModel; onDiscoverRequested: view.current = 2; onRecipesRequested: view.openRecipes() }
             DiscoverPage { backend: view.backend }
             PageScroll {
                 id: runningScroll

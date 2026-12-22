@@ -1,0 +1,164 @@
+import {promisify} from 'node:util';
+import {execFile} from 'node:child_process';
+import {spawn} from 'node:child_process';
+import {createHash,randomBytes} from 'node:crypto';
+import {isIPv4} from 'node:net';
+import {writeFile} from 'node:fs/promises';
+import {createServer} from 'node:http';
+import {readFile} from 'node:fs/promises';
+import {createInterface} from 'node:readline';
+import {WebSocketServer} from 'ws';
+import {mapBox} from './map-box.mjs';
+process.umask(0o077);
+const [box,lan,port='4196']=process.argv.slice(2);
+if(![box,lan].every(ip=>isIPv4(ip)&&ip.startsWith('192.168.'))||!/^\d+$/.test(port))throw Error('指定盒子与本机局域网地址及端口');
+const host=`${lan}:${port}`, origin='http://'+host;
+const worker=await readFile(new URL('box_worker.py',import.meta.url),'base64');
+const direct=box===lan;
+const ssh=direct?spawn('python3',['-u','dev/box_worker.py',box],{stdio:['pipe','pipe','inherit']}):spawn('ssh',['-T','-oStrictHostKeyChecking=yes','-oServerAliveInterval=10',`raytone@${box}`,`python3 -u -c "import base64;exec(base64.b64decode('${worker}'))"`],{stdio:['pipe','pipe','inherit']});
+ssh.on('exit',()=>process.exit(1));
+const lines=createInterface({input:ssh.stdout})[Symbol.asyncIterator]();
+async function call(q){
+ ssh.stdin.write(JSON.stringify(q)+'\n');
+ const d=JSON.parse((await lines.next()).value);
+ if(d.error)throw Error(d.error);
+ if(d.address!==box)throw Error('设备地址不符');
+ return d;
+}
+const first=await call(null);
+const key=()=>randomBytes(24).toString('base64url');
+const saved=direct?await readFile('entry.txt','utf8').catch(()=>null):null;
+const entry=saved?.startsWith(origin+'/join/')?new URL(saved).pathname:'/join/'+key(),cookie=`rt${port}=${key()}`;
+const authorized=req=>req.headers.host===host && req.headers.cookie?.split('; ').includes(cookie);
+const routes={};
+const history=[];
+let scanTask;
+async function network(mode,...args){
+ const {stdout}=await promisify(execFile)('python3',['dev/box_wifi.py',mode,...args],{timeout:22000});
+ return JSON.parse(stdout);
+}
+let busy=false,task,result={};
+function sync(d){
+ if(d.device!==first.device)process.exit(1);
+ Object.assign(routes,mapBox(d,host));Object.assign(routes["/api/state"],desktopData);
+ Object.assign(routes['/api/state'],result,{busy});
+}
+const videos=new Map();
+import {realpath,stat} from 'node:fs/promises';
+import {createReadStream} from 'node:fs';
+import {homedir} from 'node:os';
+async function projectVideos(chat){
+ const next=new Map();
+ for(const row of chat.current.messages){
+  const file=row.localVideo;delete row.localVideo;
+  if(!direct||!file)continue;
+  const path=await realpath(file).catch(()=>null);
+  if(!path?.startsWith(homedir()+'/Videos/Raytone/')||!path.endsWith('.mp4'))continue;
+  row.artifact_id=createHash('sha256').update(path).digest('hex');next.set(row.artifact_id,path);
+ }
+ videos.clear();for(const [id,path] of next)videos.set(id,path);
+}
+let desktopData={desktopLinked:false};
+async function desktop(command){
+ const {desktop:d}=await call({desktop:command});
+ if(d.error)throw Error(d.error);
+ if(!d.chat?.current)throw Error('桌面对话不可用');
+ await projectVideos(d.chat);
+ desktopData={desktopLinked:true,chatCommands:true,chat:d.chat,listMode:d.listMode,desktopPage:d.page};
+ Object.assign(routes['/api/state'],desktopData);
+ return d;
+}
+sync(first);
+await desktop({op:'state'}).catch(()=>{});
+let checking=false;
+setInterval(async()=>{
+ if(checking||busy||task||!sockets.clients.size)return;
+ checking=true;
+ try{await desktop({op:'state'})}catch{desktopData={desktopLinked:false,chatCommands:false,chat:null};Object.assign(routes['/api/state'],desktopData)}
+ finally{checking=false;broadcast()}
+},900);
+const server=createServer(async(req,res)=>{
+ res.setHeader('Cache-Control','no-store');res.setHeader('Referrer-Policy','no-referrer');res.setHeader('X-Frame-Options','DENY');
+ if(req.headers.host===host && req.url===entry && req.method==='GET')return res.writeHead(303,{'Set-Cookie':cookie+'; HttpOnly; SameSite=Lax; Path=/; Max-Age=28800',Location:'/remote#connect-auto'}).end();
+ if(!authorized(req))return res.writeHead(403).end('请扫描设备二维码');
+ const path=req.url.split('?')[0];
+ if(path.startsWith('/media/')&&req.method==='GET'){
+  try{
+   const file=videos.get(path.slice(7));
+   if(!file||!desktopData.desktopLinked)return res.writeHead(404).end();
+   const {size}=await stat(file);
+   const r=req.headers.range?.match(/^bytes=(\d+)-(\d*)$/);
+   const start=r?Number(r[1]):0,end=r?.[2]?Math.min(Number(r[2]),size-1):size-1;
+   if(start>end||(!r&&req.headers.range))return res.writeHead(416,{'Content-Range':`bytes */${size}`}).end();
+   if(r)res.setHeader('Content-Range',`bytes ${start}-${end}/${size}`);
+   res.writeHead(r?206:200,{'Content-Type':'video/mp4','Accept-Ranges':'bytes','Content-Length':end-start+1});
+   const stream=createReadStream(file,{start,end});res.on('close',()=>stream.destroy());stream.on('error',()=>res.destroy());return stream.pipe(res);
+  }catch{return res.writeHead(404).end()}
+ }
+ if(path==='/api/history' &&req.method==='GET')return res.end(JSON.stringify({items:history}));
+ if(direct && ['/api/network/status','/api/network/disconnect'].includes(path)){
+  try{
+   const post=req.method==='POST'&&req.headers.origin===origin;
+   if(!post&&req.method!=='GET')return res.writeHead(403).end();
+   let raw='';for await(const chunk of req){raw+=chunk;if(raw.length>2048)throw Error()}
+   const data=JSON.parse(raw||'{}');
+   if(path.endsWith('/disconnect')){
+    if(!post||busy||data.ssid!==routes['/api/network/status'].ssid)return res.writeHead(409).end('请检查当前网络和任务');
+    await network('disconnect',data.ssid);return res.end('{}');
+   }
+   if(data.scan&&post&&!scanTask)scanTask=network('scan').finally(()=>scanTask=null);
+   const wifi=await (scanTask||network('status'));
+   return res.end(JSON.stringify({...routes[path],...wifi,canDisconnect:true,scanOnly:true}));
+  }catch{return res.writeHead(503).end('网络操作未完成，请重新扫描')}
+ }
+ if(['/api/desktop','/api/chat/commands'].includes(path)&&req.method==='POST'&&req.headers.origin===origin){
+  try{
+   let raw='';for await(const chunk of req){raw+=chunk;if(raw.length>24000)throw Error('输入过长')}
+   const q=JSON.parse(raw);
+   const chat=path==='/api/chat/commands';
+   if(chat?!['new','mode','select','draft','send','stop','configure'].includes(q.op):!(q.op==='page'&&['recipes','models','chat'].includes(q.page)||q.op==='layout'&&typeof q.listMode==='boolean'))throw Error('无效操作');
+   if(busy)throw Error('设备正在切换模型');
+   const d=await desktop(chat?{op:'chat',command:q}:q);
+   broadcast();return res.end(JSON.stringify(chat?{state:d.chat}:d));
+  }catch(e){return res.writeHead(e.message==='会话已变化'?409:400).end(e.message)}
+ }
+ if(path==='/api/action' &&req.method==='POST'&&req.headers.origin===origin){
+  try{
+   let raw='';for await(const chunk of req){raw+=chunk;if(raw.length>24000)throw Error('输入过长')}
+   const {action,scene,id,prompt,parts}=JSON.parse(raw);
+   if(busy)throw Error('设备忙，请稍后重试');
+   const item=routes['/api/state'].scenes.find(s=>s.id===scene);
+   const state=routes['/api/state'];
+   if(action==='scene-start'||action==='scene-stop'){
+     const plan=state.plansV3.find(p=>p.native && p.id===id);
+     if(!plan || JSON.stringify(plan.parts)!==JSON.stringify(parts) || (action==='scene-start'?!plan.available:!plan.registered))throw Error('场景状态已变化，请刷新');
+   }else if(action==='profile-stop'){
+     if(!id || state.profile!==id || !state.plansV3.some(p=>p.profileId===id))throw Error('当前场景已变化，请刷新');
+   }else if(action==='profile'?!routes['/api/state'].profiles.some(p=>p.id===id):!item||item.recipe!==id||!['scene','preload','stop'].includes(action))throw Error('当前固件不支持该操作');
+   if(action==='scene'&&(typeof prompt!=='string'||!prompt.trim()))throw Error('请输入内容');
+   res.ownsAction=true;busy=true;result={scene,prompt,text:''};broadcast();
+   await task;
+   const d=await call({action:action==='profile-stop'?'stop':action,id,prompt,parts});
+   result={scene,prompt,text:d.text||''};
+   if(action==='scene'){history.unshift({...result,created:Date.now()/1000});history.length=Math.min(50,history.length)}
+   busy=false;sync(d);broadcast();return res.end('{}');
+  }catch(e){if(res.ownsAction){busy=false;result={...result,error:e.message};broadcast()}return res.writeHead(400).end(e.message)}
+ }
+ const file=path==='/remote'?'remote.html':path.match(/^\/assets\/([\w%.-]+)$/)?.[1];
+ if(file&&req.method==='GET')try{
+  const body=await readFile(new URL('../web/'+file,import.meta.url));
+  return res.writeHead(200,{'Content-Type':({html:'text/html',js:'text/javascript',css:'text/css',svg:'image/svg+xml'})[file.split('.').pop()]+'; charset=utf-8'}).end(body);
+ }catch{return res.writeHead(404).end()}
+ if(Object.hasOwn(routes,path)&&(req.method==='GET'||path==='/api/network/status'))return res.writeHead(200,{'Content-Type':'application/json'}).end(JSON.stringify(routes[path]));
+ res.writeHead(403).end('当前固件暂不支持该操作');
+});
+const sockets=new WebSocketServer({server,path:'/ws/state',verifyClient:({origin:o,req})=>o===origin&&authorized(req)});
+sockets.on('connection',c=>c.send(JSON.stringify(routes['/api/state'])));
+function broadcast(){const data=Object.assign(routes['/api/state'],result,{busy});for(const c of sockets.clients)if(c.readyState===1)c.send(JSON.stringify(data))}
+setInterval(()=>{if(!busy&&!task)task=call(null).then(d=>{sync(d);broadcast()}).catch(()=>process.exit(1)).finally(()=>task=null)},12000);
+server.listen(Number(port),lan,async()=>{
+ if(direct)await writeFile("entry.txt",origin+entry,{mode:0o600});
+ await (await import("qrcode")).default.toFile(`raytone-${box}.png`,origin+entry,{width:440,margin:4});
+ console.log(first.device,first.ssid,first.instances.map(i=>i.id),routes['/api/state'].scenes.map(s=>[s.id,s.running]));
+});
+setTimeout(()=>process.exit(),28800000);
