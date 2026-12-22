@@ -422,3 +422,6 @@ body:has(#connect-panel:not([hidden])) main{padding-block:0}
 .bt-row .ready{color:var(--positive)}
 .bt-row svg{width:22px;height:22px;fill:none;stroke:currentColor}
 #bluetooth .bt-row button{background:var(--wash);color:var(--ink);min-height:44px;width:auto;padding:0 16px;border:0;border-radius:24px;font-size:14px;margin:0}
+
+#desktop-recovery:not([hidden]){display:flex;align-items:center;justify-content:space-between;gap:10px;padding:6px 14px;margin:0 0 14px;border-radius:14px;background:var(--paper);font-size:14px}
+#desktop-recovery button{flex:none;min-height:44px;margin:0;padding:0 4px;color:var(--blue);font-size:14px}

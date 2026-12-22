@@ -1,3 +1,5 @@
+import {desktopWake} from './wake.mjs';
+import {networkInterfaces} from 'node:os';
 import {bluetooth} from './bluetooth.mjs';
 import {promisify} from 'node:util';
 import {execFile} from 'node:child_process';
@@ -16,6 +18,7 @@ if(![box,lan].every(ip=>isIPv4(ip)&&ip.startsWith('192.168.'))||!/^\d+$/.test(po
 const host=`${lan}:${port}`, origin='http://'+host;
 const worker=await readFile(new URL('box_worker.py',import.meta.url),'base64');
 const direct=box===lan;
+const canWake=direct && process.env.RAYTONE_LAUNCH==='1';
 const ssh=direct?spawn('python3',['-u','dev/box_worker.py',box],{stdio:['pipe','pipe','inherit']}):spawn('ssh',['-T','-oStrictHostKeyChecking=yes','-oServerAliveInterval=10',`raytone@${box}`,`python3 -u -c "import base64;exec(base64.b64decode('${worker}'))"`],{stdio:['pipe','pipe','inherit']});
 ssh.on('exit',()=>process.exit(1));
 const lines=createInterface({input:ssh.stdout})[Symbol.asyncIterator]();
@@ -41,7 +44,7 @@ async function network(mode,...args){
 let busy=false,task,result={};
 function sync(d){
  if(d.device!==first.device)process.exit(1);
- Object.assign(routes,mapBox(d,host));Object.assign(routes["/api/state"],desktopData);
+ Object.assign(routes,mapBox(d,host));Object.assign(routes["/api/state"],desktopData,{canWake});
  Object.assign(routes['/api/state'],result,{busy});
 }
 const videos=new Map();
@@ -70,12 +73,21 @@ async function desktop(command){
  return d;
 }
 sync(first);
-await desktop({op:'state'}).catch(()=>{});
+async function probe(){
+ try{await desktop({op:'state'});return true}
+ catch{
+  desktopData={desktopLinked:false,chatCommands:false,chat:null,sceneControls:false,sceneLoad:null,desktopPage:null};
+  Object.assign(routes['/api/state'],desktopData);
+  return false;
+ }
+}
+const wake=desktopWake(probe);
+if(!canWake)await probe();
 let checking=false;
 setInterval(async()=>{
  if(checking||busy||task||!sockets.clients.size)return;
  checking=true;
- try{await desktop({op:'state'})}catch{desktopData={desktopLinked:false,chatCommands:false,chat:null};Object.assign(routes['/api/state'],desktopData)}
+ try{await probe()}
  finally{checking=false;broadcast()}
 },900);
 const server=createServer(async(req,res)=>{
@@ -83,6 +95,12 @@ const server=createServer(async(req,res)=>{
  if(req.headers.host===host && req.url===entry && req.method==='GET')return res.writeHead(303,{'Set-Cookie':cookie+'; HttpOnly; SameSite=Lax; Path=/; Max-Age=28800',Location:'/remote#connect-auto'}).end();
  if(!authorized(req))return res.writeHead(403).end('请扫描设备二维码');
  const path=req.url.split('?')[0];
+ if(canWake && path==='/api/desktop/wake'){
+  if(req.method!=='POST'||req.headers.origin!==origin)return res.writeHead(403).end();
+  if(busy)return res.writeHead(409).end('正在切换模型，请稍后重试');
+  try{await wake();broadcast();return res.end('{}')}
+  catch{return res.writeHead(503).end('暂时无法打开 Raytone，请重试')}
+ }
  if(direct && path==='/api/bluetooth'){
   try{return await bluetooth(req,res,origin)}catch{return res.writeHead(400).end('请刷新蓝牙设备列表')}
  }
@@ -168,4 +186,10 @@ server.listen(Number(port),lan,async()=>{
  await (await import("qrcode")).default.toFile(`raytone-${box}.png`,origin+entry,{width:440,margin:4});
  console.log(first.device,first.ssid,first.instances.map(i=>i.id),routes['/api/state'].scenes.map(s=>[s.id,s.running]));
 });
-setTimeout(()=>process.exit(),28800000);
+if(canWake){
+ // Rebind after a DHCP address change. Keep the entry when the address stays put.
+ setInterval(()=>{
+  const ips=networkInterfaces()[process.env.RAYTONE_INTERFACE] || [];
+  if(ips.some(i=>i.address.startsWith('192.168.')) && !ips.some(i=>i.address===lan))process.exit(1);
+ },5000);
+}else setTimeout(()=>process.exit(),28800000);

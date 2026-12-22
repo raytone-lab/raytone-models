@@ -111,26 +111,39 @@ export function renderResult(container, state) {
     container.textContent = state.text || '';
 }
 export function watch(update, connection) {
-  let ws,
-    timer,
-    stopped = false;
-  const connect = () => {
-    ws = new WebSocket(
-      (location.protocol === 'https:' ? 'wss://' : 'ws://') +
-        location.host +
-        '/ws/state',
-    );
-    ws.onopen = () => connection(true);
-    ws.onmessage = (e) => update(JSON.parse(e.data));
-    ws.onclose = () => {
-      connection(false);
-      if (!stopped) timer = setTimeout(connect, 1500);
-    };
-  };
-  connect();
-  return () => {
-    stopped = true;
+  let ws, timer, watchdog, lastMessage, stopped=false;
+  function connect(){
+    if(stopped)return;
+    const socket=ws=new WebSocket((location.protocol==='https:'?'wss://':'ws://')+location.host+'/ws/state');
+    lastMessage=Date.now();
+    socket.onopen=()=>connection(true);
+    socket.onmessage=e=>{lastMessage=Date.now();update(JSON.parse(e.data))};
+    socket.onclose=retry;
+  }
+  function retry(){
+    if(stopped)return;
     clearTimeout(timer);
+    if(ws){
+      ws.onclose=ws.onmessage=ws.onopen=null;
+      ws.close();ws=null;
+      connection(false);
+    }
+    timer=setTimeout(connect,1500);
+  }
+  function resume(){
+    if(document.hidden || stopped)return;
+    if(ws && Date.now()-lastMessage>30000)retry();
+    if(!ws){clearTimeout(timer);connect()}
+  }
+  connect();
+  watchdog=setInterval(()=>{if(ws && Date.now()-lastMessage>30000)retry()},5000);
+  window.addEventListener('online',resume);
+  document.addEventListener('visibilitychange',resume);
+  return ()=>{
+    stopped=true;
+    clearTimeout(timer);clearInterval(watchdog);
+    window.removeEventListener('online',resume);
+    document.removeEventListener('visibilitychange',resume);
     ws?.close();
   };
 }

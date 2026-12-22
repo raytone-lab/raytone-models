@@ -830,6 +830,7 @@ function render(data) {
     followMobilePage();
     notice('这个场景暂不可用，请选择其他配方或联系机主。');
   }
+  showDesktopRecovery();
   if(typeof state.desktopLinked==='boolean'){
     $('connected').textContent=state.desktopLinked?'桌面已连接':'设备在线 · 未同屏';
     if(state.desktopLinked)setModelLayout(state.listMode);
@@ -1200,6 +1201,38 @@ async function setupWifi(mode, startAtNetwork) {
   history.replaceState(null, '', url);
 }
 
+let waking=false, wakeError='', gatewayOnline=true;
+function showDesktopRecovery(){
+  const visible=state?.canWake && gatewayOnline && (waking || wakeError || !state.desktopLinked);
+  $('desktop-recovery').hidden=!visible;
+  if(!visible)return;
+  $('desktop-message').textContent=waking?'正在启动 Raytone…':wakeError || '桌面应用未连接';
+  $('wake-desktop').disabled=waking;
+  $('wake-desktop').hidden=waking;
+}
+async function wakeDesktop(){
+  if(waking)return;
+  waking=true;
+  wakeError='';
+  showDesktopRecovery();
+  try{
+    const response=await fetch('/api/desktop/wake',{method:'POST',signal:AbortSignal.timeout(26000)});
+    if(!response.ok)throw Error();
+    $('loading-state').textContent='正在同步设备信息…';
+    const next=await api('/api/state');
+    if(!next.desktopLinked)throw Error();
+    return next;
+  }catch{
+    wakeError='未能打开 Raytone';
+  }finally{
+    waking=false;
+    showDesktopRecovery();
+  }
+}
+$('wake-desktop').onclick=handle(async()=>{
+  const next=await wakeDesktop();
+  if(next){render(next);followMobilePage()}
+});
 async function enter() {
   if (!(await authenticate())) return;
   const guide = new URLSearchParams(location.search).get('guide');
@@ -1217,9 +1250,17 @@ async function enter() {
     }
   }
   $('loading-state').textContent = '正在同步盒子信息…';
-  const initial = await api('/api/state');
+  let initial = await api('/api/state');
+  const launch=initial.canWake && !['#net','#network','#system','#bluetooth'].includes(location.hash);
+  if(launch){
+    $('loading-state').textContent='已连接盒子，正在打开 Raytone…';
+    const ready=await wakeDesktop();
+    if(ready)initial=ready;
+    else history.replaceState(null,'','#system');
+  }
   render(initial);
   route();
+  if(launch && !wakeError)followMobilePage();
   if(joint(initial))syncDesktop();
   $('loading').hidden = true;
   $('pair').hidden = true;
@@ -1230,6 +1271,8 @@ async function enter() {
   cancelWatch?.();
   let interrupted;
   cancelWatch = watch(render, (online) => {
+    gatewayOnline=online;
+    showDesktopRecovery();
     if(view==='history' && !online){
       chatRequest?.abort();
       $('history-items').replaceChildren();
@@ -1237,6 +1280,9 @@ async function enter() {
     }
     if(online){
       if(interrupted && view==='history')syncChat();
+      if(interrupted && initial.canWake && desktopPages[view]){
+        wakeDesktop().then(next=>{if(next){render(next);followMobilePage()}});
+      }
       clearTimeout(interrupted);
       interrupted=null;
       window.dispatchEvent(new Event('spark-online'));
