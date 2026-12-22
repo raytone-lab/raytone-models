@@ -492,7 +492,7 @@ ColumnLayout {
                 Loader {
                     id: playerSlot
                     y: bubble.y + bubble.height
-                    width: Math.min(bubble.width, Math.max(300, (list.height - 92) * 16 / 9))
+                    width: Math.min(bubble.width, Math.max(300, Math.min(bubble.width / 2, (list.height - 92) * 8 / 9)))
                     readonly property bool unavailable: status === Loader.Error || !!item?.failed
                     height: active && !unavailable ? width * 9 / 16 : 0
                     active: msg.playable && page.visible
@@ -646,6 +646,21 @@ ColumnLayout {
                 }
             }
         }
+        Text {
+            id: videoHint
+            visible: page.videoMode && !video.autoSteps
+            anchors.top: composer.bottom
+            anchors.topMargin: 10
+            anchors.horizontalCenter: composer.horizontalCenter
+            width: composer.width - 24
+            horizontalAlignment: Text.AlignHCenter
+            wrapMode: Text.Wrap
+            color: Theme.muted
+            font.family: Theme.font
+            font.pixelSize: Theme.sizeControl
+            text: !video.models.length ? I18n.tr("No video model is running. Start the MiniMax H3 recipe on Recipes; it takes a few minutes to load.")
+                : video.models.length > 1 ? I18n.tr("Several video models are running. Keep one active to generate.") : I18n.tr("No acceleration mode is available for this model.")
+        }
         Rectangle {
             id: composer
             anchors.horizontalCenter: parent.horizontalCenter
@@ -653,9 +668,10 @@ ColumnLayout {
             property real reveal: page.videoMode ? 1 : 0
             Behavior on reveal { NumberAnimation { duration: 240; easing.type: Easing.InOutCubic } }
             readonly property bool inlineOptions: video.autoSteps > 0 && width >= video.implicitWidth + 400
-            readonly property real extra: inlineOptions ? 0 : reveal * (video.implicitHeight + 10)
+            readonly property real extra: inlineOptions || !video.autoSteps ? 0 : reveal * (video.implicitHeight + 10)
+            readonly property real hintSpace: videoHint.visible ? videoHint.implicitHeight + videoHint.anchors.topMargin : 0
             height: Math.max(44, Math.min(136, input.implicitHeight + 8)) + 68 + extra
-            y: (stage.height - height) * (0.46 + 0.54 * stage.progress)
+            y: (stage.height - height - hintSpace) * (0.46 + 0.54 * stage.progress)
             radius: 16
             color: Theme.glassRaised
             border.color: input.activeFocus ? Theme.hoverBorder : Theme.border
@@ -712,9 +728,8 @@ ColumnLayout {
                 width: composer.inlineOptions ? implicitWidth : parent.width - 24
                 y: composer.inlineOptions ? toolbar.y + (toolbar.height - height) / 2 : parent.height - 50 - composer.extra
                 opacity: composer.inlineOptions ? composer.reveal : Math.max(0, (composer.reveal - 0.7) / 0.3)
-                visible: page.videoMode && opacity > 0
+                visible: page.videoMode && autoSteps > 0 && opacity > 0
                 enabled: page.videoMode && !page.locked
-                onRecipesRequested: page.recipesRequested()
                 onOptionsEdited: {
                     if (!page.shared) return page.scheduleSave()
                     const selection = video.options()
@@ -794,6 +809,14 @@ ColumnLayout {
                     color: Theme.muted
                     font.family: Theme.font
                     font.pixelSize: Theme.sizeCaption
+                }
+                RButton {
+                    visible: videoHint.visible
+                    Layout.preferredWidth: 92
+                    Layout.preferredHeight: 36
+                    enabled: !page.locked
+                    text: I18n.tr("Recipes")
+                    onClicked: page.recipesRequested()
                 }
                 RButton {
                     visible: page.videoMode

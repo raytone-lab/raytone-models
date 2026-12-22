@@ -37,7 +37,7 @@ def prepare(ui):
         path.write_text(source.split('readonly property FileView')[0] + ('}' if path.name == 'Theme.qml' else ''))
     if os.getenv('PREVIEW_LANGUAGE') in ['en', 'zh-CN', 'ar']:
         language = ui / 'I18n.qml'
-        language.write_text(language.read_text().replace('Translations.languageFor(preferences.language, Qt.locale().name)', json.dumps(os.environ['PREVIEW_LANGUAGE'])))
+        language.write_text(language.read_text().replace('Qt.locale().name', json.dumps(os.environ['PREVIEW_LANGUAGE'])))
     component = ui / 'Content.qml'
     component.write_text('''import QtQuick
 import "."

@@ -22,7 +22,8 @@ ColumnLayout {
     readonly property string typeface: Qt.platform.os === "osx" && !I18n.rightToLeft ? "PingFang SC" : Theme.font
     readonly property real available: (backend.stats?.memory?.available || 0) / 1073741824
     readonly property real total: (backend.stats?.memory?.total || 0) / 1073741824
-    readonly property real planned: profile ? profile.parts.reduce((sum, part) => sum + part[3], profile.os || 0) : 0
+    readonly property real planned: !profile ? 0 : preview ? profile.memory
+        : profile.parts.reduce((sum, part) => sum + part[3], profile.os || 0)
     spacing: 16
 
     component LabelText: Text {
@@ -353,9 +354,9 @@ ColumnLayout {
                         }
                         Rectangle { implicitWidth: 1; implicitHeight: 42; color: "#38ffffff" }
                         Metric {
-                            label: I18n.tr(page.loading ? "Planned memory" : "Available memory")
-                            value: (page.loading ? page.planned : page.available).toFixed(1)
-                            suffix: page.loading ? "GiB" : "/ " + page.total.toFixed(1) + " GiB"
+                            label: I18n.tr(page.loading ? (page.preview ? "Memory total" : "Planned memory") : "Available memory")
+                            value: page.loading ? page.planned.toFixed(page.preview ? 2 : 1) : page.available.toFixed(1)
+                            suffix: page.loading ? (page.preview ? "G" : "GiB") : "/ " + page.total.toFixed(1) + " GiB"
                         }
                     }
                     Rectangle {
@@ -515,7 +516,7 @@ ColumnLayout {
                                 Layout.fillWidth: true
                                 font.pixelSize: Theme.sizeCaption
                                 color: Theme.muted
-                                text: tile.modelData.missing?.length ? I18n.tr("Incomplete")
+                                text: page.preview ? "" : tile.modelData.missing?.length ? I18n.tr("Incomplete")
                                     : tile.modelData.parts.reduce((sum, part) => sum + part[3], 0) + " GiB"
                             }
                             Item { Layout.fillHeight: true }
@@ -549,7 +550,7 @@ ColumnLayout {
             }
             Card {
                 Layout.fillWidth: true
-                visible: !!page.backend.activeProfile && !page.loading
+                visible: !page.preview && !!page.backend.activeProfile && !page.loading
                 opacity: visible ? 1 : 0
                 Behavior on opacity { NumberAnimation { duration: 220; easing.type: Easing.OutCubic } }
                 padding: 20
@@ -565,7 +566,7 @@ ColumnLayout {
                             (page.planned - page.profile.limit).toFixed(1), page.profile.limit) : ""
                 }
                 Repeater {
-                    model: page.profile ? [[I18n.tr("Included models"), "", I18n.tr("Engine"), I18n.tr("Planned memory")]].concat(page.profile.parts) : []
+                    model: !page.preview && page.profile ? [[I18n.tr("Included models"), "", I18n.tr("Engine"), I18n.tr("Planned memory")]].concat(page.profile.parts) : []
                     delegate: RowLayout {
                         id: line
                         required property int index
@@ -582,6 +583,64 @@ ColumnLayout {
                             color: line.index ? Theme.text : Theme.muted
                         }
                     }
+                }
+            }
+            Card {
+                Layout.fillWidth: true
+                visible: page.preview && !!page.backend.activeProfile && !page.loading
+                opacity: visible ? 1 : 0
+                Behavior on opacity { NumberAnimation { duration: 220; easing.type: Easing.OutCubic } }
+                padding: 20
+                spacing: 10
+                GridLayout {
+                    Layout.fillWidth: true
+                    columns: body.width < 520 ? 1 : 3
+                    columnSpacing: 16
+                    Repeater {
+                        model: page.preview && page.profile ? [
+                            [I18n.tr("Included models"), I18n.tr(page.profile.parts.length === 1 ? "%1 model" : "%1 models", page.profile.parts.length)],
+                            [I18n.tr("Memory total"), page.profile.memory.toFixed(2) + " G"],
+                            [I18n.tr("Disk incl. engines"), page.profile.disk.toFixed(2) + " G"]
+                        ] : []
+                        ColumnLayout {
+                            id: summary
+                            required property var modelData
+                            Layout.fillWidth: true
+                            Layout.preferredWidth: 1
+                            spacing: 3
+                            LabelText { Layout.fillWidth: true; text: summary.modelData[0]; color: Theme.muted; font.pixelSize: 13 }
+                            LabelText { Layout.fillWidth: true; text: summary.modelData[1]; font.weight: Font.Medium; font.pixelSize: 17 }
+                        }
+                    }
+                }
+                Repeater {
+                    model: page.preview && page.profile ? page.profile.parts : []
+                    delegate: RowLayout {
+                        id: line
+                        required property int index
+                        required property var modelData
+                        Layout.fillWidth: true
+                        Layout.preferredHeight: 30
+                        spacing: 12
+                        LabelText { text: String(line.index + 1).padStart(2, "0"); color: Theme.muted; font.pixelSize: 12 }
+                        LabelText { Layout.fillWidth: true; text: line.modelData.name; font.weight: Font.Medium }
+                        LabelText {
+                            visible: !!line.modelData.engine
+                            horizontalAlignment: Text.AlignRight
+                            text: line.modelData.engine || ""
+                            color: Theme.muted
+                        }
+                    }
+                }
+                LabelText {
+                    Layout.fillWidth: true
+                    wrapMode: Text.Wrap
+                    color: Theme.muted
+                    font.pixelSize: 13
+                    readonly property var totals: page.preview ? page.backend.sceneTotals : null
+                    text: !totals ? "" : I18n.tr("All scenes · deduplicated") + "   " + I18n.tr("%1 models", totals.count)
+                        + "   ·   " + I18n.tr("Memory total") + " " + totals.memory.toFixed(2) + " G"
+                        + "   ·   " + I18n.tr("Disk incl. engines") + " " + totals.disk.toFixed(2) + " G"
                 }
             }
         }

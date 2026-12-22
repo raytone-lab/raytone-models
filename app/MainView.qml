@@ -32,6 +32,11 @@ Rectangle {
     }
     property var backend
     property int current: 0
+
+    function openRecipes() {
+        recipesView.showCatalog = false
+        view.current = 0
+    }
     readonly property bool compact: railWidth < 188
     color: Theme.background
     gradient: Gradient {
@@ -181,7 +186,10 @@ Rectangle {
                                     current: view.current === entry.index
                                     onHoveredChanged: hoverHighlight.track(this)
                                     icon: Theme.icon(entry.modelData.icon)
-                                    onClicked: view.current = entry.index
+                                    onClicked: {
+                                        if (entry.index === 0) view.openRecipes()
+                                        else view.current = entry.index
+                                    }
                                     onActiveFocusChanged: if (activeFocus) {
                                         const bottom = entry.y + entry.height
                                         navScroll.contentY = Math.max(0, Math.min(entry.y, Math.max(navScroll.contentY, bottom - navScroll.height)))
@@ -246,20 +254,20 @@ Rectangle {
                     RecipesPage { backend: view.backend; onScenesRequested: recipesView.showCatalog = false }
                 }
             }
-            ModelsPage { backend: view.backend; responses: chatPage.responseByModel; onDiscoverRequested: view.current = 2; onRecipesRequested: { recipesView.showCatalog = true; view.current = 0 } }
+            ModelsPage { backend: view.backend; responses: chatPage.responseByModel; onDiscoverRequested: view.current = 2; onRecipesRequested: view.openRecipes() }
             DiscoverPage { backend: view.backend }
             PageScroll {
                 id: runningScroll
                 ScrollBar.vertical: RScrollBar {}
                 RunningPage {
-                    onRecipesRequested: { recipesView.showCatalog = true; view.current = 0 }
+                    onRecipesRequested: view.openRecipes()
                     onModelsRequested: view.current = 1
                     backend: view.backend
                     width: runningScroll.width - 12
                     height: Math.max(implicitHeight, runningScroll.height)
                 }
             }
-            ChatPage { id: chatPage; backend: view.backend; onRecipesRequested: { recipesView.showCatalog = true; view.current = 0 } onModelsRequested: view.current = 1 }
+            ChatPage { id: chatPage; backend: view.backend; onRecipesRequested: view.openRecipes(); onModelsRequested: view.current = 1 }
             AgentsPage { backend: view.backend }
             PageScroll {
                 id: enginesScroll

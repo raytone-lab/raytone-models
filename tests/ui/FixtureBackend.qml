@@ -79,29 +79,34 @@ Item {
     function installUpdate(version) {}
     function refresh() {}
     readonly property bool previewEnabled: dataDir === ""
+    readonly property var sceneModels: ({
+        qwen: {name:"Qwen3.8-27B", role:"chat", engine:"TensorFold", size:22.2},
+        image: {name:"Z-Image-Turbo", role:"image", engine:"ComfyUI", size:9.8},
+        voice: {name:"SenseVoice-Small", role:"asr", engine:"FunASR", size:0.9},
+        kokoro: {name:"Kokoro-82M", role:"tts", engine:"native", size:0.3},
+        ocr: {name:"PP-OCRv6", role:"ocr", engine:"ONNX", size:0.03},
+        embedding: {name:"EmbeddingGemma-2", role:"embedding", engine:"transformers", size:1.4, repo:"google/embeddinggemma-2"},
+        rerank: {name:"BGE-Reranker-v2-M3", role:"rerank", engine:"vLLM", size:2.2},
+        music: {name:"ACE-Step 1.5", role:"music", engine:"acestep", repo:"AceStep/Ace-Step1.5"},
+        daily: {name:"Qwen4-35B-A3B · PLE-SSD", role:"chat", engine:"sglang", size:44.5},
+        code: {name:"NemoChonk-Nano-95B-A7B", role:"coder"},
+        video: {name:"MiniMax-H3", role:"video", engine:"ComfyUI", size:40.6, repo:"Comfy-Org/MiniMax-H3"},
+        muse: {name:"Muse-Glimmer 1.5-30B", role:"chat"}
+    })
     readonly property var sceneProfiles: [
-        {id:"all", title:"All-round", tint:"#348cf5", limit:80, parts:[
-            ["Qwen3.8-27B", "chat", "TensorFold", 48.2, 22.2],
-            ["Z-Image-Turbo", "image", "ComfyUI", 46.2, 9.8],
-            ["SenseVoice-Small", "asr", "FunASR", 3, 0.9],
-            ["Kokoro-82M", "tts", "native", 2.5, 0.3]]},
-        {id:"daily", title:"Daily driver", tint:"#19b79f", parts:[
-            ["Qwen4-35B-A3B · PLE-SSD", "chat", "sglang", 85.2, 44.5]]},
-        {id:"code", title:"Coding", tint:"#9474ee", exclusive:true, os:13.5, parts:[
-            ["Qwen Flash Next", "coder", "TensorFold", 106, 98.7]]},
-        {id:"media", title:"Multimedia creation", tint:"#f17b60", parts:[
-            ["Z-Image-Turbo", "image", "ComfyUI", 24, 9.8],
-            ["ACE Music v1 Flash", "music", "acemusic", 9.9, 9.8],
-            ["MiniMax-H3", "video", "ComfyUI", 65, 40.6, "Comfy-Org/MiniMax-H3"]]},
-        {id:"kb", title:"Knowledge base", tint:"#54b6d8", parts:[
-            ["Qwen4-35B-A3B · PLE-SSD", "chat", "sglang", 85.2, 44.5],
-            ["EmbeddingGemma-2", "embedding", "transformers", 3.1, 1.4, "google/embeddinggemma-2"],
-            ["BGE-Reranker-v2-M3", "rerank", "vLLM", 2.2, 2.2],
-            ["PP-OCRv6", "ocr", "ONNX", 5.4, 0.03]]}
+        {id:"all", title:"All-round", tint:"#348cf5", memory:99.00, disk:115.31,
+            parts:[sceneModels.qwen, sceneModels.image, sceneModels.voice, sceneModels.kokoro,
+                   sceneModels.ocr, sceneModels.embedding, sceneModels.rerank, sceneModels.music]},
+        {id:"daily", title:"Daily driver", tint:"#19b79f", memory:88.90, disk:99.30, parts:[sceneModels.daily]},
+        {id:"code", title:"Coding", tint:"#9474ee", memory:88.70, disk:137.40, exclusive:true, parts:[sceneModels.code]},
+        {id:"media", title:"Multimedia creation", tint:"#f17b60", memory:89.00, disk:87.50, parts:[sceneModels.image, sceneModels.video]},
+        {id:"kb", title:"Knowledge base", tint:"#54b6d8", memory:60.70, disk:83.23,
+            parts:[sceneModels.muse, sceneModels.embedding, sceneModels.rerank, sceneModels.ocr]}
     ]
+    readonly property var sceneTotals: ({count:Object.keys(sceneModels).length, memory:389.80, disk:472.21})
     readonly property var activeProfile: sceneProfiles.find(profile => profile.parts.every(part =>
         instances.some(item => item.recipeId === profile.id && item.repo === profileRepo(part) && item.ready))) || null
-    function profileRepo(part) { return part[5] || "preview/" + part[0].replace(/ /g, "-") }
+    function profileRepo(part) { return part.repo || "preview/" + part.name.replace(/ /g, "-") }
     property var pendingProfile: null
     property double profileStartedAt: 0
     property int profileElapsedMs: 0
@@ -139,7 +144,7 @@ Item {
         instances = remaining.concat(selected.map((model,index) => {
             while (remaining.some(item => item.port === port)) port++
             return Object.assign({}, model, {id:model.repo, port:port++, recipeId:id, ready:true,
-                memoryGiB:profile.parts[index][3], accelerated_steps:[2,4]})
+                served_name:profile.parts[index].name, accelerated_steps:[2,4]})
         }))
         syncScene()
     }
@@ -197,7 +202,7 @@ Item {
         for (const profile of sceneProfiles) for (const part of profile.parts) {
             const repo = profileRepo(part)
             if (!library.some(item => item.repo === repo))
-                library.push(makeModel({model:{repo}, role:part[1], engine:part[2], served_name:part[0]},part[4]))
+                library.push(makeModel({model:{repo}, role:part.role, engine:part.engine || "—", served_name:part.name},part.size ?? 0))
         }
         inventory = library.sort((left,right) => left.served_name.localeCompare(right.served_name))
         models = full ? inventory.slice() : []
@@ -311,7 +316,8 @@ Item {
     function sample() {
         tick++
         const load = instances.length ? Math.round(28 + 18 * Math.sin(tick / 3) + 5 * Math.sin(tick)) : 1
-        const used = Math.min(120.22, (activeProfile?.os ?? 8) + instances.reduce((sum,item) => sum + (item.memoryGiB ?? Math.min(48,item.size / 1073741824 + 1.75)),0))
+        const other = instances.filter(item => !activeProfile || item.recipeId !== activeProfile.id)
+        const used = Math.min(120.22, 8 + (activeProfile?.memory ?? 0) + other.reduce((sum,item) => sum + Math.min(48,item.size / 1073741824 + 1.75),0))
         previousStats = stats
         stats = {time:Date.now()/1000, video_sizes:["480p", "768p"], memory:{total:120.22*1073741824,available:(120.22-used)*1073741824},
             gpu:{busy:load,temperature:37+load/5,watts:8+load/2}, instances:instances.map(item => {

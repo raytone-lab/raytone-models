@@ -13,7 +13,6 @@ ColumnLayout {
     required property bool openAbove
     property bool shared: false
     property var capabilities: null
-    signal recipesRequested()
     signal optionsEdited()
     signal submitted(string prompt, string summary)
     signal updated(string status, string path, bool failed)
@@ -166,19 +165,6 @@ ColumnLayout {
             visible: panel.stepChoices.length > 1
             model: panel.stepChoices.map(n => I18n.tr("%1 steps", n))
         }
-    }
-    RowLayout {
-        visible: !panel.autoSteps
-        Text {
-            Layout.fillWidth: true
-            wrapMode: Text.Wrap
-            color: Theme.muted
-            font.family: Theme.font
-            font.pixelSize: Theme.sizeControl
-            text: !panel.models.length ? I18n.tr("No video model is running. Start the MiniMax H3 recipe on Recipes; it takes a few minutes to load.")
-                : panel.models.length > 1 ? I18n.tr("Several video models are running. Keep one active to generate.") : I18n.tr("No acceleration mode is available for this model.")
-        }
-        RButton { text: I18n.tr("Recipes"); onClicked: panel.recipesRequested() }
     }
     Popup {
         id: recent
