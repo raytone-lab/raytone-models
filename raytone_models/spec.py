@@ -50,8 +50,16 @@ def _gguf_file(v):
     return isinstance(v, str) and len(v) <= 255 and bool(GGUF_FILE_RE.fullmatch(v))
 
 
+REL_PATH_RE = re.compile(r"^[A-Za-z0-9_][A-Za-z0-9_.-]*(/[A-Za-z0-9_][A-Za-z0-9_.-]*)*$")
+
+
+def _rel_path(v):
+    # a file or directory inside the model's snapshot: no "..", never an option
+    return isinstance(v, str) and len(v) <= 255 and bool(REL_PATH_RE.fullmatch(v))
+
+
 def _draft_path(v):
-    # a draft is a snapshot inside the store the container mounts at /hf
+    # the one path an engine takes: a snapshot inside the store the container mounts at /hf
     return isinstance(v, str) and v.startswith("/hf/hub/") and bool(SNAPSHOT_RE.fullmatch(v[len("/hf/hub/"):]))
 
 
@@ -127,7 +135,8 @@ ENGINES = {
                 "MAX_JOBS": re.compile(r"[1-9][0-9]?"), "FLASHINFER_NVCC_THREADS": re.compile(r"[1-9][0-9]?")},
     },
     "sglang": {
-        "images": ("nvcr.io/nvidia/sglang", "lmsysorg/sglang", "docker.m.daocloud.io/lmsysorg/sglang"),
+        "images": ("nvcr.io/nvidia/sglang", "lmsysorg/sglang",
+                  "docker.m.daocloud.io/lmsysorg/sglang", "raytone/sglang-*"),  # 50-relay digest pull; raytone/sglang-* = local builds (muse15)
         "args": {
             "mem-fraction-static": _float(0.05, 0.95),
             "context-length": _int(512, 4_194_304),
@@ -138,10 +147,10 @@ ENGINES = {
             "kv-cache-dtype": _choice("auto", "fp8_e4m3", "fp8_e5m2", "bf16", "bfloat16"),
             "mamba-ssm-dtype": _choice("float16", "bfloat16", "float32"),
             "max-mamba-cache-size": _int(1, 1024),
-            # Spark Qwen4 uses a sparse PLE file in the per-instance cache.
-            # The signed kit only needs this fixed container directory.
+            # Qwen4-35B-A3B line (GB10/N1X measured)
+            "no-ple-offload-embedding": _flag,
             "ple-offload-embedding": _flag,
-            "ple-offload-backend": _choice("file", "pinned"),
+            "ple-offload-backend": _choice("pinned", "file"),
             "ple-offload-dir": _choice("/cache/ple"),
             "qsa-indexer-dtype": _choice("auto", "bfloat16", "fp8_e4m3"),
             "linear-attn-prefill-backend": _choice("triton", "flashinfer", "cutedsl"),
@@ -164,20 +173,23 @@ ENGINES = {
             "linear-replayssm-cache-len": _int(1, 1024),
             "speculative-algorithm": _choice("DSPARK", "NEXTN", "EAGLE", "EAGLE3", "DFLASH"),
             "speculative-draft-model-path": _draft_path,
+            "speculative-draft-model-quantization": _choice("modelopt_fp4", "modelopt_fp8", "modelopt_mixed", "modelopt", "fp8", "mxfp8"),
             "speculative-dspark-block-size": _int(1, 64),
-            "speculative-dflash-block-size": _int(1, 64),
-            "speculative-use-block-verification": _flag,
-            "speculative-draft-kv-cache-dtype": _choice("auto", "fp8_e5m2", "fp8_e4m3", "bf16", "bfloat16"),
             "speculative-num-steps": _int(1, 64),
             "speculative-eagle-topk": _int(1, 64),
             "speculative-num-draft-tokens": _int(1, 64),
+            "speculative-dflash-block-size": _int(1, 64),
+            "speculative-use-block-verification": _flag,
+            "speculative-draft-kv-cache-dtype": _choice("auto", "fp8_e5m2", "fp8_e4m3", "bf16", "bfloat16"),
         },
         "env": {"SGLANG_ENABLE_SPEC_V2": _BIT, "SGLANG_ALLOW_OVERWRITE_LONGER_CONTEXT_LEN": _BIT,
                 "SGLANG_JIT_DEEPGEMM_PRECOMPILE": _BIT, "FLASHINFER_DISABLE_VERSION_CHECK": _BIT,
+                # GB10/N1X sm_121 arch pins for flashinfer CuTe-DSL / torch JIT
                 "CUTE_DSL_ARCH": re.compile(r"sm_121a?"),
                 "TORCH_CUDA_ARCH_LIST": re.compile(r"12\.1a?"),
                 "FLASHINFER_CUDA_ARCH_LIST": re.compile(r"12\.1a?"),
-                "SGLANG_QWEN4_PLE_FILE_RSS_BUDGET_GB": re.compile(r"([1-9]|[1-5][0-9]|6[0-4])")},
+                "SGLANG_QWEN4_PLE_FILE_RSS_BUDGET_GB": re.compile(r"([1-9]|[1-5][0-9]|6[0-4])"),
+                "RAYTONE_LOAD_THREADS": re.compile(r"([1-9]|[1-5][0-9]|6[0-4])")},
     },
     # GGUF models; llama.cpp built on this machine with CUDA 13.0 for sm_110 (engines/llamacpp)
     "llamacpp": {
@@ -250,6 +262,113 @@ ENGINES = {
             "ACE_DEVICE": _choice("cuda:0", "cpu"),
         },
     },
+    # Music (YuE2-3B: semantic LM + NAR + VAE) and text-to-image (MOSS-Image-SFT:
+    # 5B DiT + Qwen3.5-9B TE + FLUX.2 VAE). One locally built image runs both servers (media).
+    "yue2": {
+        "images": ("raytone/media",),
+        "local": True,
+        "args": {},
+        "env": {},
+    },
+    "moss": {
+        "images": ("raytone/media",),
+        "local": True,
+        "args": {},
+        "env": {},
+    },
+    # TensorFold native (GLM-5.3-Flash EXL3 + DFlash2 drafter), image built on this machine.
+    # The server is the image's own binary; TF_* variables are the engine's switches.
+    "tensorfold": {
+        "images": ("raytone/tensorfold-glm53",),
+        "local": True,
+        "args": {
+            "context": _int(512, 1_048_576),
+            "parallel": _int(1, 64),
+            "max-tokens": _int(512, 1_048_576),
+            "kv-cache": _choice("fp8", "bf16"),
+            "drafter-bits": _int(0, 8),
+            "prompt-cache-gib": _float(0.0, 64.0),
+            "reasoning-effort": _choice("low", "medium", "high", "xhigh"),
+            "thinking": _flag,
+            "drafter": _draft_path,
+        },
+        "env": {
+            "TF_GLM_RANK": re.compile(r"^[0-9]{1,2}$"),
+            "TF_GLM_WORLD": re.compile(r"^[0-9]{1,2}$"),
+            "TF_CUDA_DEVICE": re.compile(r"^[0-9]{1,2}$"),
+            "TF_KV_PAGES": re.compile(r"^(on|off)$"),
+            "TF_KV_SHARE": re.compile(r"^[0-9]{1,2}$"),
+            "TF_GLM_L2PF": re.compile(r"^[01]$"),
+            "TF_GLM_L2PF_SITES": re.compile(r"^[a-z]{1,8}$"),
+            "TF_GLM_ABSORB_MMA": re.compile(r"^[01]$"),
+            "TF_GLM_DENSE_BITS": re.compile(r"^(bf16|8|6|4)$"),
+            "TF_GLM_HEAD_BITS": re.compile(r"^(bf16|8|6|4)$"),
+            "TF_GLM_CLEAR_THINKING": re.compile(r"^[01]$"),
+            "TF_GLM_CE_EXCHANGE": re.compile(r"^[01]$"),
+            "TF_GLM_W8A8": re.compile(r"^[01]$"),
+            "TF_GLM_HOST_CACHE_GIB": re.compile(r"^[0-9]{1,3}$"),
+            "TF_GLM_DFLASH2_LOG": re.compile(r"^[01]$"),
+            "TENSORFOLD_MEMORY_RESERVE_GIB": re.compile(r"^[0-9]{1,2}(\.[0-9])?$"),
+            "TENSORFOLD_PREFILL_SHARE": re.compile(r"^(0(\.[0-9]{1,3})?|1(\.0{1,3})?)$"),
+            "TENSORFOLD_NO_UPDATE_CHECK": re.compile(r"^[01]$"),
+            "TENSORFOLD_NO_LIVE": re.compile(r"^[01]$"),
+            "TF_ROCE": re.compile(r"^[01]$"),
+            "CUDA_DEVICE_ORDER": re.compile(r"^PCI_BUS_ID$"),
+            "TF_EXTRA_EOS": re.compile(r"^[<][|][A-Za-z0-9_]+[|][>]$"),
+        },
+    },
+    # TensorFold native for DeepSeek-V4.1-Flash-1214 (Mia-AiLab One-DGX-Spark EXL3 mul1 1.55bpw),
+    # image built on this machine from Mia's recipe (tensorfold-dsv41). The snapshot carries the
+    # packed Engram tables (engram/) and Triton/RoPE assets (tf-assets/) beside the weights.
+    "tensorfold-dsv41": {
+        "images": ("raytone/tensorfold-dsv41",),
+        "local": True,
+        "args": {
+            "context": _int(512, 1_048_576),
+            "parallel": _int(1, 16),
+            "max-tokens": _int(512, 1_048_576),
+            "reasoning-effort": _choice("low", "medium", "high", "xhigh", "max"),
+            "no-thinking": _flag,
+            "no-drafts": _flag,
+        },
+        "env": {},
+    },
+    # Qwen-Image-2.1-Turbo (diffusers, 8-step turbo) served by raytone/qwenimage, built on this machine.
+    "qwenimage": {
+        "images": ("raytone/qwenimage",),
+        "local": True,
+        "args": {},
+        "env": {
+            "QWENIMG_STEPS": re.compile(r"^[1-9][0-9]?$"),
+            "QWENIMG_CFG": re.compile(r"^[0-9](\.[0-9]{1,2})?$"),
+            "QWENIMG_PORT": re.compile(r"^[1-9][0-9]{1,4}$"),
+            "QWENIMG_COMPILE": re.compile(r"^[01]$"),
+        },
+    },
+    # YoungAi ds4-server (DeepSeek-V4.1-Flash vq8sh14 GGUF + Engram + DSpark MTP), image built
+    # on this machine (nvcr.io/nvidia/cuda 13.3 + the patched ds4-server). The paths are relative
+    # to the model snapshot; DS4_* variables are the engine's switches.
+    "ds4": {
+        "images": ("raytone/ds4",),
+        "local": True,
+        "requires": ("model-file",),
+        "args": {
+            "model-file": _gguf_file,
+            "vision-gguf": _gguf_file,
+            "zchain": _rel_path,
+            "engram-dir": _rel_path,
+            "posttrain": _rel_path,
+            "mem-budget-mb": _int(4000, 120000),
+            "no-dspark": _flag,
+            "v41-prof": _flag,
+        },
+        "env": {
+            "DS4_VQ_PINNED": re.compile(r"^[01]$"),
+            "DS4_AVAIL_FLOOR_GB": re.compile(r"^[0-9]{1,2}(\.[0-9])?$"),
+            "DS4_VQ_FLAT": re.compile(r"^[01]$"),
+        },
+    },
+
 }
 
 FIELDS = ("id", "engine", "image", "model", "served_name", "port", "args", "env", "memory_gib", "role")
@@ -331,6 +450,9 @@ def load(data):
             raise SpecError(f"args: {k!r} is required by {d['engine']}")
     for k, v in d["env"].items():
         allowed = engine["env"].get(k)
-        if allowed is None or not isinstance(v, str) or not allowed.fullmatch(v) or ".." in v:
+        # engine env values are either compiled regexes (vllm) or predicate callables (sglang _choice/_BIT)
+        ok = (allowed is not None and isinstance(v, str) and ".." not in v and
+              (allowed(v) if callable(allowed) else bool(allowed.fullmatch(v))))
+        if not ok:
             raise SpecError(f"env: {k!r} is not allowed or has a bad value")
     return Spec(**{k: d[k] for k in FIELDS})

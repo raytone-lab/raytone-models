@@ -127,6 +127,11 @@ def start(text, *, store, run_dir=RUN_DIR, cache=CACHE, systemctl=_systemctl, en
     mine.mkdir(exist_ok=True, mode=0o700)
     os.chmod(mine, 0o700)
     chown(mine, uid, gid)
+    if s.engine == "tensorfold-dsv41":
+        for sub in ("prepared", "sessions"):
+            d = mine / sub
+            d.mkdir(exist_ok=True, mode=0o700)
+            chown(d, uid, gid)
     unit = f"raytone-engine@{s.id}.service"
     if s.id in registered:
         # `systemctl start` leaves a running unit as it is: stop the old instance first
