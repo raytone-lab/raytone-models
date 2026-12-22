@@ -1,3 +1,4 @@
+import {bluetoothPage} from './bluetooth.js';
 import { askConfirmation } from './common.js';
 import {
   $,
@@ -44,6 +45,7 @@ const panels = [
   'plans',
   'catalog',
   'playground',
+  'bluetooth',
   'net',
   'system',
   'desktop',
@@ -124,7 +126,7 @@ function navigate(next) {
   clearSecrets();
   if (
     !owner() &&
-    ['net', 'desktop', 'maintenance', 'access', 'team'].includes(next)
+    ['bluetooth', 'net', 'desktop', 'maintenance', 'access', 'team'].includes(next)
   )
     next = 'system';
   if (next === 'team' && $('team-link').hidden) next = 'system';
@@ -145,6 +147,7 @@ function navigate(next) {
       profile: 'home',
       plans: 'home',
       desktop: 'system',
+      bluetooth: 'system',
       net: 'system',
       team: 'system',
       access: 'system',
@@ -169,6 +172,7 @@ function navigate(next) {
   notice('');
   window.scrollTo(0, 0);
   if (next === 'plans') openPlans(previous).catch(notice);
+  bluetoothPage(owner()?next:'');
   if (next === 'net') openNetwork(true).catch(notice);
   if (next === 'system' && owner()) refreshNetworkLabel();
   if (next === 'team') openTeam(state.scenes).catch(notice);
@@ -273,6 +277,7 @@ function route() {
     navigate(
       {
         models: 'catalog',
+        bluetooth: 'bluetooth',
         net: 'net',
         network: 'net',
         system: 'system',

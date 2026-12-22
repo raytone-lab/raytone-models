@@ -392,3 +392,16 @@ body:has(#connect-panel:not([hidden])) main{padding-block:0}
 #home .load-line output span{display:flex;color:white}
 .load-line output i{font-style:normal;font-size:14px}
 @media(prefers-reduced-motion:no-preference){.load-line output .roll{animation:recipeRoll .145s cubic-bezier(.3,.15,.3,1)}}
+#system .menu[href="#bluetooth"] span{flex:1;min-width:0}
+#bt-info{font-size:14px;line-height:1.65;color:var(--muted);margin:16px 0 24px;overflow-wrap:anywhere}
+#bt-info strong{display:block;color:var(--ink);font-size:32px;letter-spacing:.18em;text-align:center;margin:18px 0;font-variant-numeric:tabular-nums}
+#bluetooth h2{font-size:13px;color:var(--muted);margin:20px 2px 10px;font-weight:500}
+.bt-group{background:var(--paper);border:1px solid var(--line);border-radius:16px;padding:0 16px}
+.bt-row{display:flex;align-items:center;gap:12px;min-height:76px}
+.bt-row+.bt-row{border-top:1px solid var(--line)}
+.bt-row>div{flex:1;min-width:0;overflow-wrap:anywhere}
+.bt-row b,.bt-row small{display:block;font-size:15px;line-height:1.5}
+.bt-row small{font-size:12px;color:var(--muted)}
+.bt-row .ready{color:var(--positive)}
+.bt-row svg{width:22px;height:22px;fill:none;stroke:currentColor}
+#bluetooth .bt-row button{background:var(--wash);color:var(--ink);min-height:44px;width:auto;padding:0 16px;border:0;border-radius:24px;font-size:14px;margin:0}

@@ -1,3 +1,4 @@
+import {bluetooth} from './bluetooth.mjs';
 import {promisify} from 'node:util';
 import {execFile} from 'node:child_process';
 import {spawn} from 'node:child_process';
@@ -82,6 +83,9 @@ const server=createServer(async(req,res)=>{
  if(req.headers.host===host && req.url===entry && req.method==='GET')return res.writeHead(303,{'Set-Cookie':cookie+'; HttpOnly; SameSite=Lax; Path=/; Max-Age=28800',Location:'/remote#connect-auto'}).end();
  if(!authorized(req))return res.writeHead(403).end('请扫描设备二维码');
  const path=req.url.split('?')[0];
+ if(direct && path==='/api/bluetooth'){
+  try{return await bluetooth(req,res,origin)}catch{return res.writeHead(400).end('请刷新蓝牙设备列表')}
+ }
  if(path.startsWith('/media/')&&req.method==='GET'){
   try{
    const file=videos.get(path.slice(7));

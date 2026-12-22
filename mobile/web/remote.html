@@ -373,6 +373,12 @@
           </form>
           <dialog id="chat-sheet" aria-labelledby="sheet-title"><div><strong id="sheet-title" tabindex="-1" autofocus></strong></div><section id="sheet-body"></section></dialog>
         </section>
+        <section id="bluetooth" hidden>
+          <a class="back" href="#system">‹　设备</a>
+          <div class="heading"><h1>盒子蓝牙</h1><button id="bt-scan">搜索</button></div>
+          <div id="bt-info" role="status"></div>
+          <div id="bt-devices"></div>
+        </section>
         <section id="net" hidden>
           <a class="back" href="#system">‹　设备</a>
           <div class="heading">
@@ -441,6 +447,7 @@
           </div>
           <div class="device-group" data-owner>
             <a class="menu settings-link" data-symbol="wifi" href="#net"><span><b>设置盒子 Wi-Fi</b><small id="wifi-caption">查看网络状态</small></span><small id="device-wifi-status" class="connection-result" role="status" hidden></small><i>›</i></a>
+            <a class="menu settings-link" data-symbol="bluetooth" href="#bluetooth"><span><b>盒子蓝牙</b><small id="bt-caption">连接键盘和鼠标</small></span><i>›</i></a>
           </div>
           <div class="device-group">
             <button class="menu" id="pair-scan" data-symbol="ocr"><span><b>连接其他盒子</b><small>扫描同一局域网内的设备码</small></span><i>›</i></button>
