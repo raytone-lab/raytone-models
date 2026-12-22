@@ -1,0 +1,44 @@
+{
+  "schema": 1,
+  "id": "qwen38-27b-coder",
+  "title": "Qwen3.8-27B",
+  "platforms": [
+    "spark-n1x"
+  ],
+  "requires": {
+    "memory_gib": 37,
+    "disk_gib": 25
+  },
+  "components": [
+    {
+      "role": "chat",
+      "served_name": "qwen3.8-27b",
+      "model": {
+        "repo": "RadixArk/Qwen3.8-27B-NVFP4-BF16-LMHead",
+        "revision": "009632fef96dd349150baa780c984e62e70e91fe"
+      },
+      "engine": "vllm",
+      "image": "raytone/vllm-qwen-multimodal@local",
+      "args": {
+        "gpu-memory-utilization": 0.29,
+        "max-model-len": 32768,
+        "enable-prefix-caching": true,
+        "enable-auto-tool-choice": true,
+        "tool-call-parser": "qwen3_coder",
+        "reasoning-parser": "qwen3",
+        "speculative-config": {
+          "method": "mtp",
+          "num_speculative_tokens": 3
+        },
+        "max-num-seqs": 2,
+        "max-num-batched-tokens": 4096,
+        "enforce-eager": true
+      },
+      "env": {}
+    }
+  ],
+  "agents": {
+    "default_model": "qwen3.8-27b"
+  },
+  "source": "RadixArk/Qwen3.8-27B-NVFP4-BF16-LMHead"
+}

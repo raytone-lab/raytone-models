@@ -16,6 +16,7 @@ class ScenesTest(unittest.TestCase):
         self.folder = Path(temp.name)
         self.env = SimpleNamespace(registry=self.folder, engines={}, hf_home=self.folder, probe=Mock(return_value=True),
                                    helper=Mock(side_effect=self.helper), meminfo=lambda: {"available": 120 << 30})
+        self.enterContext(patch.object(scenes, "PROFILES", scenes.profiles(False)))
         self.ids = scenes.PROFILES["media"][2]
         self.signed = {key: SimpleNamespace(id=key, memory_gib=20, components=[
             SimpleNamespace(served_name=key, engine="comfyui", role="image")]) for key in self.ids}

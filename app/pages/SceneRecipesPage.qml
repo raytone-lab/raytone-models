@@ -219,7 +219,8 @@ ColumnLayout {
                 }
             }
             DialogText {
-                visible: page.selectedId === "kb"
+                visible: !page.preview && page.selectedId === "kb" && !!confirmScene.choice
+                    && !confirmScene.choice.parts.some(part => part[1] === "ocr" || part[1] === "rerank")
                 text: I18n.tr("Includes chat and embeddings only. OCR and reranking are not configured.")
             }
             DialogText {

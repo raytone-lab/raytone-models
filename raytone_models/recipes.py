@@ -8,11 +8,12 @@ pinned image, and arguments that pass the same checks as any spec.
 import dataclasses
 import fnmatch
 import json
+import math
 import pathlib
 import re
 import subprocess
 
-from . import spec as spec_mod, store
+from . import delivery, spec as spec_mod, store
 
 NAMESPACE = "raytone-recipe"
 SIGNER = "recipes@raytone.ai"
@@ -58,7 +59,7 @@ class Recipe:
     title: str
     description: str
     platforms: tuple
-    memory_gib: int
+    memory_gib: float
     disk_gib: int
     source: str
     components: tuple
@@ -130,8 +131,13 @@ def load(data):
             raise RecipeError(f"{k} must be a {t.__name__}")
     if not all(isinstance(p, str) for p in data["platforms"]):
         raise RecipeError("platforms are strings")
-    if not all(isinstance(v, int) and not isinstance(v, bool) for v in data["requires"].values()):
-        raise RecipeError("requires holds whole numbers")
+    # Planning estimates can include tenths of a GiB. Container caps are still whole GiB.
+    for key, value in data["requires"].items():
+        if key == "memory_gib" and type(value) is float and math.isfinite(value) and value > 0:
+            if value == round(value, 1):
+                continue
+        if type(value) is not int:
+            raise RecipeError("requires holds whole numbers except memory_gib (one decimal place)")
     if not ID_RE.fullmatch(str(data["id"])):
         raise RecipeError("id: lowercase letters, digits and dashes")
     comps = tuple(_component(c) for c in data.get("components") or [])
@@ -148,7 +154,7 @@ def load(data):
     if default not in names:
         raise RecipeError("agents.default_model must be one of the components")
     return Recipe(data["id"], str(data["title"]), str(data.get("description", "")), tuple(data["platforms"]),
-                  int(req.get("memory_gib", 0)), int(req.get("disk_gib", 0)), str(data.get("source", "")),
+                  req.get("memory_gib", 0), int(req.get("disk_gib", 0)), str(data.get("source", "")),
                   comps, default)
 
 
@@ -168,7 +174,9 @@ def read(path, allowed_signers=ALLOWED_SIGNERS):
     path = pathlib.Path(path)
     data = path.read_bytes()
     # Device-supplied keys apply only to recipes installed in the system directory.
-    if path.parent in (SYSTEM_DIR, KIT_DIR) and allowed_signers == ALLOWED_SIGNERS:
+    if path.parent == delivery.DIRECTORY and allowed_signers == ALLOWED_SIGNERS:
+        allowed_signers = delivery.DIRECTORY / "system_recipe_signers"
+    elif path.parent in (SYSTEM_DIR, KIT_DIR) and allowed_signers == ALLOWED_SIGNERS:
         allowed_signers = ALLOWED_SIGNERS.with_name("system_recipe_signers")
     verify(data, str(path) + ".sig", allowed_signers, name=path.name)
     try:
@@ -291,13 +299,25 @@ def fetch_commands(recipe):
     return cmds
 
 
-def available(dirs=(KIT_DIR, SYSTEM_DIR), allowed_signers=ALLOWED_SIGNERS):
+def default_dirs(*extra):
+    # An incomplete delivery must report missing components, never fall back to a stock variant.
+    if delivery.DIRECTORY.is_dir():
+        return [delivery.DIRECTORY]
+    return [KIT_DIR, SYSTEM_DIR, *extra]
+
+
+def available(dirs=None, allowed_signers=ALLOWED_SIGNERS):
     """Every signed recipe found, and why the others were left out."""
     good, bad = {}, []
-    for d in dirs:
+    for d in (default_dirs() if dirs is None else dirs):
         for f in sorted(pathlib.Path(d).glob("*.json")):
             try:
                 recipe = read(f, allowed_signers)
+                if f.parent == delivery.DIRECTORY:
+                    if recipe.id not in delivery.IDS or recipe.id != f.stem or len(recipe.components) != 1:
+                        raise RecipeError("unexpected standard recipe")
+                    if not recipe.components[0].image.endswith("@local"):
+                        raise RecipeError("standard recipes require a registered local image")
                 # An ISO may already have installed this recipe in the legacy directory.
                 good.setdefault(recipe.id, recipe)
             except (RecipeError, OSError) as e:
