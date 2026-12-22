@@ -376,7 +376,7 @@ ColumnLayout {
                                 property real leadingSpace: (3 - numberText.length) * 10
                                 Behavior on leadingSpace { NumberAnimation { duration: 145; easing.type: Easing.OutCubic } }
                                 anchors.verticalCenter: parent.verticalCenter
-                                readonly property string numberText: String(Math.floor(sweep.phase * 100))
+                                readonly property string numberText: String(Math.floor(sweep.progress * 100))
                                 timeText: page.loading ? numberText.padStart(3, " ") : ""
                                 rollDuration: 145
                                 rollCurve: [0.3, 0.15, 0.3, 1, 1, 1]
@@ -402,7 +402,7 @@ ColumnLayout {
                                 radius: 1.5
                                 color: "#36ffffff"
                                 Rectangle {
-                                    width: parent.width * sweep.phase
+                                    width: parent.width * sweep.progress
                                     height: parent.height
                                     radius: parent.radius
                                     color: banner.tint
@@ -413,8 +413,15 @@ ColumnLayout {
                                 anchors.verticalCenter: parent.verticalCenter
                                 readonly property color glow: Qt.hsva(banner.tint.hsvHue, 0.85, 1, 1)
                                 readonly property color highlight: Qt.hsva(banner.tint.hsvHue, 0.43, 1, 1)
-                                property real phase: page.loading ? page.backend.profileProgress : 0
-                                Behavior on phase { enabled: page.loading; NumberAnimation { duration: 100 } }
+                                property real progress: page.loading ? page.backend.profileProgress : 0
+                                Behavior on progress { enabled: page.loading; NumberAnimation { duration: 180 } }
+                                property real travel: 0
+                                readonly property real phase: page.preview ? progress : travel
+                                NumberAnimation on travel {
+                                    running: !page.preview && page.loading && page.visible
+                                    from: 0; to: 1; duration: 1850; loops: Animation.Infinite
+                                    easing.type: Easing.InOutSine
+                                }
                                 readonly property real speed: Math.sin(phase * Math.PI)
                                 width: progressTrack.width * 0.24 * speed
                                 x: progressTrack.width * phase - width / 2

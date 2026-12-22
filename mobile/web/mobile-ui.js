@@ -23,6 +23,7 @@ const icons = {
   people:'M12 8a4 4 0 1 1-8 0 4 4 0 0 1 8 0M2 20a6 6 0 0 1 12 0M16 5a4 4 0 0 1 0 8M17 15q5 0 5 5',
   download:'M12 3V16M7 11L12 16 17 11M3 16V21H21V16', 
   home:'M3 3H10V10H3ZM14 3H21V10H14ZM3 14H10V21H3ZM14 14H21V21H14Z',
+  agents:'M12 2v4M5 6h14a2 2 0 0 1 2 2v10a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2V8a2 2 0 0 1 2-2ZM8 11v2m8-2v2m-6 3h4',
   catalog:'M12 2 2 7 12 12 22 7ZM2 12 12 17 22 12M2 17 12 22 22 17',
   history:'M3 12a9 9 0 1 0 3-6L3 9M3 4v5h5M12 7v5l4 2',
   playground:'M4 4H20V17H10L4 21ZM8 9H16M8 12H13',
@@ -323,7 +324,13 @@ export function beginRecipe(plan,stop,preview,elapsed=0){
   const timer=setInterval(tick,100);
   const dispose=sceneSweep(track,bar,value,plan.id,started,preview?(stop?duration:15000):0);
   pending={plan,stop};
-  return {duration,finish(){
+  return {duration,update(progress){
+    if(!stop && Number.isFinite(progress)){
+      value.textContent=Math.floor(progress*100)+'%';
+      bar.style.width=(progress*100)+'%';bar.style.marginLeft='0';
+      bar.dataset.measured='true';
+    }
+  },finish(){
     dispose();clearInterval(timer);pending=null;
     lockedNodes.forEach(n=>n.inert=false);
     $('scene-list').removeAttribute('aria-busy');
@@ -354,15 +361,15 @@ function sceneSweep(track,bar,value,id,start,duration){
   }
   function draw(now){
     const elapsed=Math.max(0,now-start);
-    const phase=duration?Math.min(1,elapsed/duration):(1-Math.cos(elapsed*Math.PI/1600))/2;
+    const phase=duration?Math.min(1,elapsed/duration):(1-Math.cos((elapsed%1850)*Math.PI/1850))/2;
     const pct=Math.floor(phase*100);
     if(duration && pct!==last){
       const prev=String(last).padStart(3),next=String(pct).padStart(3);
       digits.replaceChildren(...[...next].map((c,i)=>el('i',c,c!==prev[i]?'roll':'')));
       last=pct;
     }
-    bar.style.width=(duration?phase*100:Math.min(phase*100,26))+'%';
-    if(!duration)bar.style.marginLeft=Math.max(0,phase*100-26)+'%';
+    if(!bar.dataset.measured)bar.style.width=(duration?phase*100:Math.min(phase*100,26))+'%';
+    if(!duration&&!bar.dataset.measured)bar.style.marginLeft=Math.max(0,phase*100-26)+'%';
     if(!reduced && ctx){
       const width=track.getBoundingClientRect().width,ratio=Math.min(3,Math.max(2,devicePixelRatio));
       if(canvas.width!==Math.round((width+100)*ratio)){

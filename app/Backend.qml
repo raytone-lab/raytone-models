@@ -18,8 +18,11 @@ Item {
     property var sceneProfiles: []
     readonly property var activeProfile: sceneProfiles.find(p => p.registered &&
         p.parts.every(part => instances.some(i => i.ready && i.served_name === part[0]))) || null
-    readonly property var pendingProfile: busy.startsWith("scene:start:")
-        ? sceneProfiles.find(p => busy === "scene:start:" + p.id) || null : null
+    // A successful CLI return can precede readiness by several minutes.
+    readonly property var pendingProfile: busy.startsWith("scene:")
+        ? sceneProfiles.find(p => p.id === busy.split(":")[2]) || null
+        : sceneProfiles.find(p => p.registered && p.parts.length && p.parts.some(part =>
+            instances.some(i => i.served_name === part[0] && !i.ready))) || null
     readonly property real profileProgress: pendingProfile && pendingProfile.parts.length
         ? pendingProfile.parts.filter(part => instances.some(i => i.ready && i.served_name === part[0])).length / pendingProfile.parts.length : 0
     property int elapsedSeconds: 0

@@ -43,6 +43,19 @@ Rectangle {
                 if (q.page === "recipes") view.openRecipes()
                 else if (q.page === "models") view.current = 1
                 else if (q.page === "chat") view.current = 4
+                else if (q.page === "agents") view.current = 5
+            } else if (q.op === "agent") {
+                const error = mobileAgents.mobileRun(q.id, q.action)
+                if (error) return JSON.stringify({error})
+                view.current = 5
+            } else if (q.op === "scene") {
+                const plan = view.backend.sceneProfiles.find(p=>p.id===q.id)
+                if (!plan || view.backend.busy || view.backend.pendingProfile || chatPage.busy ||
+                    JSON.stringify(plan.parts)!==JSON.stringify(q.parts) ||
+                    (q.stop ? !plan.registered : plan.missing?.length || view.backend.instances.length))
+                    return JSON.stringify({error:"配方或运行状态已变化，请刷新"})
+                view.openRecipes()
+                view.backend.requestProfile(plan.id,q.stop)
             } else if (q.op === "layout") {
                 view.current = 1
                 mobileModels.listMode = q.listMode
@@ -51,7 +64,10 @@ Rectangle {
                 if (error) return JSON.stringify({error})
                 view.current = 4
             }
-            return JSON.stringify({page:["recipes","models","discover","running","chat"][view.current],
+            return JSON.stringify({page:["recipes","models","discover","running","chat","agents","engines"][view.current],
+                agents:mobileAgents.mobileRows(),sceneLoad:view.backend.pendingProfile ? {
+                    id:view.backend.pendingProfile.id,progress:view.backend.profileProgress,
+                    elapsed:view.backend.elapsedSeconds,stop:view.backend.busy.startsWith("scene:stop:")} : null,
                 listMode:mobileModels.listMode,chat:chatPage.mobileSnapshot()})
         }
     }
@@ -290,7 +306,7 @@ Rectangle {
                 }
             }
             ChatPage { id: chatPage; backend: view.backend; onRecipesRequested: view.openRecipes(); onModelsRequested: view.current = 1 }
-            AgentsPage { backend: view.backend }
+            AgentsPage { id: mobileAgents; backend: view.backend }
             PageScroll {
                 id: enginesScroll
                 ScrollBar.vertical: RScrollBar {}

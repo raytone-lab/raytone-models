@@ -64,7 +64,7 @@ async function desktop(command){
  if(d.error)throw Error(d.error);
  if(!d.chat?.current)throw Error('桌面对话不可用');
  await projectVideos(d.chat);
- desktopData={desktopLinked:true,chatCommands:true,chat:d.chat,listMode:d.listMode,desktopPage:d.page};
+ desktopData={desktopLinked:true,chatCommands:true,chat:d.chat,listMode:d.listMode,desktopPage:d.page,agents:d.agents,sceneLoad:d.sceneLoad};
  Object.assign(routes['/api/state'],desktopData);
  return d;
 }
@@ -116,9 +116,12 @@ const server=createServer(async(req,res)=>{
    let raw='';for await(const chunk of req){raw+=chunk;if(raw.length>24000)throw Error('输入过长')}
    const q=JSON.parse(raw);
    const chat=path==='/api/chat/commands';
-   if(chat?!['new','mode','select','draft','send','stop','configure'].includes(q.op):!(q.op==='page'&&['recipes','models','chat'].includes(q.page)||q.op==='layout'&&typeof q.listMode==='boolean'))throw Error('无效操作');
+   if(chat?!['new','mode','select','draft','send','stop','configure'].includes(q.op):!(q.op==='page'&&['recipes','models','chat','agents'].includes(q.page)||q.op==='agent'&&['open','connect','revert'].includes(q.action)&&typeof q.id==='string'||q.op==='scene'&&typeof q.stop==='boolean'&&routes['/api/state'].plansV3.some(p=>p.native&&p.id===q.id&&JSON.stringify(p.parts)===JSON.stringify(q.parts))||q.op==='layout'&&typeof q.listMode==='boolean'))throw Error('无效操作');
    if(busy)throw Error('设备正在切换模型');
    const d=await desktop(chat?{op:'chat',command:q}:q);
+   if(q.op==='scene')setTimeout(()=>{
+     if(!busy&&!task)task=call(null).then(sync).then(broadcast).catch(()=>{}).finally(()=>task=null);
+   },1800);
    broadcast();return res.end(JSON.stringify(chat?{state:d.chat}:d));
   }catch(e){return res.writeHead(e.message==='会话已变化'?409:400).end(e.message)}
  }

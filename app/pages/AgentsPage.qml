@@ -16,6 +16,32 @@ ColumnLayout {
     readonly property bool changing: starting || stopping
     property var pendingActions: []
 
+    function mobileRows() {
+        return backend.agents.map(a => {
+            const workspace = a.id === "codesphere"
+            const managed = workspace && !!workspaceState
+            const pending = backend.busy === "agent:" + a.id || pendingActions.some(j=>j.key === "agent:" + a.id) || (workspace && changing)
+            const active = managed ? workspaceOn : a.connected === true
+            const toggle = managed ? workspaceOn || workspaceState === "inactive" : !a.web_only && a.connectable && typeof a.connected === "boolean"
+            const open = managed ? workspaceState === "active" : a.web_only || (active && (a.web || !!Logic.launchArgs(a.id)))
+            return {id:a.id,name:workspace ? "Raytone AI" : a.name,workspace,active,pending,
+                toggle:!!toggle,open:!!open,available:!!(a.connectable || a.web_only),supported:!!a.supported}
+        })
+    }
+    function mobileRun(id, action) {
+        const row = mobileRows().find(a=>a.id===id)
+        if (!row || row.pending || backend.busy) return "请等待桌面状态更新"
+        const item = backend.agents.find(a=>a.id===id)
+        if (action === "open" && row.open) {
+            if (row.workspace || item.web || item.web_only) backend.launchWeb(id)
+            else backend.launchAgent(Logic.launchArgs(id))
+        } else if (row.toggle && action === (row.active ? "revert" : "connect")) {
+            if (!row.workspace) submitAgent(id,action,row.name)
+            else if (row.active) backend.manageWorkspace(true)
+            else backend.launchWeb(id)
+        } else return "智能体状态已变化，请刷新"
+        return ""
+    }
     function submitAgent(id, operation, name) {
         const key = "agent:" + id
         if (backend.busy === key || pendingActions.some(job => job.key === key)) return
