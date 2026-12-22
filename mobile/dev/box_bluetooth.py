@@ -1,6 +1,8 @@
 """BlueZ keyboard/mouse operations for the local, authenticated mobile gateway."""
 import json
+import re
 import secrets
+import select
 import sys
 import time
 
@@ -24,6 +26,15 @@ def kind(props):
         return 'keyboard'
     if icon == 'input-mouse' or appearance == 0x3c2 or (peripheral and cod & 128 and (cod & 60) == 0):
         return 'mouse'
+    # Some LE peripherals advertise HID and a name but no Appearance or Class.
+    hid = any(str(u).lower() in ('00001812-0000-1000-8000-00805f9b34fb',
+                                '00001124-0000-1000-8000-00805f9b34fb') for u in props.get('UUIDs', []))
+    if hid and not (appearance or peripheral or icon.startswith('input-')):
+        name = str(props.get('Name', '')).casefold()
+        if re.search(r'keyboard|键盘|\bmx keys\b|\blogi(?:tech)? k\d{3}\b', name):
+            return 'keyboard'
+        if re.search(r'mouse|鼠标|trackball|\bmx (master|anywhere)\b|\blogi(?:tech)? m\d{3}\b', name):
+            return 'mouse'
     return None
 
 
@@ -111,9 +122,12 @@ def run(op, target):
         ad = interface(adapter, ADAPTER)
         ad.StartDiscovery()
         try:
-            for _ in range(10):
-                time.sleep(1)
+            deadline = time.monotonic() + 30
+            while time.monotonic() < deadline:
                 report()
+                if select.select([sys.stdin], [], [], 1)[0]:
+                    break  # Gateway closed the pipe to pair a device immediately.
+            report()
         finally:
             ad.StopDiscovery()
         return

@@ -47,16 +47,16 @@ function render(state,run){
   const info=$('bt-info'),list=$('bt-devices');
   const target=devices.find(d=>d.id===state.target);
   list.replaceChildren();
-  const nearby=devices.filter(d=>!d.connected&&!d.paired).length;
+  const nearby=devices.filter(d=>!d.connected&&!d.paired&&!d.stale).length;
   const connected=devices.filter(d=>d.connected).length;
   const panel=$('bt-panel');
   panel.dataset.busy=busy||'';
   panel.classList.toggle('compact',devices.length>0&&!code);
   const heading=error?'操作未完成':code?'输入配对码':busy==='connect'?'正在连接':busy==='disconnect'?'正在断开':busy==='power'?'正在开启蓝牙':
-    !powered?'蓝牙已关闭':busy==='scan'?'正在查找键盘和鼠标':nearby?`发现 ${nearby} 台附近设备`:searched?'未发现新设备':connected?`已连接 ${connected} 台设备`:'连接键盘和鼠标';
+    !powered?'蓝牙已关闭':busy==='scan'?'正在查找键盘和鼠标':nearby?`发现 ${nearby} 台附近设备`:connected?`已连接 ${connected} 台设备`:searched?'未发现新设备':'连接键盘和鼠标';
   const hint=error || (code?'在蓝牙键盘上输入下方数字，然后按回车键。':target?.name || (!powered?'开启后，盒子就可以搜索附近的键盘和鼠标。':
-    busy==='scan'?'请将外设靠近盒子，保持配对模式。':nearby?'选择下方设备，与盒子配对。':searched?'请确认外设处于配对模式后重试。':
-    connected?'请先让新设备进入配对模式。':'请先让键盘或鼠标进入配对模式。'));
+    busy==='scan'?'请保持配对灯快闪，找到设备即可配对。':nearby?'选择下方设备，与盒子配对。':searched?'切到蓝牙模式，长按配对键至指示灯快闪。':
+    connected?'请先让新设备进入配对模式。':'长按键鼠的蓝牙配对键，直到指示灯快闪。'));
   info.replaceChildren(el('b',heading),el('p',hint));
   if(code)info.append(el('strong',code));
   if(!powered)return;
@@ -67,11 +67,12 @@ function render(state,run){
     const section=el('div',undefined,'bt-group');list.append(section);
     for(const d of group){
       const row=el('div',undefined,'bt-row'),title=el('div');
-      title.append(el('b',d.name),el('small',d.connected?'已连接':d.paired?'已配对':d.type==='keyboard'?'键盘':'鼠标',d.connected?'ready':''));
-      const btn=el('button',d.connected?'断开':d.paired?'连接':'配对');
+      title.append(el('b',d.name),el('small',d.stale?'信号已消失':d.connected?'已连接':d.paired?'已配对':d.type==='keyboard'?'键盘':'鼠标',d.connected?'ready':''));
+      const btn=el('button',d.stale?'重新搜索':d.connected?'断开':d.paired?'连接':'配对');
       btn.setAttribute('aria-label',btn.textContent+' '+d.name);
-      btn.disabled=!!busy;
+      btn.disabled=!!busy && (busy!=='scan' || !!d.stale);
       btn.onclick=handle(async()=>{
+        if(d.stale)return run('scan','');
         if(!await askConfirmation(d.connected?`断开盒子与「${d.name}」的连接？`:`将「${d.name}」连接到盒子？`))return;
         await run(d.connected?'disconnect':'connect',d.id);
       });
