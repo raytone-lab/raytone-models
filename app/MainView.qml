@@ -42,7 +42,10 @@ Rectangle {
             if (q.op === "page") {
                 if (q.page === "recipes") view.openRecipes()
                 else if (q.page === "models") view.current = 1
-                else if (q.page === "chat") view.current = 4
+                else if (q.page === "chat") {
+                    view.current = 4
+                    Qt.callLater(chatPage.focusComposer)
+                }
             } else if (q.op === "scene") {
                 const plan = view.backend.sceneProfiles.find(p=>p.id===q.id)
                 if (!plan || view.backend.busy || view.backend.pendingProfile || chatPage.busy ||
@@ -58,6 +61,7 @@ Rectangle {
                 const error = chatPage.mobileAction(q.command)
                 if (error) return JSON.stringify({error})
                 view.current = 4
+                if (["new", "mode", "select", "send"].includes(q.command.op)) Qt.callLater(chatPage.focusComposer)
             }
             return JSON.stringify({page:["recipes","models","discover","running","chat","agents","engines"][view.current],
                 sceneLoad:view.backend.pendingProfile ? {

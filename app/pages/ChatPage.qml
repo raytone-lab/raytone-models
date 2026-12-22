@@ -39,6 +39,14 @@ ColumnLayout {
     onVideoModeChanged: mobileVersion++
     onActiveKeyChanged: mobileVersion++
     onBusyChanged: mobileVersion++
+    function focusComposer() {
+        if (!page.visible || !input.enabled || Theme.modalDepth > 0 || editor.opened || input.inputMethodComposing) return
+        if (!input.activeFocus) {
+            input.forceActiveFocus()
+            input.cursorPosition = input.length
+        }
+    }
+    onVisibleChanged: if (visible) Qt.callLater(page.focusComposer)
     function mobileSnapshot() {
         if (shared) return null
         const rows = []
@@ -49,7 +57,7 @@ ColumnLayout {
             rows.push({id:String(i),role:m.role === "prompt" ? "user" : m.role,localVideo:m.role === "video" ? m.filePath : "",content:m.content,model:m.author,options,
                 status:busy && i===messages.count-1 ? "running" : "completed"})
         }
-        return {native:true,epoch:mobileEpoch,seq:++mobileSeq,version:mobileVersion,busy,draft:input.text,
+        return {native:true,epoch:mobileEpoch,seq:++mobileSeq,version:mobileVersion,busy,draft:input.text,composerFocused:input.activeFocus,
             sessions:archive.entries.map(e=>({id:e.id,title:e.title,mode:e.video?"video":"text"})),
             models:{text:ready.map(r=>r.served_name),video:[]},options:{seconds:[5,10],size:[opts.size]},
             current:{id:activeKey || "new",mode:videoMode?"video":"text",messages:rows,options,
