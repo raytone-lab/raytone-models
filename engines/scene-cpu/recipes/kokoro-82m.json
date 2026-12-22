@@ -1,0 +1,40 @@
+{
+  "schema": 1,
+  "id": "kokoro-82m",
+  "title": "Kokoro-82M",
+  "description": "中文语音合成 v1.1 · 四种音色 · CPU",
+  "platforms": [
+    "spark-n1x"
+  ],
+  "requires": {
+    "memory_gib": 3,
+    "disk_gib": 1
+  },
+  "source": "ModelScope hexgrad/Kokoro-82M-v1.1-zh",
+  "components": [
+    {
+      "role": "tts",
+      "served_name": "kokoro-82m",
+      "model": {
+        "repo": "hexgrad/Kokoro-82M-v1.1-zh",
+        "revision": "3bb92ed837a15179e8ccae96912cf71b196279ee",
+        "include": [
+          "kokoro-v1_1-zh.pth",
+          "config.json",
+          "voices/zf_001.pt",
+          "voices/zm_010.pt",
+          "voices/zf_002.pt",
+          "voices/zm_011.pt"
+        ]
+      },
+      "engine": "kokoro",
+      "image": "raytone/scene-cpu@local",
+      "args": {},
+      "env": {},
+      "memory_gib": 8
+    }
+  ],
+  "agents": {
+    "default_model": "kokoro-82m"
+  }
+}

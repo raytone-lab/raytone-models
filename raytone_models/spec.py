@@ -91,9 +91,14 @@ COMPILATION = _schema({"mode": _int(0, 3),
 ENGRAM = _schema({"cpu_offload": _bool, "embedding_across_dp": _bool, "dp_shared_memory": _bool})
 LIMIT_MM = _schema({"image": _int(0, 64), "video": _int(0, 64), "audio": _int(0, 64)})
 
+SCENE_CPU = frozenset({"sensevoice", "kokoro", "ppocr", "bge-reranker"})
+
 # Per engine: the image repositories it may come from, its arguments with their checks, and the
 # environment variables it may receive.
 ENGINES = {
+    # The CPU image takes a fixed adapter name and a read-only snapshot, no user flags.
+    **{name: {"images": ("raytone/scene-cpu",), "local": True, "args": {}, "env": {}}
+       for name in SCENE_CPU},
     "vllm": {
         # raytone/vllm-NAME: a vLLM image built on this machine (with a model's own patches, say)
         "images": ("vllm/vllm-openai", "nvcr.io/nvidia/vllm", "raytone/vllm-*"),

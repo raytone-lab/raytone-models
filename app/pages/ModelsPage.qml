@@ -183,9 +183,21 @@ ColumnLayout {
                     readonly property bool draft: modelData.role === "draft"
                     readonly property var signedPart: plan.recipe?.components[0]
                     readonly property string role: instance?.role || signedPart?.role || modelData.role || ""
-                    readonly property bool chatCapable: !["embedding", "asr", "tts", "image", "video", "music"].includes(role)
+                    readonly property bool chatCapable: !["embedding", "asr", "tts", "image", "video", "music", "ocr", "rerank"].includes(role)
                         && !draft && modelData.chat !== false && instance?.chat !== false && modelData.format !== "diffusion" && !/^(iic\/funasr|Qwen\/Qwen3-TTS|AceStep\/Ace-Step)/i.test(modelData.repo || "")
-                    readonly property string name: ollama ? modelData.name : Logic.modelName(modelData.repo)
+                    readonly property string name: {
+                        if (ollama) return modelData.name
+                        // A repository such as RapidOCR holds several models. Use the exact signed subset.
+                        if (["sensevoice", "kokoro", "ppocr", "bge-reranker"].includes(instance?.engine || signedPart?.engine))
+                            return Logic.modelRecipe(page.backend.recipes, key)?.title || Logic.modelName(modelData.repo)
+                        return Logic.modelName(modelData.repo)
+                    }
+                    readonly property string fileFormat: {
+                        if (modelData.format !== "unknown") return modelData.format || "—"
+                        if (modelData.files?.some(f => f.endsWith(".onnx"))) return "ONNX"
+                        if (modelData.files?.some(f => /\.pth?$/.test(f))) return "PyTorch"
+                        return modelData.format
+                    }
                     readonly property var linked: page.linkedRecipes(modelData)
                     readonly property string stateText: draft ? I18n.tr("draft") : storeState.percent === undefined ? I18n.tr(storeState.kind)
                         : storeState.kind === "downloading" ? I18n.tr("downloading %1%", storeState.percent) : I18n.tr("incomplete %1%", storeState.percent)
@@ -265,7 +277,7 @@ ColumnLayout {
                             Layout.fillWidth: true
                             Layout.preferredWidth: 4
                             spacing: 8
-                            Metric { label: row.ollama ? I18n.tr("Parameters") : I18n.tr("Format"); value: row.modelData.parameters || row.modelData.format || "—" }
+                            Metric { label: row.ollama ? I18n.tr("Parameters") : I18n.tr("Format"); value: row.modelData.parameters || row.fileFormat }
                             Metric { label: I18n.tr("Disk"); value: Logic.gib(row.modelData.size) }
                             Metric { label: row.chatCapable ? I18n.tr("Context length") : I18n.tr("Files"); value: row.chatCapable ? (row.capacity > 0 ? row.capacity.toLocaleString(I18n.locale, "f", 0) : "—") : String(row.modelData.files?.length ?? "—") }
                         }

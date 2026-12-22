@@ -1,6 +1,6 @@
 """Engine adapters: a validated Spec becomes the `docker run` argv the privileged helper executes.
 
-The container gets the GPU through CDI, the model store read-only, a per-instance cache it may
+The container gets the GPU through CDI when needed, the model store read-only, and a cache it may
 write (compile caches, vLLM's packed tables), its port on loopback only, and no host namespaces.
 It runs as the dedicated engine user with no capabilities: nothing it writes to the host cache
 can be a root-owned setuid file, and the cache belongs to that user alone.
@@ -14,12 +14,13 @@ CONTAINER_PORT = 8000
 # where each engine says it is up; the OpenAI-compatible ones answer /v1/models
 HEALTH = {"comfyui": "/system_stats", "funasr": "/asr/health", "qwen-tts": "/health", "acestep": "/health",
           "tensorfold": "/health", "qwenimage": "/health", "moss": "/health", "yue2": "/health"}
-# engines that serve no OpenAI API: never listed to agents or routed to by the router
-NOT_CHAT = {"comfyui", "funasr", "qwen-tts", "acestep", "qwenimage", "moss", "yue2"}
+HEALTH.update(dict.fromkeys(spec_mod.SCENE_CPU, "/health"))
+# engines that serve no chat API: never listed to agents or routed to by the router
+NOT_CHAT = {"comfyui", "funasr", "qwen-tts", "acestep", "qwenimage", "moss", "yue2"} | spec_mod.SCENE_CPU
 
 
 def serves_chat(engine, role=""):
-    return engine not in NOT_CHAT and role not in ("asr", "embedding")
+    return engine not in NOT_CHAT and role not in ("asr", "embedding", "ocr", "rerank")
 
 
 def health_path(engine):
@@ -51,7 +52,7 @@ def docker_argv(spec, *, store, cache, user, groups):
         "--pull=never",
         "--cap-drop=ALL",
         "--security-opt=no-new-privileges",
-        "--device=nvidia.com/gpu=all",
+        "--cpus=4" if spec.engine in spec_mod.SCENE_CPU else "--device=nvidia.com/gpu=all",
         "--shm-size=16g",
         f"--publish=127.0.0.1:{spec.port}:{CONTAINER_PORT}",
         f"--volume={store}:/hf:ro",
@@ -295,6 +296,8 @@ def docker_argv(spec, *, store, cache, user, groups):
         argv += [f"--env={k}={v}" for k, v in sorted(defaults.items()) if k not in spec.env]
     # a locally built image has no registry digest; its image ID pins it
     argv.append(spec.image.split("@", 1)[1] if spec_mod.is_local(spec.image) else spec.image)
+    if spec.engine in spec_mod.SCENE_CPU:
+        return argv + ["/opt/asr/bin/python", "/app/scene_server.py", spec.engine, f"/hf/hub/{spec.model}"]
     if spec.engine == "vllm":
         argv += [f"/hf/hub/{spec.model}", "--served-model-name", spec.served_name,
                  "--host", "0.0.0.0", "--port", str(CONTAINER_PORT)]
