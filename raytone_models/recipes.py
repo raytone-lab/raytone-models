@@ -225,6 +225,8 @@ def instance_id(served_name):
 def _fill_draft(engine, args, path):
     if engine == "sglang":
         args["speculative-draft-model-path"] = path
+    elif engine == "tensorfold":
+        args["drafter"] = path
     else:
         args["speculative-config"] = {**args.get("speculative-config", {}), "model": path}
 

@@ -99,6 +99,16 @@ class HelperTests(unittest.TestCase):
         self.assertEqual(self.calls[-1], ["stop", "raytone-engine@qwen38-27b.service"])
         self.assertFalse((self.run / "instances" / "qwen38-27b.json").exists())
 
+    def test_dsv41_prepares_private_cache_directories(self):
+        image = "raytone/tensorfold-dsv41"
+        self.built[image] = f"{image}@{DIGEST}"
+        self.start(id="ds41", engine="tensorfold-dsv41", image=self.built[image], args={})
+        for name in ("prepared", "sessions"):
+            folder = self.cache / "ds41" / name
+            self.assertTrue(folder.is_dir())
+            self.assertEqual(stat.S_IMODE(folder.stat().st_mode), 0o700)
+            self.assertIn((name, 961, 961), self.chowned)
+
     def test_a_local_image_must_be_the_one_built_here(self):
         # From Codex's review of PR #5: docker runs a local engine by its bare image ID, so any
         # image on the machine could be named raytone/comfyui@<its id>; only the ID build-engine
