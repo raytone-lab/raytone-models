@@ -32,6 +32,20 @@ class AppLogicTests(unittest.TestCase):
         self.assertIsNone(call("modelRecipe", [row, dict(row, id="other")], "main"))
         self.assertIsNone(call("modelRecipe", [dict(row, state="missing")], "main"))
 
+    def test_offline_cpu_recipes_take_precedence_over_format_guesses(self):
+        for path in (JS.parents[1] / "engines/scene-cpu/recipes").glob("*.json"):
+            recipe = json.loads(path.read_text())
+            part, = recipe["components"]
+            repo = part["model"]["repo"]
+            snapshot = part["model"]["revision"]
+            model = dict(repo=repo, snapshot=snapshot, complete=True,
+                         format="safetensors" if part["role"] == "rerank" else "unknown")
+            row = dict(id=recipe["id"], state="ready", components=[dict(repo=repo, snapshot=snapshot)])
+            with self.subTest(recipe=recipe["id"]):
+                plan = call("localPlan", model, [row], [])
+                self.assertEqual(call("localStart", plan, [], [], None),
+                                 ["recipe", "apply", recipe["id"], "--json"])
+
     def test_fp8_needs_its_own_image_and_never_uses_a_different_snapshot(self):
         model = {"repo": "Qwen/Qwen3.6-35B-A3B-FP8", "snapshot": "fp8", "format": "safetensors", "complete": True}
         other = {"id": "nvfp4", "state": "ready", "components": [{"snapshot": "nvfp4"}]}

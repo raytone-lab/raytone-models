@@ -1,0 +1,106 @@
+{
+  "BAAI/bge-reranker-v2-m3": {
+    "revision": "e099d4b9cdbd291b1569d416f19aaa6523570bc3",
+    "files": {
+      "model.safetensors": {
+        "sha256": "d9e3e081faff1eefb84019509b2f5558fd74c1a05a2c7db22f74174fcedb5286",
+        "size": 2271071852
+      },
+      "config.json": {
+        "sha256": "13dcd6c31d9fec9d1d8e158702072f62d7fa7d312a64b9fe057bec9a08cfe41a",
+        "size": 795
+      },
+      "sentencepiece.bpe.model": {
+        "sha256": "cfc8146abe2a0488e9e2a0c56de7952f7c11ab059eca145a0a727afce0db2865",
+        "size": 5069051
+      },
+      "special_tokens_map.json": {
+        "sha256": "8c785abebea9ae3257b61681b4e6fd8365ceafde980c21970d001e834cf10835",
+        "size": 964
+      },
+      "tokenizer.json": {
+        "sha256": "69564b696052886ed0ac63fa393e928384e0f8caada38c1f4864a9bfbf379c15",
+        "size": 17098273
+      },
+      "tokenizer_config.json": {
+        "sha256": "7e4c1cc848840aeccdd763458c18dd525eb0f795c992e00ebe9c28554e7db2d4",
+        "size": 1173
+      }
+    }
+  },
+  "iic/SenseVoiceSmall": {
+    "revision": "05baac9a9b0f413e0a37b187e03edfb2eeab37c7",
+    "files": {
+      "model.pt": {
+        "sha256": "833ca2dcfdf8ec91bd4f31cfac36d6124e0c459074d5e909aec9cabe6204a3ea",
+        "size": 936291369
+      },
+      "am.mvn": {
+        "sha256": "29b3c740a2c0cfc6b308126d31d7f265fa2be74f3bb095cd2f143ea970896ae5",
+        "size": 11203
+      },
+      "chn_jpn_yue_eng_ko_spectok.bpe.model": {
+        "sha256": "aa87f86064c3730d799ddf7af3c04659151102cba548bce325cf06ba4da4e6a8",
+        "size": 377341
+      },
+      "config.yaml": {
+        "sha256": "f71e239ba36705564b5bf2d2ffd07eece07b8e3f2bbf6d2c99d8df856339ac19",
+        "size": 1855
+      },
+      "configuration.json": {
+        "sha256": "02810a7f8e9e8aee10370a265f7e799728ce25b4c00cdbf4602b303ee395a38e",
+        "size": 396
+      },
+      "tokens.json": {
+        "sha256": "a2594fc1474e78973149cba8cd1f603ebed8c39c7decb470631f66e70ce58e97",
+        "size": 352064
+      }
+    }
+  },
+  "hexgrad/Kokoro-82M-v1.1-zh": {
+    "revision": "3bb92ed837a15179e8ccae96912cf71b196279ee",
+    "files": {
+      "kokoro-v1_1-zh.pth": {
+        "sha256": "b1d8410fa44dfb5c15471fd6c4225ea6b4e9ac7fa03c98e8bea47a9928476e2b",
+        "size": 327247856
+      },
+      "config.json": {
+        "sha256": "bc333efa5ce4ceff433c8c8e5d027a1eca0166001e4e4a62bea2d26ff7a46890",
+        "size": 3228
+      },
+      "voices/zf_001.pt": {
+        "sha256": "9bdc9a87e13e9bb1ea3e7803259c2ecbfebaeeb2ff80b5d0c76df1a464c1c962",
+        "size": 523331
+      },
+      "voices/zm_010.pt": {
+        "sha256": "d2eeba86192eee269f600ca6821038034abd017532a1fe68ff7b0e86c2983b2a",
+        "size": 523331
+      },
+      "voices/zf_002.pt": {
+        "sha256": "2c8cf221ff2e0915fc807cac5f233f42798ee8e2bd58bc5ad0259fd95e405a26",
+        "size": 523331
+      },
+      "voices/zm_011.pt": {
+        "sha256": "978f00b0485869b2461249235429352767c661b0eeef65c37ae393a5c1531f46",
+        "size": 523331
+      }
+    }
+  },
+  "RapidAI/RapidOCR": {
+    "revision": "64de4be82d6cf31eb19986353f09e977c361d8bd",
+    "files": {
+      "onnx/PP-OCRv6/det/PP-OCRv6_det_small.onnx": {
+        "sha256": "090f04abcd9d9a7498bc4ebf677e4cb9bdce1fe4197ddb7e529f1ef44e1ff94f",
+        "size": 9929594
+      },
+      "onnx/PP-OCRv6/rec/PP-OCRv6_rec_small.onnx": {
+        "sha256": "6f327246b50388f3c176ae304bd95767ea6dc0c9ae92153ef8cbe210b3c14884",
+        "size": 21234383
+      },
+      "paddle/PP-OCRv6/rec/PP-OCRv6_rec_small/ppocrv6_dict.txt": {
+        "sha256": "b5f2bfe2bdd9448429e3e82b51c789775d9b42f2403d082b00662eb77e401c5d",
+        "size": 74947
+      }
+    }
+  }
+}
