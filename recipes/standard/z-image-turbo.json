@@ -1,0 +1,36 @@
+{
+  "schema": 1,
+  "id": "z-image-turbo",
+  "title": "Z-Image-Turbo",
+  "platforms": [
+    "spark-n1x"
+  ],
+  "requires": {
+    "memory_gib": 24,
+    "disk_gib": 11
+  },
+  "components": [
+    {
+      "role": "image",
+      "served_name": "z-image-turbo",
+      "model": {
+        "repo": "Comfy-Org/Z-Image-Turbo",
+        "revision": "6fc90a3b1b653e935a0d175e260736de25b84df5",
+        "include": [
+          "diffusion_models/z_image_turbo_nvfp4.safetensors",
+          "text_encoders/qwen_3_4b_fp8_mixed.safetensors",
+          "vae/ae.safetensors"
+        ]
+      },
+      "engine": "comfyui",
+      "image": "raytone/comfyui@local",
+      "args": {},
+      "env": {},
+      "memory_gib": 24
+    }
+  ],
+  "agents": {
+    "default_model": "z-image-turbo"
+  },
+  "source": "Comfy-Org/Z-Image-Turbo"
+}

@@ -39,7 +39,7 @@ import sys
 import time
 import urllib.request
 
-from . import activity, updates, agents, downloads, engines, hf, live, media, ollama as ollama_mod, recipes, router, scenes, spec as spec_mod, store, video, workspace
+from . import activity, updates, agents, delivery, downloads, engines, hf, live, media, ollama as ollama_mod, recipes, router, scenes, spec as spec_mod, store, video, workspace
 
 HELPER = "/usr/lib/raytone-models/raytone-models-helper"
 ENGINES_FILE = pathlib.Path(__file__).with_name("engines.json")
@@ -136,7 +136,7 @@ class Env:
         if self.engines is None:
             self.engines = _engines()
         if self.recipe_dirs is None:
-            self.recipe_dirs = [recipes.KIT_DIR, recipes.SYSTEM_DIR, USER_RECIPES]
+            self.recipe_dirs = recipes.default_dirs(USER_RECIPES)
         if self.ollama is None:
             self.ollama = ollama_mod.Ollama()
         if self.hf_endpoint is None:
@@ -598,6 +598,18 @@ def cmd_ollama(a, env):
 
 
 def cmd_engines(env):
+    if env.recipe_dirs == [delivery.DIRECTORY]:
+        # The same runtime can have several builds (vLLM), or serve four roles (scene-cpu).
+        signed, _ = _recipes(env)
+        names = {c.image.removesuffix("@local").removeprefix("raytone/")
+                 for r in signed for c in r.components}
+        rows = []
+        for name in sorted(names):
+            entry = env.engines.get(name, {})
+            image = entry.get("image")
+            rows.append({"engine": name, "image": image, "tag": entry.get("tag"),
+                         "checked": entry.get("checked"), "configured": bool(image)})
+        return rows
     names = sorted(set(spec_mod.ENGINES) | {"sglang", "llamacpp", "ollama", "comfyui"})
     rows = []
     for name in names:

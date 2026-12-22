@@ -20,7 +20,8 @@ through them in a desktop session is still to do.
 - **Scene recipes** shows the local combinations and their memory estimates. Review the
   installed models before starting. Stop the current group before choosing another one.
   **All recipes** keeps individual signed recipes available. The local presets are documented
-  in [the desktop handoff](RAYTONE-CHAT-HANDOFF.md).
+  in [the desktop handoff](RAYTONE-CHAT-HANDOFF.md). Spark devices can opt into the
+  [five standard scenes](recipes/standard/README.md) using a persistent signed catalog.
 - **Agents** uses a switch for each connection. Click the name to open a connected agent.
   On RaytoneOS, turning on Raytone AI starts K3s and opens the workspace. Confirming shutdown
   stops the whole local K3s cluster including marketing applications, databases and sandboxes.

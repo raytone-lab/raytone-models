@@ -3,17 +3,26 @@ import json
 import time
 from pathlib import Path
 
-from . import engines, recipes
+from . import delivery, engines, recipes
 
 # These combinations target the local kit. Show the installed names and budgets
 # before launching. The preview's synthetic engines and memory figures stay in tests.
-PROFILES = {
+_STOCK = {
     "all": ("All-round", "#348cf5", ("qwen35-4b", "z-image-turbo", "funasr-zh-stack", "qwen3-tts")),
     "daily": ("Daily driver", "#19b79f", ("qwen4-35b-a3b",)),
     "code": ("Coding", "#9474ee", ("qwen38-27b-coder",)),
     "media": ("Multimedia creation", "#f17b60", ("z-image-turbo", "ace-step1-5", "pi-h3")),
     "kb": ("Knowledge base", "#54b6d8", ("qwen38-27b-nvfp4", "embeddinggemma-2")),
 }
+
+
+def profiles(standard):
+    if not standard:
+        return _STOCK
+    return {key: (title, tint, delivery.SCENES[key]) for key, (title, tint, _) in _STOCK.items()}
+
+
+PROFILES = profiles(delivery.DIRECTORY.is_dir())
 
 
 def catalog(signed, rows):

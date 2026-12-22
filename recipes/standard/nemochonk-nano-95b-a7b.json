@@ -1,0 +1,42 @@
+{
+  "schema": 1,
+  "id": "nemochonk-nano-95b-a7b",
+  "title": "NemoChonk-Nano-95B-A7B",
+  "platforms": [
+    "spark-n1x"
+  ],
+  "requires": {
+    "memory_gib": 88.7,
+    "disk_gib": 64
+  },
+  "components": [
+    {
+      "role": "coder",
+      "served_name": "nemochonk-nano",
+      "model": {
+        "repo": "mistralai/NemoChonk-Nano-95B-A7B-Preview",
+        "revision": "8b1fcd46eae2d962c3ccdab0d1dc929990ac2a07"
+      },
+      "engine": "vllm",
+      "image": "raytone/vllm-nemochonk@local",
+      "args": {
+        "gpu-memory-utilization": 0.65,
+        "max-model-len": 524288,
+        "max-num-seqs": 4,
+        "max-num-batched-tokens": 8192,
+        "reasoning-parser": "mistral",
+        "tool-call-parser": "mistral",
+        "enable-auto-tool-choice": true,
+        "speculative-config": {
+          "method": "mtp",
+          "num_speculative_tokens": 3
+        }
+      },
+      "env": {}
+    }
+  ],
+  "agents": {
+    "default_model": "nemochonk-nano"
+  },
+  "source": "mistralai/NemoChonk-Nano-95B-A7B-Preview"
+}
