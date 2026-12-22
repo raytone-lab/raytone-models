@@ -375,8 +375,17 @@
         </section>
         <section id="bluetooth" hidden>
           <a class="back" href="#system">‹　设备</a>
-          <div class="heading"><h1>盒子蓝牙</h1><button id="bt-scan">搜索</button></div>
-          <div id="bt-info" role="status"></div>
+          <h1>盒子蓝牙</h1>
+          <div id="bt-panel">
+            <svg viewBox="0 0 180 86" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
+              <g class="bt-waves"><path d="M80 26q10-9 20 0"/><path d="M74 20q16-15 32 0"/><path d="M68 14q22-21 44 0"/></g>
+              <rect x="9" y="37" width="117" height="42" rx="7"/>
+              <path stroke-dasharray="4 7" d="M20 47h97M20 56h97M20 65h97"/><path d="M43 72h49"/>
+              <rect x="139" y="32" width="32" height="47" rx="16"/><path d="M155 41v7"/>
+            </svg>
+            <div id="bt-info" role="status"><b>正在读取蓝牙状态</b></div>
+            <button id="bt-scan" disabled>搜索附近设备</button>
+          </div>
           <div id="bt-devices"></div>
         </section>
         <section id="net" hidden>
@@ -447,7 +456,7 @@
           </div>
           <div class="device-group" data-owner>
             <a class="menu settings-link" data-symbol="wifi" href="#net"><span><b>设置盒子 Wi-Fi</b><small id="wifi-caption">查看网络状态</small></span><small id="device-wifi-status" class="connection-result" role="status" hidden></small><i>›</i></a>
-            <a class="menu settings-link" data-symbol="bluetooth" href="#bluetooth"><span><b>盒子蓝牙</b><small id="bt-caption">连接键盘和鼠标</small></span><i>›</i></a>
+            <a class="menu settings-link" data-symbol="bluetooth" href="#bluetooth"><span><b>盒子蓝牙</b><small id="bt-caption">连接键盘和鼠标</small></span><small id="bt-badge" hidden></small><i>›</i></a>
           </div>
           <div class="device-group">
             <button class="menu" id="pair-scan" data-symbol="ocr"><span><b>连接其他盒子</b><small>扫描同一局域网内的设备码</small></span><i>›</i></button>

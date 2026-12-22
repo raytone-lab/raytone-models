@@ -6,6 +6,7 @@ export function bluetoothPage(page){
   clearTimeout(timer);
   const rev=++revision;
   if(page!=='bluetooth' && page!=='system')return;
+  last='';searched=false;
   const full=page==='bluetooth';
   async function refresh(command){
     clearTimeout(timer);
@@ -16,10 +17,13 @@ export function bluetoothPage(page){
       if(rev!==revision)return;
       const connected=state.devices.filter(d=>d.connected);
       $('bt-caption').textContent=connected.length?connected.map(d=>d.name).join('、'):state.powered===false?'已关闭':'连接键盘和鼠标';
-      if(!full)return;
+      $('bt-badge').hidden=!connected.length;
+      $('bt-badge').textContent='已连接';
+      if(!full){timer=setTimeout(()=>refresh(),5000);return}
       if(state.busy==='scan')searched=true;
       button.disabled=!!state.busy;
-      button.textContent=state.busy==='scan'?'搜索中…':state.powered===false?'开启':'搜索';
+      button.textContent=state.busy==='scan'?'正在搜索…':state.powered===false?'开启蓝牙':searched?'重新搜索':'搜索附近设备';
+      button.hidden=!!state.busy && state.busy!=='scan';
       button.onclick=handle(()=>refresh({op:state.powered===false?'power':'scan'}));
       const stamp=JSON.stringify(state);
       if(last!==stamp){
@@ -30,10 +34,10 @@ export function bluetoothPage(page){
     }catch(error){
       if(rev!==revision)return;
       if(full){
-        last='';$('bt-info').textContent=command?error.message:'蓝牙服务未连接';
+        last='';button.hidden=false;$('bt-panel').removeAttribute('data-busy');$('bt-info').textContent=command?error.message:'蓝牙服务未连接';
         $('bt-devices').replaceChildren();button.textContent='重试';button.disabled=false;
         button.onclick=()=>refresh();
-      }else $('bt-caption').textContent='蓝牙服务未连接';
+      }else {$('bt-badge').hidden=true;$('bt-caption').textContent='蓝牙服务未连接'}
     }
   }
   refresh();
@@ -43,10 +47,17 @@ function render(state,run){
   const info=$('bt-info'),list=$('bt-devices');
   const target=devices.find(d=>d.id===state.target);
   list.replaceChildren();
-  info.textContent=error || (code?'请在蓝牙键盘上输入以下数字，然后按回车键。':
-    busy==='connect'?`正在连接 ${target?.name || '外设'}…`:busy==='disconnect'?'正在断开…':busy==='power'?'正在开启蓝牙…':
-    !powered?'开启盒子蓝牙后，即可连接键盘和鼠标。':busy==='scan'?'正在搜索盒子附近的键盘和鼠标…':
-    searched&&!devices.length?'没有找到键盘或鼠标，请检查配对模式后重新搜索。':'请让键盘或鼠标进入配对模式，再点「搜索」。');
+  const nearby=devices.filter(d=>!d.connected&&!d.paired).length;
+  const connected=devices.filter(d=>d.connected).length;
+  const panel=$('bt-panel');
+  panel.dataset.busy=busy||'';
+  panel.classList.toggle('compact',devices.length>0&&!code);
+  const heading=error?'操作未完成':code?'输入配对码':busy==='connect'?'正在连接':busy==='disconnect'?'正在断开':busy==='power'?'正在开启蓝牙':
+    !powered?'蓝牙已关闭':busy==='scan'?'正在查找键盘和鼠标':nearby?`发现 ${nearby} 台附近设备`:searched?'未发现新设备':connected?`已连接 ${connected} 台设备`:'连接键盘和鼠标';
+  const hint=error || (code?'在蓝牙键盘上输入下方数字，然后按回车键。':target?.name || (!powered?'开启后，盒子就可以搜索附近的键盘和鼠标。':
+    busy==='scan'?'请将外设靠近盒子，保持配对模式。':nearby?'选择下方设备，与盒子配对。':searched?'请确认外设处于配对模式后重试。':
+    connected?'请先让新设备进入配对模式。':'请先让键盘或鼠标进入配对模式。'));
+  info.replaceChildren(el('b',heading),el('p',hint));
   if(code)info.append(el('strong',code));
   if(!powered)return;
   for(const saved of [true,false]){
