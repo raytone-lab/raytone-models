@@ -646,21 +646,6 @@ ColumnLayout {
                 }
             }
         }
-        Text {
-            id: videoHint
-            visible: page.videoMode && !video.autoSteps
-            anchors.top: composer.bottom
-            anchors.topMargin: 10
-            anchors.horizontalCenter: composer.horizontalCenter
-            width: composer.width - 24
-            horizontalAlignment: Text.AlignHCenter
-            wrapMode: Text.Wrap
-            color: Theme.muted
-            font.family: Theme.font
-            font.pixelSize: Theme.sizeControl
-            text: !video.models.length ? I18n.tr("No video model is running. Start the MiniMax H3 recipe on Recipes; it takes a few minutes to load.")
-                : video.models.length > 1 ? I18n.tr("Several video models are running. Keep one active to generate.") : I18n.tr("No acceleration mode is available for this model.")
-        }
         Rectangle {
             id: composer
             anchors.horizontalCenter: parent.horizontalCenter
@@ -669,9 +654,8 @@ ColumnLayout {
             Behavior on reveal { NumberAnimation { duration: 240; easing.type: Easing.InOutCubic } }
             readonly property bool inlineOptions: video.autoSteps > 0 && width >= video.implicitWidth + 400
             readonly property real extra: inlineOptions || !video.autoSteps ? 0 : reveal * (video.implicitHeight + 10)
-            readonly property real hintSpace: videoHint.visible ? videoHint.implicitHeight + videoHint.anchors.topMargin : 0
             height: Math.max(44, Math.min(136, input.implicitHeight + 8)) + 68 + extra
-            y: (stage.height - height - hintSpace) * (0.46 + 0.54 * stage.progress)
+            y: (stage.height - height) * (0.46 + 0.54 * stage.progress)
             radius: 16
             color: Theme.glassRaised
             border.color: input.activeFocus ? Theme.hoverBorder : Theme.border
@@ -809,14 +793,6 @@ ColumnLayout {
                     color: Theme.muted
                     font.family: Theme.font
                     font.pixelSize: Theme.sizeCaption
-                }
-                RButton {
-                    visible: videoHint.visible
-                    Layout.preferredWidth: 92
-                    Layout.preferredHeight: 36
-                    enabled: !page.locked
-                    text: I18n.tr("Recipes")
-                    onClicked: page.recipesRequested()
                 }
                 RButton {
                     visible: page.videoMode
