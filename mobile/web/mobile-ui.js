@@ -193,7 +193,7 @@ export function updateMobile(state,posting,toggle,desktop){
     }));
   }
   for(const tile of $('scene-list').children){
-    tile.setAttribute('aria-checked',String(tile.dataset.group===active?.id));
+    tile.setAttribute('aria-checked',String(!state.sceneLoad && tile.dataset.group===active?.id));
     tile.disabled=posting || state.busy || !owner() || desktop===null || !!desktop?.pending;
   }
   const title=$('profile-name');

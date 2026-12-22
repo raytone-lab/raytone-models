@@ -860,11 +860,19 @@ function render(data) {
   );
   renderProfiles(state, view, locked());
   const load=view==='home' && state.desktopLinked && state.sceneLoad;
-  if(liveLoad && (!load || load.id!==liveLoad.id)){liveLoad.finish();liveLoad=null}
+  if(liveLoad && (!load || load.id!==liveLoad.id)){
+    const previous=liveLoad;
+    previous.finish();liveLoad=null;
+    if(view==='home' && state.desktopLinked && !state.sceneLoad){
+      const plan=state.plansV3.find(p=>p.id===previous.id);
+      if(plan && (previous.stop ? plan.registered : state.profile!==plan.profileId))
+        notice(`「${plan.name}」${previous.stop?'未能停止':'未完全启动'}，请检查模型状态`);
+    }
+  }
   updateMobile(state, posting || !!load, toggleRecipe, joint(state)?desktopState:undefined);
   if(load){
     const plan=state.plansV3.find(p=>p.id===load.id);
-    if(plan && !liveLoad)liveLoad={id:load.id,...beginRecipe(plan,load.stop,false,load.elapsed*1000)};
+    if(plan && !liveLoad)liveLoad={id:load.id,stop:load.stop,...beginRecipe(plan,load.stop,false,load.elapsed*1000)};
     liveLoad?.update(load.progress);
   }
   $('api-published').hidden = !state.published_model;
