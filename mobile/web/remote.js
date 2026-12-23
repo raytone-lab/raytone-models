@@ -861,7 +861,8 @@ function render(data) {
   );
   renderProfiles(state, view, locked());
   const load=view==='home' && state.desktopLinked && state.sceneLoad;
-  if(liveLoad && (!load || load.id!==liveLoad.id)){
+  const stopping=!!(load?.stop ?? load?.stopping);
+  if(liveLoad && (!load || load.id!==liveLoad.id || stopping!==liveLoad.stop)){
     const previous=liveLoad;
     previous.finish();liveLoad=null;
     if(view==='home' && state.desktopLinked && !state.sceneLoad){
@@ -873,7 +874,7 @@ function render(data) {
   updateMobile(state, posting || !!load, toggleRecipe, joint(state)?desktopState:undefined);
   if(load){
     const plan=state.plansV3.find(p=>p.id===load.id);
-    if(plan && !liveLoad)liveLoad={id:load.id,stop:load.stop,...beginRecipe(plan,load.stop,false,load.elapsed*1000)};
+    if(plan && !liveLoad)liveLoad={id:load.id,stop:stopping,...beginRecipe(plan,stopping,false,(load.elapsed??0)*1000)};
     liveLoad?.update(load.progress);
   }
   $('api-published').hidden = !state.published_model;

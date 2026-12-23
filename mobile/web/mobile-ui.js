@@ -290,11 +290,23 @@ function sceneIcon(id,symbol){
   return svg;
 }
 
+function startSceneClock(clock,started){
+  const tick=()=>{
+    const sec=Math.floor((performance.now()-started)/1000);
+    const text=[Math.floor(sec/60),sec%60].map(n=>String(n).padStart(2,'0')).join(':');
+    if(clock.textContent!==text){
+      const old=clock.textContent;
+      clock.replaceChildren(...[...text].map((c,i)=>el('b',c,c===old[i]?'':'roll')));
+    }
+  };
+  tick();
+  return setInterval(tick,100);
+}
+
 let pending;
 export function beginRecipe(plan,stop,preview,elapsed=0){
   const started=performance.now()-elapsed;
   const duration=preview?(stop?800:15500):0;
-  const clock=el('time',undefined,'scene-clock');
   const tile=$('scene-list').querySelector(`[data-group="${plan.id}"]`);
   const label=el('span',plan.name,'wave-title');
   const stars=el('span',undefined,'scene-stars');
@@ -307,24 +319,15 @@ export function beginRecipe(plan,stop,preview,elapsed=0){
   const value=el('output',stop?'关闭中':'启动中');
   track.append(bar);line.append(track,value);
   $('meter').after(line);
-  tile.querySelector('.scene-foot').append(clock);
+  const indicator=stop?el('span',value.textContent,'scene-stopping'):el('time',undefined,'scene-clock');
+  tile.querySelector('.scene-foot').append(indicator);
   tile.classList.add('pending');
   $('home').classList.add('changing');
   $('scene-list').setAttribute('aria-busy','true');
   const lockedNodes=[...document.querySelectorAll('header,nav,#home a')].filter(n=>!n.inert);
   lockedNodes.forEach(n=>n.inert=true);
-  const tick=()=>{
-    const ms=performance.now()-started;
-    const sec=Math.floor(ms/1000);
-    const text=[Math.floor(sec/60),sec%60].map(n=>String(n).padStart(2,'0')).join(':');
-    if(clock.textContent!==text){
-      const old=clock.textContent;
-      clock.replaceChildren(...[...text].map((c,i)=>el('b',c,c===old[i]?'':'roll')));
-    }
-  };
-  tick();
-  const timer=setInterval(tick,100);
-  const dispose=sceneSweep(track,bar,value,plan.id,started,preview?(stop?duration:15000):0);
+  const timer=stop?null:startSceneClock(indicator,started);
+  const dispose=sceneSweep(track,bar,value,plan.id,started,preview&&!stop?15000:0);
   pending={plan,stop};
   return {duration,update(progress){
     if(!stop && Number.isFinite(progress)){
@@ -337,7 +340,7 @@ export function beginRecipe(plan,stop,preview,elapsed=0){
     lockedNodes.forEach(n=>n.inert=false);
     $('scene-list').removeAttribute('aria-busy');
     $('home').classList.remove('changing');
-    tile.classList.remove('pending');clock.remove();line.remove();
+    tile.classList.remove('pending');indicator.remove();line.remove();
   }};
 }
 

@@ -8,6 +8,7 @@ import "../components"
 ColumnLayout {
     id: page
     required property var backend
+    required property bool stopping
     signal catalogRequested()
     readonly property bool preview: !!backend.previewEnabled
     property string selectedId: ""
@@ -31,6 +32,13 @@ ColumnLayout {
         font.pixelSize: Theme.sizeBody
         color: Theme.text
         elide: Text.ElideRight
+    }
+    component StoppingLabel: LabelText {
+        text: I18n.tr("Stopping")
+        font.pixelSize: 14
+        font.weight: Font.DemiBold
+        verticalAlignment: Text.AlignVCenter
+        height: 22
     }
     component RollingDigits: Row {
         id: digits
@@ -350,7 +358,7 @@ ColumnLayout {
                         spacing: 22
                         Metric {
                             label: I18n.tr(page.loading ? "Models in this profile" : "Model status")
-                            value: String(page.loading ? page.profile.parts.length : page.backend.instances.filter(item => item.ready).length)
+                            value: String(page.backend.pendingProfile?.parts.length ?? page.backend.instances.filter(item => item.ready).length)
                             suffix: I18n.tr(page.loading ? (value === "1" ? "%1 model" : "%1 models") : (value === "1" ? "%1 model running" : "%1 models running"), "").trim()
                         }
                         Rectangle { implicitWidth: 1; implicitHeight: 42; color: "#38ffffff" }
@@ -369,16 +377,25 @@ ColumnLayout {
                         Item {
                             visible: page.loading
                             anchors.fill: parent
+                            StoppingLabel {
+                                id: stopLabel
+                                visible: page.stopping
+                                anchors.left: progressTrack.right
+                                anchors.leftMargin: 10
+                                anchors.verticalCenter: parent.verticalCenter
+                                color: "white"
+                            }
                             RollingDigits {
                                 id: percent
                                 objectName: "sceneProgress"
+                                visible: !page.stopping
                                 anchors.left: progressTrack.right
                                 anchors.leftMargin: 10 - leadingSpace
                                 property real leadingSpace: (3 - numberText.length) * 10
                                 Behavior on leadingSpace { NumberAnimation { duration: 145; easing.type: Easing.OutCubic } }
                                 anchors.verticalCenter: parent.verticalCenter
                                 readonly property string numberText: String(Math.floor(sweep.progress * 100))
-                                timeText: page.loading ? numberText.padStart(3, " ") : ""
+                                timeText: page.loading && !page.stopping ? numberText.padStart(3, " ") : ""
                                 rollDuration: 145
                                 rollCurve: [0.3, 0.15, 0.3, 1, 1, 1]
                                 pixelSize: 15
@@ -387,6 +404,7 @@ ColumnLayout {
                             }
                             LabelText {
                                 id: percentSign
+                                visible: !page.stopping
                                 anchors.left: percent.right
                                 anchors.leftMargin: 1
                                 anchors.verticalCenter: parent.verticalCenter
@@ -398,12 +416,13 @@ ColumnLayout {
                             Rectangle {
                                 id: progressTrack
                                 anchors.verticalCenter: parent.verticalCenter
-                                width: parent.width - 41 - percentSign.implicitWidth
+                                width: parent.width - (page.stopping ? 10 + stopLabel.implicitWidth : 41 + percentSign.implicitWidth)
                                 height: 3
                                 radius: 1.5
                                 color: "#36ffffff"
                                 Rectangle {
-                                    width: parent.width * sweep.progress
+                                    x: page.stopping ? parent.width * Math.max(0, sweep.phase - 0.26) : 0
+                                    width: parent.width * (page.stopping ? Math.min(sweep.phase, 0.26) : sweep.progress)
                                     height: parent.height
                                     radius: parent.radius
                                     color: banner.tint
@@ -417,9 +436,10 @@ ColumnLayout {
                                 property real progress: page.loading ? page.backend.profileProgress : 0
                                 Behavior on progress { enabled: page.loading; NumberAnimation { duration: 180 } }
                                 property real travel: 0
-                                readonly property real phase: page.preview ? progress : travel
+                                readonly property bool timedPreview: page.preview && !page.stopping
+                                readonly property real phase: timedPreview ? progress : travel
                                 NumberAnimation on travel {
-                                    running: !page.preview && page.loading && page.visible
+                                    running: !sweep.timedPreview && page.loading && page.visible
                                     from: 0; to: 1; duration: 1850; loops: Animation.Infinite
                                     easing.type: Easing.InOutSine
                                 }
@@ -502,9 +522,9 @@ ColumnLayout {
                         Behavior on opacity { NumberAnimation { duration: 240 } }
                         checked: !page.loading && page.profile?.id === modelData.id
                         Accessible.role: Accessible.CheckBox
-                        Accessible.name: text
+                        Accessible.name: pending && page.stopping ? text + " " + tileStopLabel.text : text
                         onClicked: {
-                            if (page.preview) page.backend.requestProfile(checked ? "" : modelData.id)
+                            if (page.preview) page.backend.requestProfile(modelData.id, checked)
                             else page.inspect(modelData)
                         }
                         background: GlassPanel {
@@ -531,10 +551,15 @@ ColumnLayout {
                             RowLayout {
                                 SceneIcon { sceneIndex: tile.index }
                                 Item { Layout.fillWidth: true }
+                                StoppingLabel {
+                                    id: tileStopLabel
+                                    visible: tile.pending && page.stopping
+                                    Layout.preferredHeight: 22
+                                }
                                 RollingDigits {
-                                    visible: tile.pending
-                                    readonly property int seconds: tile.pending ? page.backend.elapsedSeconds : 0
-                                    timeText: tile.pending ? String(Math.floor(seconds / 60)).padStart(2, "0") + ":" + String(seconds % 60).padStart(2, "0") : ""
+                                    visible: tile.pending && !page.stopping
+                                    readonly property int seconds: visible ? page.backend.elapsedSeconds : 0
+                                    timeText: visible ? String(Math.floor(seconds / 60)).padStart(2, "0") + ":" + String(seconds % 60).padStart(2, "0") : ""
                                 }
                                 RSwitchTrack {
                                     visible: !tile.pending

@@ -369,7 +369,8 @@ body:has(#connect-panel:not([hidden])) main{padding-block:0}
 #home.changing #scene-list button{opacity:.44}
 #home.changing #scene-list button.pending{opacity:1}
 #home .scene-clock{display:flex;overflow:hidden;font-variant-numeric:tabular-nums;line-height:23px}
-#home .scene-clock b{font-size:14px;font-weight:550}
+#home .scene-clock b,#home .scene-stopping{font-size:14px;font-weight:550}
+#home .scene-stopping{line-height:23px;white-space:nowrap}
 #home .load-line{display:flex;align-items:center;gap:10px;height:4px;margin-top:15px;font-size:12px;color:white;font-variant-numeric:tabular-nums}
 #home .usage #profile-entry .wave-title,#home .usage #profile-entry .scene-stars{padding:0;border-radius:0;background:none;font:inherit;color:inherit}
 #home #profile-entry .scene-stars{position:relative;width:28px;height:24px}

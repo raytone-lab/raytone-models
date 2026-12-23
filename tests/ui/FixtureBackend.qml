@@ -114,12 +114,14 @@ Item {
     property int profileElapsedMs: 0
     readonly property int elapsedSeconds: Math.floor(profileElapsedMs / 1000)
     readonly property real profileProgress: Math.min(1, profileElapsedMs / 15000)
-    function requestProfile(id) {
+    function requestProfile(id, stop) {
         if (!previewEnabled || pendingProfile) return
-        if (!id) return selectProfile("")
+        const profile = sceneProfiles.find(entry => entry.id === id)
+        if (!profile) return
+        if (stop) busy = "scene:stop:" + id
         profileElapsedMs = 0
         profileStartedAt = Date.now()
-        pendingProfile = sceneProfiles.find(entry => entry.id === id) || null
+        pendingProfile = profile
     }
     Timer {
         interval: 100
@@ -127,9 +129,11 @@ Item {
         running: !!root.pendingProfile
         onTriggered: {
             root.profileElapsedMs = Math.max(root.profileElapsedMs, Date.now() - root.profileStartedAt)
-            if (root.profileElapsedMs >= 15500) {
-                root.selectProfile(root.pendingProfile.id)
+            const stopping = root.busy.startsWith("scene:stop:")
+            if (root.profileElapsedMs >= (stopping ? 800 : 15500)) {
+                root.selectProfile(stopping ? "" : root.pendingProfile.id)
                 root.pendingProfile = null
+                if (stopping) root.busy = ""
             }
         }
     }

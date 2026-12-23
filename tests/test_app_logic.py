@@ -26,6 +26,7 @@ class AppLogicTests(unittest.TestCase):
     def test_quick_start_and_console_labels(self):
         for source, english, chinese in [
             ("Quick start", "Quick start", "快速启动"),
+            ("Stopping", "Stopping", "关闭中"),
             ("Recipes", "Recipes", "配方"),
             ("All-round", "General", "通用模式"),
             ("Daily driver", "Daily Works", "日常工作"),

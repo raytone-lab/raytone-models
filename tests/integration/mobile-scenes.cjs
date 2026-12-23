@@ -1,0 +1,52 @@
+const assert = require('node:assert/strict');
+const {resolve} = require('node:path');
+const {test} = require('node:test');
+const {chromium} = require('playwright');
+
+test('Quick start mirrors shutdown without a percentage or timer', async context => {
+  const {mapBox} = await import('../../mobile/dev/map-box.mjs');
+  const routes = mapBox({device:'test', models:[], recipes:[], instances:[], nativeScenes:[],
+    memory:{available:64,total:120}}, 'localhost');
+  const state = {...routes['/api/state'], desktopLinked:true, sceneLoad:null};
+  const web = resolve(__dirname, '../../mobile/web');
+  const browser = await chromium.launch();
+  context.after(() => browser.close());
+  const page = await browser.newPage({viewport:{width:360,height:780}, isMobile:true});
+  page.setDefaultTimeout(5000);
+  const errors = [];
+  page.on('pageerror', error => errors.push(error.message));
+  await page.route('**/*', route => {
+    const path = new URL(route.request().url()).pathname;
+    if (path === '/remote') return route.fulfill({path:resolve(web,'remote.html')});
+    if (path.startsWith('/assets/')) return route.fulfill({path:resolve(web,decodeURIComponent(path.slice(8)))});
+    if (path === '/api/state') return route.fulfill({json:state});
+    if (routes[path]) return route.fulfill({json:routes[path]});
+    return route.abort();
+  });
+  let socket;
+  await page.routeWebSocket('**/ws/state', connection => { socket = connection; });
+  await page.goto('http://localhost/remote#recipes');
+  await page.locator('#connected.online').waitFor();
+  const send = sceneLoad => socket.send(JSON.stringify({...state, sceneLoad}));
+  const load = {id:'all', elapsed:21, progress:0.875};
+  const output = page.locator('.load-line output');
+  const status = page.locator('[data-group="all"] .scene-stopping');
+  send({...load,stop:true});
+  await status.waitFor();
+  assert.equal(await status.innerText(), '关闭中');
+  assert.equal(await output.innerText(), '关闭中');
+  assert.equal(await page.locator('.scene-clock, .pending .toggle-track:visible').count(), 0);
+  assert.equal(await page.locator('#scene-list .scene-stopping').count(), 1);
+  send({...load,stop:false});
+  await page.locator('.scene-clock').waitFor();
+  assert.equal(await output.innerText(), '87%');
+  assert.equal(await status.count(), 0);
+  send({...load,stopping:true});
+  await status.waitFor();
+  assert.equal(await output.innerText(), '关闭中');
+  send(null);
+  await status.waitFor({state:'detached'});
+  assert.equal(await page.locator('.pending, .load-line, .scene-clock').count(), 0);
+  assert.equal(await page.locator('#scene-list .toggle-track:visible').count(), 5);
+  assert.deepEqual(errors, []);
+});

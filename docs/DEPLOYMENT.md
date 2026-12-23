@@ -14,7 +14,8 @@
 
 ```sh
 python3 -m unittest discover -s tests
+python3 tests/ui/check_quick_start.py
 python3 tests/ui/check_native_chat.py
-node --test tests/integration/mobile-chat.cjs mobile/tests/*.test.mjs
+node --test tests/integration/*.cjs mobile/tests/*.test.mjs
 python3 mobile/tests/wifi_switch_test.py
 ```

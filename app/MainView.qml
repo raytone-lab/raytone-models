@@ -32,6 +32,7 @@ Rectangle {
     }
     property var backend
     property int current: 0
+    readonly property bool sceneStopping: backend.busy.startsWith("scene:stop:")
 
     function mobileRequest(request) {
         if (request.op !== "state" && Theme.modalDepth > 0) return {error:"请先关闭桌面弹窗"}
@@ -60,11 +61,10 @@ Rectangle {
             openRecipes()
             backend.requestProfile(plan.id, request.stop)
         }
-        const stopping = backend.busy.startsWith("scene:stop:")
         return {
             page: ["recipes","models","discover","running","chat","agents","engines"][current],
             sceneLoad: backend.pendingProfile ? {id:backend.pendingProfile.id, progress:backend.profileProgress,
-                elapsed:backend.elapsedSeconds, stop:stopping, stopping} : null,
+                elapsed:backend.elapsedSeconds, stop:sceneStopping, stopping:sceneStopping} : null,
             listMode: mobileModels.listMode,
             chat: chatPage.mobileSnapshot()
         }
@@ -284,7 +284,11 @@ Rectangle {
                 sourceComponent: !showCatalog && view.backend?.sceneProfiles?.length ? scenePage : signedPage
                 Component {
                     id: scenePage
-                    SceneRecipesPage { backend: view.backend; onCatalogRequested: recipesView.showCatalog = true }
+                    SceneRecipesPage {
+                        backend: view.backend
+                        stopping: view.sceneStopping
+                        onCatalogRequested: recipesView.showCatalog = true
+                    }
                 }
                 Component {
                     id: signedPage
