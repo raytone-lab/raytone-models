@@ -23,6 +23,18 @@ def call(fn, *args, source=JS):
 
 @unittest.skipUnless(shutil.which("node"), "node not installed")
 class AppLogicTests(unittest.TestCase):
+    def test_quick_start_and_console_labels(self):
+        for source, english, chinese in [
+            ("Quick start", "Quick start", "快速启动"),
+            ("Recipes", "Recipes", "配方"),
+            ("All-round", "General", "通用模式"),
+            ("Daily driver", "Daily Works", "日常工作"),
+            ("Raytone Console", "Raytone Console", "睿动控制台"),
+        ]:
+            with self.subTest(source=source):
+                self.assertEqual(call("translate", "en", source, source=TRANSLATIONS), english)
+                self.assertEqual(call("translate", "zh-CN", source, source=TRANSLATIONS), chinese)
+
     def test_local_start_uses_one_ready_recipe_for_the_exact_snapshot(self):
         row = {"id": "qwen4", "state": "ready", "components": [{"snapshot": "main", "draft_snapshot": "draft"}]}
         stack = dict(row, components=[{"snapshot": "main"}, {"snapshot": "video"}])

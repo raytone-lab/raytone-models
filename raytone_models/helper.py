@@ -27,7 +27,7 @@ import syslog
 import tempfile
 import time
 
-from . import engines, spec as spec_mod, workspace
+from . import console, engines, spec as spec_mod, workspace
 
 CONFIG = pathlib.Path("/etc/raytone-models/helper.json")   # {"store": "/home/USER/.local/share/raytone/hf"}
 LOCAL_ENGINES = pathlib.Path("/etc/raytone-models/engines.json")   # written by build-engine, as root
@@ -291,11 +291,11 @@ def _manage_workspace(command):
                 fcntl.flock(lock, fcntl.LOCK_EX | fcntl.LOCK_NB)
             except BlockingIOError:
                 raise HelperError("A workspace operation is already in progress.") from None
-            if command == "start-workspace":
-                _systemctl(["--no-block", "start", "k3s.service"])
-            else:
-                _stop_workspace()
-    except (OSError, subprocess.SubprocessError, SystemExit) as exc:
+            console.manage(command, lambda: _systemctl(["--no-block", "start", "k3s.service"]),
+                           _stop_workspace)
+    except console.Error as exc:
+        raise HelperError(str(exc)) from None
+    except (OSError, subprocess.SubprocessError, SystemExit, ValueError) as exc:
         raise HelperError(f"Cannot change workspace state: {exc}") from exc
 
 
@@ -303,6 +303,8 @@ def parse_args(argv):
     p = argparse.ArgumentParser(prog="raytone-models-helper")
     sub = p.add_subparsers(dest="command", required=True)
     sub.add_parser("start")
+    sub.add_parser("start-console")
+    sub.add_parser("stop-console").add_argument("--confirm", action="store_true", required=True)
     sub.add_parser("start-workspace")
     sub.add_parser("stop-workspace").add_argument("--confirm", action="store_true", required=True)
     for name in ("stop", "run", "unregister"):
@@ -343,7 +345,7 @@ def _store_from_config():
 def main(argv=None):
     a = parse_args(sys.argv[1:] if argv is None else argv)
     try:
-        if a.command in ("start-workspace", "stop-workspace"):
+        if a.command in ("start-workspace", "stop-workspace", "start-console", "stop-console"):
             _manage_workspace(a.command)
             return 0
         store = _store_from_config()
@@ -359,7 +361,7 @@ def main(argv=None):
             argv = run_argv(a.id, store=store)
             os.execvp(argv[0], argv)
     except (HelperError, subprocess.CalledProcessError) as e:
-        if a.command == "stop-workspace":
+        if a.command in ("stop-workspace", "stop-console"):
             _workspace_log(str(e), syslog.LOG_ERR)
         print(json.dumps({"error": str(e)}), file=sys.stderr)
         return 1

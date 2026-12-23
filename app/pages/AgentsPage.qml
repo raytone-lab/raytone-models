@@ -9,8 +9,9 @@ ColumnLayout {
     id: page
     property var backend
     readonly property var workspaceRow: backend.agents.find(a => a.id === "codesphere")
-    readonly property string workspaceState: workspaceRow && workspaceRow.workspace_state || ""
-    readonly property bool workspaceOn: ["active", "residual"].includes(workspaceState)
+    readonly property var consoleRow: backend.agents.find(a => a.id === "console")
+    readonly property string workspaceState: consoleRow?.workspace_state || workspaceRow?.workspace_state || ""
+    function isOn(row) { return ["active", "residual"].includes(row?.workspace_state) }
     readonly property bool starting: backend.workspaceStarting || ["activating", "reloading"].includes(workspaceState)
     readonly property bool stopping: backend.workspaceStopping || workspaceState === "deactivating"
     readonly property bool changing: starting || stopping
@@ -132,10 +133,15 @@ ColumnLayout {
                         Layout.minimumHeight: Math.max(88, availableGrid.tallest, laterGrid.tallest, unsupportedGrid.tallest)
                         required property var modelData
                         readonly property var command: Logic.launchArgs(modelData.id)
-                        readonly property string displayName: modelData.id === "codesphere" ? I18n.tr("Raytone AI") : modelData.name
+                        readonly property string displayName: modelData.id === "codesphere" ? I18n.tr("Raytone AI") : isConsole ? I18n.tr("Raytone Console") : modelData.name
                         readonly property bool workspaceOnly: modelData.web_only === true
-                        readonly property bool workspace: modelData.id === "codesphere"
-                        readonly property bool managed: workspace && page.workspaceState !== ""
+                        readonly property bool isConsole: modelData.id === "console"
+                        readonly property bool workspace: isConsole || modelData.id === "codesphere"
+                        readonly property bool managed: workspace && !!modelData.workspace_state
+                        readonly property bool locked: isConsole && modelData.shared === true
+                        readonly property bool targeted: page.backend.workspaceTarget === modelData.id
+                        readonly property bool active: page.isOn(modelData)
+                        readonly property bool ready: modelData.web_ready === true
                         readonly property bool connected: modelData.connected === true
                         readonly property string actionKey: "agent:" + modelData.id
                         readonly property bool queued: page.pendingActions.some(job => job.key === actionKey)
@@ -155,7 +161,7 @@ ColumnLayout {
                                 Layout.fillWidth: true
                                 Text {
                                     // An already connected agent can be reopened from its name.
-                                    readonly property bool launchable: a.managed ? page.workspaceState === "active" && !page.changing
+                                    readonly property bool launchable: a.managed ? a.ready && !page.changing && !page.backend.busy
                                                                                : !a.workspaceOnly && a.connected && a.canOpen && !a.pending
                                     activeFocusOnTab: launchable
                                     function launch() {
@@ -185,11 +191,14 @@ ColumnLayout {
                                 Text {
                                     visible: a.workspaceOnly
                                     text: !a.workspace ? I18n.tr(a.modelData.note || "")
-                                        : page.stopping ? I18n.tr("Stopping…")
-                                        : page.starting ? I18n.tr("Starting local services…")
+                                        : page.stopping && (a.targeted || a.active) ? I18n.tr("Stopping…")
+                                        : page.starting && a.targeted && !a.ready ? I18n.tr("Starting local services…")
                                         : page.workspaceState === "unknown" ? I18n.tr("Cannot check the local K3s service.")
                                         : page.workspaceState === "residual" ? I18n.tr("Some containers are still running.")
-                                        : page.backend.workspaceFailed ? I18n.tr("Retry")
+                                        : page.backend.workspaceFailed && a.targeted ? I18n.tr("Retry")
+                                        : a.active && !a.ready ? I18n.tr("Starting local services…")
+                                        : a.locked ? I18n.tr("Included with Raytone AI")
+                                        : a.isConsole ? I18n.tr("RDAI management console")
                                         : I18n.tr("This machine's workspace")
                                     color: Theme.muted; font.family: Theme.font; font.pixelSize: Theme.sizeCaption
                                     wrapMode: Text.Wrap
@@ -199,7 +208,7 @@ ColumnLayout {
                             // Web-only entries on systems without local K3s still use their URL.
                             AgentButton {
                                 visible: a.workspaceOnly && !a.managed
-                                objectName: a.workspace ? "openWorkspace" : ""
+                                objectName: a.isConsole ? "openConsole" : a.workspace ? "openWorkspace" : ""
                                 text: page.starting ? I18n.tr("Starting…") : I18n.tr(page.backend.workspaceFailed ? "Retry" : "Open")
                                 enabled: !page.changing && !page.backend.busy
                                 onClicked: page.backend.launchWeb(a.modelData.id)
@@ -207,15 +216,16 @@ ColumnLayout {
                             RActionSwitch {
                                 objectName: "agentSwitch-" + a.modelData.id
                                 visible: a.managed || (!a.workspaceOnly && a.modelData.connectable === true)
-                                checked: a.managed ? page.workspaceOn || page.stopping : a.connected
-                                enabled: a.managed ? !page.backend.busy && !page.changing && (page.workspaceOn || page.workspaceState === "inactive")
+                                checked: a.managed ? a.active || (page.stopping && a.targeted) : a.connected
+                                enabled: a.managed ? !a.locked && !page.backend.busy && !page.changing && (a.active || a.modelData.workspace_state === "inactive")
                                                    : !a.pending && typeof a.modelData.connected === "boolean"
                                 label: a.displayName
-                                hint: a.managed ? I18n.tr(checked ? "Stop local K3s services" : "Start")
+                                hint: a.locked ? I18n.tr("Included with Raytone AI")
+                                                : a.managed ? I18n.tr(checked ? "Stop local K3s services" : "Start")
                                                 : I18n.tr(checked ? "Restore settings" : "Connect")
                                 onClicked: {
                                     if (!a.managed) page.submitAgent(a.modelData.id, checked ? "revert" : "connect", a.displayName)
-                                    else if (checked) confirmStop.open()
+                                    else if (checked && !a.locked) { confirmStop.consoleOnly = a.isConsole; confirmStop.open() }
                                     else page.backend.launchWeb(a.modelData.id)
                                 }
                             }
@@ -256,6 +266,7 @@ ColumnLayout {
 
     Popup {
         id: confirmStop
+        property bool consoleOnly: false
         objectName: "confirmWorkspaceStop"
         parent: Overlay.overlay
         anchors.centerIn: parent
@@ -268,17 +279,20 @@ ColumnLayout {
         background: ModalSurface {}
         contentItem: ColumnLayout {
             spacing: 16
-            DialogText { heading: true; text: I18n.tr("Stop all local K3s services?") }
-            DialogText { text: I18n.tr("Raytone AI, marketing apps, databases and all sandbox containers will stop. Running tasks will be interrupted. Save your work first.") }
+            DialogText { heading: true; text: I18n.tr(confirmStop.consoleOnly ? "Stop Raytone Console?" : "Stop all local K3s services?") }
+            DialogText { text: I18n.tr(confirmStop.consoleOnly ? "The console and its local services will stop. Save your work first."
+                                                : "Raytone AI, Raytone Console, marketing apps, databases and all sandbox containers will stop. Running tasks will be interrupted. Save your work first.") }
             RowLayout {
                 Layout.alignment: Qt.AlignRight
                 RButton { objectName: "cancelWorkspaceStop"; text: I18n.tr("Cancel"); onClicked: confirmStop.close() }
                 RButton {
                     objectName: "stopWorkspace"
-                    text: I18n.tr("Stop all")
+                    text: I18n.tr(confirmStop.consoleOnly ? "Stop" : "Stop all")
                     variant: "danger"
-                    enabled: page.workspaceOn && !page.changing && page.backend.busy === ""
-                    onClicked: { confirmStop.close(); page.backend.manageWorkspace(true) }
+                    enabled: !page.changing && page.backend.busy === "" &&
+                             (confirmStop.consoleOnly ? page.isOn(page.consoleRow) && !page.consoleRow.shared
+                                                      : page.isOn(page.workspaceRow))
+                    onClicked: { confirmStop.close(); page.backend.manageWorkspace(true, confirmStop.consoleOnly ? "console" : "codesphere") }
                 }
             }
         }

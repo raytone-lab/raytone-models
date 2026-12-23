@@ -17,9 +17,9 @@ through them in a desktop session is still to do.
 - **The app** (`raytone-models-app`) has seven pages including Recipes, Local models, Discover,
   Running, Chat, Agents and Engines. Switch between text and video in Chat. Settings offers
   light, dark and system appearance, and a choice of English, 简体中文 or العربية.
-- **Scene recipes** shows the local combinations and their memory estimates. Review the
+- **Quick start** shows the local combinations and their memory estimates. Review the
   installed models before starting. Stop the current group before choosing another one.
-  **All recipes** keeps individual signed recipes available. The local presets are documented
+  **Recipes** keeps individual signed recipes available. The local presets are documented
   in [the desktop handoff](RAYTONE-CHAT-HANDOFF.md). Spark devices can opt into the
   [five standard scenes](recipes/standard/README.md) using a persistent signed catalog.
 - **Agents** uses a switch for each connection. Click the name to open a connected agent.
@@ -70,11 +70,17 @@ through them in a desktop session is still to do.
   embeddings, messages, responses), that sends each request to the instance serving its model. The
   model name `local` is always the current model: the one started last (a model, a recipe, or
   `ollama run`), or the one chosen with `raytone-models use NAME` (Running's "Use for agents").
-- **Agents → Raytone AI → Open** starts the RaytoneOS K3s workspace on demand. It waits up to
-  two minutes for the local HTTPS health check, workspace page and API before opening the browser.
-  Retry if the first startup takes longer. Closing the window leaves the cluster running.
-  This does not enable K3s at boot or start a model recipe. On systems without the RaytoneOS
-  K3s node unit, the button still opens the existing workspace URL.
+- **Agents → Raytone Console** opens the RDAI control panel at `https://raytone.lan/console`.
+  Standalone mode keeps RDAI, PostgreSQL, Redis and required cluster services running.
+  **Raytone AI** restores the full workspace and locks the Console switch until shutdown.
+  Select either ready entry by name to reopen it. Closing a browser leaves K3s running.
+  Neither switch enables K3s at boot or starts a model recipe.
+- **First use on an existing RaytoneOS node** requires one full AI startup and a confirmed
+  shutdown through Agents. Save work first. Shutdown records the node's optional workload
+  UIDs and counts in `/var/lib/raytone-models/workspace-replicas.json` and scales those
+  services to zero before stopping K3s. Managed sandbox pods stop, while claims and volumes
+  remain. Keep this root-only file on its original node. Before downgrading to an older
+  launcher, start AI to restore the replicas. Direct K3s starts reuse the last replica counts.
 - **Agents** are connected once and never tied to a model: they get the router's address and the
   name `local`, so switching models needs no change to them. The context length is the engine's,
   set when the model starts; vLLM and SGLang refuse a longer request with an error the agent can act

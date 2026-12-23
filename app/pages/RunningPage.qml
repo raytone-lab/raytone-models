@@ -128,9 +128,9 @@ ColumnLayout {
     StartPanel {
         visible: !page.monitoring && !page.backend.instances.length
         icon: "running"
-        text: I18n.tr("No models running. Apply a recipe, or run a local model.")
+        text: I18n.tr("No models are running. Choose a profile in Quick start or start a local model.")
         primary: I18n.tr("Local models")
-        secondary: I18n.tr("Quick Launch")
+        secondary: I18n.tr("Quick start")
         onPrimaryClicked: page.modelsRequested()
         onSecondaryClicked: page.recipesRequested()
     }

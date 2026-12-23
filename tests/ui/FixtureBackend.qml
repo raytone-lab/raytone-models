@@ -52,6 +52,7 @@ Item {
     property var repoDetail: parse(discoverFile.text())
     property bool searching: false
     property bool loadingRepo: false
+    property string workspaceTarget: "codesphere"
     property bool workspaceStopping: false
     property bool workspaceStarting: false
     property bool workspaceFailed: false

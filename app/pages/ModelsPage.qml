@@ -101,7 +101,7 @@ ColumnLayout {
     PageHeader {
         title: I18n.tr("Local models")
         subtitle: I18n.plural(page.library.length, "%1 model", "%1 models") + "  ·  " + I18n.tr("Disk") + "  " + Logic.gib(page.diskBytes)
-        RButton { text: I18n.tr("Quick Launch"); visible: page.library.length > 0; onClicked: page.recipesRequested() }
+        RButton { text: I18n.tr("Quick start"); visible: page.library.length > 0; onClicked: page.recipesRequested() }
         RButton { text: I18n.tr("Discover"); visible: page.library.length > 0; variant: "primary"; onClicked: page.discoverRequested() }
     }
 
@@ -138,9 +138,9 @@ ColumnLayout {
     StartPanel {
         visible: page.library.length === 0
         icon: "models"
-        text: I18n.tr("Your model store is empty. Find a model on Discover, or download a recipe.")
+        text: I18n.tr("No local models yet. Browse Discover or download a model from Quick start.")
         primary: I18n.tr("Discover")
-        secondary: I18n.tr("Quick Launch")
+        secondary: I18n.tr("Quick start")
         onPrimaryClicked: page.discoverRequested()
         onSecondaryClicked: page.recipesRequested()
     }
@@ -295,7 +295,7 @@ ColumnLayout {
                                 hint: row.stopping ? I18n.tr("Stopping…") : row.starting ? I18n.tr("Starting…")
                                     : row.plan.reason ? I18n.tr(row.plan.reason)
                                     : row.running ? I18n.tr("Stop")
-                                    : !row.ollama && !row.startArgs ? I18n.tr("Name in use. Check Running.") : I18n.tr("Start")
+                                    : !row.ollama && !row.startArgs ? I18n.tr("This name is already in use. Check the Running tab.") : I18n.tr("Start")
                                 onClicked: {
                                     if (row.ollama) {
                                         if (row.running) stopDialog.ask(row.name, row.key)
@@ -412,7 +412,7 @@ ColumnLayout {
                     Repeater {
                         model: [ [I18n.tr("Repository"), inspector.entry.repo || inspector.entry.name],
                             [I18n.tr("Version"), inspector.entry.revision || inspector.entry.digest],
-                            [I18n.tr("Linked recipes"), inspector.linked.join("\n") || I18n.tr("No linked recipes")],
+                            [I18n.tr("Related recipes"), inspector.linked.join("\n") || I18n.tr("No related recipes")],
                             [I18n.tr("Format"), inspector.entry.format], [I18n.tr("Quantization"), inspector.entry.quant],
                             [I18n.tr("Disk"), Logic.gib(inspector.entry.size)] ]
                         RowLayout {

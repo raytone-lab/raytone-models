@@ -324,25 +324,21 @@ class EnvAdapterTests(unittest.TestCase):
 class CatalogTests(unittest.TestCase):
     def test_the_agents_with_a_web_ui(self):
         self.assertEqual(sorted(a["id"] for a in agents.catalog() if a["web"]),
-                         ["codesphere", "hermes", "openclaw"])
+                         ["codesphere", "console", "hermes", "openclaw"])
 
-    def test_codesphere_is_first_and_has_nothing_to_connect(self):
-        """Raytone Codesphere is this machine's own workspace, reached over the LAN name rather than
-        started or configured here. So it is first, it is web-only, and it deliberately has no
-        adapter: the page must not offer Connect or Revert for it, and asking for one is an error
-        rather than a silent no-op that would look like a connect that did nothing."""
-        rows = agents.catalog()
-        self.assertEqual(rows[0]["id"], "codesphere")
-        self.assertEqual(rows[0]["name"], "Raytone Codesphere")
-        self.assertTrue(rows[0]["supported"])
-        self.assertTrue(rows[0]["web"])
-        self.assertTrue(rows[0]["web_only"])
-        self.assertFalse(rows[0]["connectable"])
-        # the card shows this line where a connectable agent shows its Connected pill
-        self.assertTrue(rows[0]["note"])
-        self.assertNotIn("codesphere", agents.ADAPTERS)
-        with self.assertRaises(agents.AgentError):
-            agents.get("codesphere")
+    def test_workspace_entries_come_first_and_have_no_adapters(self):
+        rows = agents.catalog()[:2]
+        self.assertEqual([(r["id"], r["name"]) for r in rows],
+                         [("console", "Raytone Console"), ("codesphere", "Raytone Codesphere")])
+        for row in rows:
+            self.assertTrue(row["supported"])
+            self.assertTrue(row["web"])
+            self.assertTrue(row["web_only"])
+            self.assertFalse(row["connectable"])
+            self.assertTrue(row["note"])
+            self.assertNotIn(row["id"], agents.ADAPTERS)
+            with self.assertRaises(agents.AgentError):
+                agents.get(row["id"])
 
     def test_having_a_web_ui_is_not_the_same_as_being_web_only(self):
         # Hermes and OpenClaw have one besides their terminal UI: their cards keep every button
