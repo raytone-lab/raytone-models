@@ -168,7 +168,7 @@ function navigate(next) {
     (!$(next).classList.contains('subpage') || ['category','profiles','playground'].includes(next) && ['profile','detail','plans','playground'].includes(previous));
   $(next).style.setProperty('--enter', (current!==prior ? (current<prior?-18:18) : goingBack?-32:32)+'px');
   const heading = $(next).querySelector('h1');
-  document.title = 'Raytone · ' + (heading?.textContent || '配方');
+  document.title = 'Raytone · ' + (heading?.textContent || '快速启动');
   notice('');
   window.scrollTo(0, 0);
   if (next === 'plans') openPlans(previous).catch(notice);
@@ -233,7 +233,7 @@ function route() {
     const back = $('playground').querySelector('.back');
     const category = group ? null : choice;
     back.href = category==='models' ? '#models' : category ? '#category/' + category : '#recipes';
-    back.textContent = category ? '‹　返回场景' : '‹　返回配方';
+    back.textContent = category ? '‹　返回场景' : '‹　返回快速启动';
   }
   if (hasProfiles(state) && ['profiles', 'profile', 'plans'].includes(page)) {
     const next =
@@ -804,7 +804,7 @@ async function toggleRecipe(id){
       if(state.profiles.some(p=>p.id===current.profileId && p.running))throw Error('原场景仍在运行，请稍后重试');
     }
     if(!stop){
-      if(state.plansV3.find(p=>p.id===id)?.profileId!==target.id)throw Error('配方已更新，请重新选择');
+      if(state.plansV3.find(p=>p.id===id)?.profileId!==target.id)throw Error('场景已更新，请重新选择');
       await api('/api/action',{action:'profile',id:target.id});
       render(await api('/api/state'));
       if(state.profile!==target.id)notice('尚未确认场景启动，请检查盒子状态');
@@ -828,7 +828,7 @@ function render(data) {
     history.replaceState(null, '', '#recipes');
     navigate('home');
     followMobilePage();
-    notice('这个场景暂不可用，请选择其他配方或联系机主。');
+    notice('当前场景不可用，请选择其他场景或联系机主。');
   }
   showDesktopRecovery();
   if(typeof state.desktopLinked==='boolean'){

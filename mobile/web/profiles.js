@@ -200,7 +200,7 @@ function profileDetail(state, profile, locked) {
     $('profile-stages').replaceChildren(
       ...profile.stages.map((stage, index) => {
         const row = state.scenes.find((s) => s.id === profile.scenes[index]);
-        if (!row) return el('p', stage.title + ' · 配方暂不可用', 'muted');
+        if (!row) return el('p', stage.title + ' · 场景暂不可用', 'muted');
         const line = entry(
           '#scene/' + row.id,
           stage.title,

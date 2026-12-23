@@ -69,7 +69,7 @@ const inventoryLabels = {
   stopped: '已停止',
   idle: '已安装',
   starting: '正在启动',
-  unsupported: '未关联配方',
+  unsupported: '未关联场景',
 };
 
 function card(model, state, run, locked) {
@@ -137,7 +137,7 @@ function card(model, state, run, locked) {
     const blocked=!active && (unavailable || model.role==='draft' || model.format==='diffusion');
     node.dataset.ready=String(!active&&!blocked);
     button.disabled=locked||blocked;
-    if(blocked && model.format==='diffusion')button.textContent='配方启动';
+    if(blocked && model.format==='diffusion')button.textContent='快速启动';
     button.onclick=handle(e=>{e.preventDefault();return run('preview-model',model);});
     controls.append(button);
   }
@@ -243,7 +243,7 @@ export function renderCatalog(state, run, posting, desktop) {
   const running=new Set(state.scenes.filter(s=>s.running&&!s.pipeline).map(s=>s.id));
   for (const [heading, associated] of [
     ['运行中', 'active'],
-    ['配方模型', 'idle'],
+    ['场景模型', 'idle'],
     ['其他模型', 'other'],
   ]) {
     const entries = inventory.filter(

@@ -229,11 +229,11 @@ export function updateMobile(state,posting,toggle,desktop){
   if(parts.dataset.rows!==rowKey){
     parts.dataset.rows=rowKey;
     if(active.native){
-      parts.replaceChildren(el('b','盒子实际配方'),el('span',rows.length+' 款'),el('span','规划 '+active.peak.toFixed(2)+' GiB'),el('div',rows.join('、'),'plan-members'));
+      parts.replaceChildren(el('b','当前模型组合'),el('span',rows.length+' 款'),el('span','规划 '+active.peak.toFixed(2)+' GiB'),el('div',rows.join('、'),'plan-members'));
       return;
     }
     const budget=(title,memory,disk)=>[el('b',title),el('span',memory.toFixed(2)+' G'),el('span',disk.toFixed(2)+' G')];
-    parts.replaceChildren(el('b','标准配方'),el('span','内存合计'),el('span','磁盘（含引擎）'),
+    parts.replaceChildren(el('b','标准模型组合'),el('span','内存合计'),el('span','磁盘（含引擎）'),
       ...budget(active.name,active.peak,active.disk),
       el('div',rows.join('、'),'plan-members'),
       ...budget(`去重 ${uniqueBudget.count} 款`,uniqueBudget.memory,uniqueBudget.disk));

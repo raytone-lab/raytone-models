@@ -32,7 +32,7 @@ def execute(q):
         key=q['id']
         scene=next((s for s in d.get('nativeScenes') or [] if s['id']==key),None)
         if not scene or not scene.get('parts') or scene['parts']!=q.get('parts'):
-            raise ValueError('盒子配方已变化，请刷新')
+            raise ValueError('盒子场景已变化，请刷新')
         if action=='scene-start' and (scene.get('missing') or d['instances']):
             raise ValueError('请确认模型齐全且没有其他实例运行')
         if action=='scene-stop' and not scene.get('registered'):
@@ -42,10 +42,10 @@ def execute(q):
     r=next(r for r in d['recipes'] if r['id']==q['id'])
     live=any(i['ready'] and i['served_name']==r['components'][0]['served_name'] for i in d['instances'])
     if action=='stop':
-        if not r['running']:raise ValueError('配方未运行')
+        if not r['running']:raise ValueError('场景未运行')
         cli('recipe','stop',r['id'])
         return snapshot()
-    if r['state']!='ready':raise ValueError('配方组件不完整')
+    if r['state']!='ready':raise ValueError('场景所需模型不完整')
     component=r['components'][0]
     role=component['role']
     if action=='scene' and role not in ('chat','coder','vision','embedding'):raise ValueError('该媒体类型暂未接入推理')
@@ -88,4 +88,4 @@ def execute(q):
 for line in sys.stdin:
     try:print(json.dumps(execute(json.loads(line))),flush=True)
     except subprocess.CalledProcessError:print(json.dumps(dict(error='盒子未授权此操作或执行失败')),flush=True)
-    except Exception as e:print(json.dumps(dict(error=str(e)[:180] or '没有对应配方')),flush=True)
+    except Exception as e:print(json.dumps(dict(error=str(e)[:180] or '没有对应场景')),flush=True)

@@ -103,7 +103,7 @@
           <ol>
             <li><b>连接盒子</b><p>已连接到 Spark 服务</p></li>
             <li><b>设置 Wi-Fi</b><p>为盒子选择手机所在的 Wi-Fi。使用网线时，请在确认连接成功后再拔线。</p></li>
-            <li><b>同步设备信息</b><p>自动读取盒子里的模型和配方。</p></li>
+            <li><b>同步设备信息</b><p>自动读取盒子里的模型和场景。</p></li>
           </ol>
           <button class="primary" id="setup-next">设置盒子 Wi-Fi</button>
         </section>
@@ -118,7 +118,7 @@
           <button id="cancel-job" class="text-button" hidden>取消排队</button>
         </div>
         <section id="home">
-          <div class="heading"><h1>场景配方</h1></div>
+          <div class="heading"><h1>快速启动</h1></div>
           <a id="claim-link" href="#claim" class="menu settings-link" hidden
             ><span
               ><b>认领这台 Spark</b
@@ -145,7 +145,7 @@
           <div id="scene-parts" aria-live="polite" hidden></div>
         </section>
         <section id="profiles" hidden>
-          <a class="back" href="#recipes">‹　返回配方</a>
+          <a class="back" href="#recipes">‹　返回快速启动</a>
           <h1>场景组合</h1>
           <p class="muted">
             按主要用途选择。常用模型提前启动，其他模型用到时再加载。
@@ -186,7 +186,7 @@
           <div id="plans-list"></div>
         </section>
         <section id="detail" hidden>
-          <a class="back" href="#recipes">‹　全部配方</a>
+          <a class="back" href="#recipes">‹　返回快速启动</a>
           <div class="heading"><h1 id="scene-title"></h1></div>
           <p class="sub" id="scene-summary"></p>
           <div class="fact-sheet"><dl id="scene-spec"></dl></div>
@@ -238,7 +238,7 @@
           </div>
         </section>
         <section id="playground" hidden>
-          <a class="back" href="#recipes">‹　返回配方</a>
+          <a class="back" href="#recipes">‹　返回快速启动</a>
           <div class="heading">
             <h1 id="task-title">新任务</h1>
             <a id="task-info" aria-label="模型详情" title="模型详情"><svg viewBox="0 0 24 24" aria-hidden="true"><circle cx="12" cy="12" r="9"/><path d="M12 11v5M12 7.5v.2"/></svg></a>
@@ -493,7 +493,7 @@
         <section id="team" hidden>
           <a class="back" href="#access">‹　连接其他设备</a>
           <h1>成员与权限</h1>
-          <p>成员可使用授权的配方，查看自己的任务和个人密钥。</p>
+          <p>成员可使用授权的场景，查看自己的任务和个人密钥。</p>
           <form id="invite-form">
             <fieldset id="invite-scenes"></fieldset>
             <button class="primary">生成一次性邀请</button>
@@ -602,7 +602,7 @@
         </section>
 
         <nav aria-label="主导航">
-          <a href="#recipes" data-view="home">配方</a
+          <a href="#recipes" data-view="home">快速启动</a
           ><a href="#models" data-view="catalog">模型</a
           ><a href="#history" data-view="history">对话</a
           ><a href="#system" data-view="system">设备</a>
