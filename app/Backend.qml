@@ -13,6 +13,29 @@ Item {
     readonly property string chatDirectory: Quickshell.env("RAYTONE_CHAT_DIR") || Quickshell.env("HOME") + "/.local/state/raytone-chat-preview"
 
     property string cli: "raytone-models"
+    property var videoArtifacts: ({})
+    function indexVideos(paths) {
+        if (!paths.length) return
+        if (videoIndexer.running) {
+            videoIndexer.queued = paths
+            return
+        }
+        videoIndexer.command = ["python3", decodeURIComponent(Qt.resolvedUrl("video_artifacts.py").toString().replace(/^file:\/\//, "")), ...paths]
+        videoIndexer.running = true
+    }
+    Process {
+        id: videoIndexer
+        property var queued: []
+        onExited: {
+            const next = queued
+            queued = []
+            if (next.length) Qt.callLater(root.indexVideos, next)
+        }
+        stdout: StdioCollector {
+            waitForEnd: true
+            onStreamFinished: root.videoArtifacts = Object.assign({}, root.videoArtifacts, root.parse(text, {}))
+        }
+    }
     property var recipes: []
     property var refusedRecipes: []
     property var sceneProfiles: []

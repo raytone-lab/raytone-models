@@ -32,6 +32,156 @@ ColumnLayout {
             if (operation === "edit") editor.close()
         }
     }
+    readonly property string mobileEpoch: Date.now().toString() + Math.random()
+    property int mobileVersion: 0
+    property int mobileSeq: 0
+    property var mobileOrders: ({})
+    onVideoModeChanged: { mobileVersion++; nativePlayback = null }
+    onActiveKeyChanged: { mobileVersion++; nativePlayback = null }
+    onBusyChanged: mobileVersion++
+    function focusComposer() {
+        if (!page.visible || !input.enabled || Theme.modalDepth > 0 || editor.opened || input.inputMethodComposing) return
+        if (!input.activeFocus) {
+            input.forceActiveFocus()
+        }
+    }
+    property bool mobileConnected: false
+    onVisibleChanged: if (visible && mobileConnected) Qt.callLater(page.focusComposer)
+    property bool applyingDraft: false
+    function applyDraft(content, fields, reset = false) {
+        const previous = input.text
+        const cursor = fields.cursor_position ?? fields.cursorPosition ?? fields.cursor
+        const start = fields.selection_start ?? fields.selectionStart ?? cursor
+        const end = fields.selection_end ?? fields.selectionEnd ?? start
+        const positioned = Number.isInteger(start) && Number.isInteger(end)
+        if (!reset && previous === content && !positioned) return
+        applyingDraft = true
+        try {
+            let caret = content.length
+            if (reset) {
+                if (previous !== content) input.text = content
+            } else if (previous !== content) {
+                let prefix = 0
+                while (prefix < previous.length && previous[prefix] === content[prefix]) prefix++
+                let tail = previous.length
+                while (tail > prefix && caret > prefix && previous[tail - 1] === content[caret - 1]) {
+                    tail--
+                    caret--
+                }
+                if (prefix && /[\uD800-\uDBFF]/.test(content[prefix - 1])) prefix--
+                if (/[\uDC00-\uDFFF]/.test(content[caret])) { tail++; caret++ }
+                if (tail > prefix) input.remove(prefix, tail)
+                if (caret > prefix) input.insert(prefix, content.slice(prefix, caret))
+            }
+            const clamp = offset => Math.min(input.length, Math.max(0, offset))
+            const backward = (fields.selection_direction ?? fields.selectionDirection) === "backward"
+            const anchor = clamp(positioned ? (backward ? end : start) : caret)
+            const position = clamp(positioned ? (backward ? start : end) : caret)
+            if (input.cursorPosition !== position || input.selectionStart !== Math.min(anchor, position)
+                    || input.selectionEnd !== Math.max(anchor, position)) input.select(anchor, position)
+        } finally {
+            applyingDraft = false
+        }
+    }
+    function syncDraft(state, changed) {
+        const key = state.current.id
+        const pending = link.edits[key]
+        if (!changed && (pending || input.inputMethodComposing)) return
+        applyDraft(link.draftFor(key, state.draft), pending ? {} : state, changed)
+    }
+    property var nativePlayback: null
+    property int desktopOrder: 0
+    function indexVideos() {
+        if (shared || !backend?.indexVideos) return
+        const paths = []
+        for (let index = 0; index < messages.count; index++) {
+            const row = messages.get(index)
+            if (row.role === "video" && row.filePath && !backend.videoArtifacts[row.filePath]) paths.push(row.filePath)
+        }
+        backend.indexVideos(paths)
+    }
+    function acceptOrder(command) {
+        if (!command.writer || !Number.isSafeInteger(command.order) || command.order < 1) return false
+        const key = command.op + ":" + command.writer
+        if (command.order <= (mobileOrders[key] || 0)) return false
+        mobileOrders[key] = command.order
+        return true
+    }
+    function applyPlayback(command) {
+        if (!command.request_id || typeof command.playing !== "boolean" || !command.artifact_id
+                || !Number.isSafeInteger(command.position_ms) || command.position_ms < 0) return "播放参数无效"
+        for (let index = 0; index < messages.count; index++) {
+            const row = messages.get(index)
+            if (row.role !== "video" || backend.videoArtifacts?.[row.filePath] !== command.artifact_id) continue
+            if (!acceptOrder(command)) return ""
+            nativePlayback = {artifact_id:command.artifact_id, playing:command.playing,
+                position_ms:command.position_ms, writer:command.writer, request_id:command.request_id, at_ms:Date.now()}
+            const event = nativePlayback
+            Qt.callLater(function() {
+                if (page.nativePlayback === event) list.positionViewAtIndex(index, ListView.Contain)
+            })
+            return ""
+        }
+        return "当前会话中没有对应的视频"
+    }
+    function publishPlayback(artifact, playing, position) {
+        if (!artifact) return
+        const fields = {artifact_id:artifact, playing, position_ms:Math.round(position)}
+        if (shared) link.live("playback", fields)
+        else nativePlayback = Object.assign(fields, {writer:link.writer, request_id:link.writer + "-" + (++desktopOrder), at_ms:Date.now()})
+    }
+    function mobileSnapshot() {
+        if (shared) return null
+        mobileConnected = true
+        const rows = []
+        const opts = video.options()
+        const options = {size:opts.size, seconds:opts.duration === 1 ? 10 : 5}
+        for (let i=0; i<messages.count; ++i) {
+            const m = messages.get(i)
+            rows.push({id:String(i),role:m.role === "prompt" ? "user" : m.role,localVideo:m.role === "video" ? m.filePath : "",content:m.content,model:m.author,options,
+                status:busy && i===messages.count-1 ? "running" : "completed"})
+        }
+        return {native:true,epoch:mobileEpoch,seq:++mobileSeq,version:mobileVersion,busy,draft:input.text,composerFocused:input.activeFocus,playback:nativePlayback,
+            sessions:archive.entries.map(e=>({id:e.id,title:e.title,mode:e.video?"video":"text"})),
+            models:{text:ready.map(r=>r.served_name),video:[]},options:{seconds:[5,10],size:[opts.size]},
+            current:{id:activeKey || "new",mode:videoMode?"video":"text",messages:rows,options,
+                model:videoMode ? video.modelName : (model.currentText || "请先启动对话模型")}}
+    }
+    function mobileAction(c) {
+        if (shared || c.epoch !== mobileEpoch || c.version !== mobileVersion) return "会话已变化"
+        if (c.op !== "select" && c.session_id !== (activeKey || "new")) return "会话已变化"
+        if (c.op === "playback") return applyPlayback(c)
+        if (c.op === "stop" && busy) {
+            if (videoMode) video.stop(); else backend.stopChat()
+            return ""
+        }
+        if (busy) return "正在生成"
+        if (c.op === "draft" || c.op === "send") {
+            if (typeof c.content !== "string" || c.content.length > 12000) return "输入无效"
+            if (input.inputMethodComposing) return "桌面正在输入"
+            if (c.op === "draft" && !acceptOrder(c)) return "会话已变化"
+            applyDraft(c.content, c)
+            if (c.op === "send") {
+                if (!input.text.trim() || !(videoMode ? video.ready : ready[model.currentIndex])) return "请先启动对应模型"
+                send()
+            }
+        } else if (c.op === "new" || c.op === "mode") {
+            const movie = c.mode === "video"
+            if (!navigate(movie,c.op === "new" ? "" : (movie ? videoKey : textKey))) return "切换失败"
+            mobileVersion++
+        } else if (c.op === "select") {
+            const e = archive.entries.find(row=>row.id===c.session_id)
+            if (!e || !navigate(e.video,e.id)) return "历史会话不可用"
+        } else if (c.op === "configure" && !videoMode && model.find(c.model)>=0) {
+            model.currentIndex = model.find(c.model)
+            scheduleSave()
+            mobileVersion++
+        } else if (c.op === "configure" && videoMode && [5,10].includes(c.options?.seconds)) {
+            video.restore(Object.assign(video.options(),{duration:c.options.seconds===10?1:0}))
+            mobileVersion++
+        } else return "不支持此操作"
+        return ""
+    }
     function applyShared(state) {
         const session = state.current
         const changed = activeKey !== session.id
@@ -44,11 +194,7 @@ ColumnLayout {
             videoMode = session.mode === "video"
             setKey(session.id)
         }
-        const pendingText = link.draftFor(session.id, state.draft)
-        if ((changed || !input.inputMethodComposing) && input.text !== pendingText) {
-            input.text = pendingText
-            input.cursorPosition = input.length
-        }
+        syncDraft(state, changed)
         if (JSON.stringify(sharedModels.map(entry => entry.served_name)) !== JSON.stringify(state.models.text))
             sharedModels = state.models.text.map(name => ({served_name:name}))
         if (!videoMode) model.currentIndex = state.models.text.indexOf(session.model)
@@ -187,7 +333,10 @@ ColumnLayout {
     readonly property var ready: shared ? sharedModels : demo ? page.backend.demoChatModels : Logic.chatModels(page.backend.instances)
     spacing: 14
 
-    ListModel { id: messages }
+    ListModel {
+        id: messages
+        onCountChanged: if (!page.shared && count) Qt.callLater(page.indexVideos)
+    }
     Connections {
         target: page.backend
         ignoreUnknownSignals: true
@@ -496,11 +645,11 @@ ColumnLayout {
                     readonly property bool unavailable: status === Loader.Error || !!item?.failed
                     height: active && !unavailable ? width * 9 / 16 : 0
                     active: msg.playable && page.visible
-                    readonly property var remotePlayback: page.shared ? link.state?.playback : null
-                    readonly property string artifact: msg.filePath
+                    readonly property var remotePlayback: page.shared ? link.state?.playback : page.nativePlayback
+                    readonly property string artifact: page.shared ? msg.filePath : page.backend.videoArtifacts?.[msg.filePath] || ""
                     readonly property string writer: link.writer
                     function broadcast(playing, position) {
-                        if (page.shared) link.live("playback", {artifact_id:msg.filePath, playing, position_ms:Math.round(position)})
+                        page.publishPlayback(artifact, playing, position)
                     }
                     readonly property url mediaUrl: !active ? "" : page.shared ? video.artifactUrl(msg.filePath)
                         : msg.filePath.startsWith("/") ? "file://" + msg.filePath : msg.filePath
@@ -681,9 +830,15 @@ ColumnLayout {
                     id: input
                     enabled: !page.shared || !!link.state
                     objectName: "chatInput"
+                    textFormat: TextEdit.PlainText
+                    onInputMethodComposingChanged: if (!inputMethodComposing && page.shared) Qt.callLater(function() {
+                        if (link.state && !page.restoring) page.syncDraft(link.state, false)
+                    })
                     onTextChanged: {
-                        if (!page.shared) page.scheduleSave()
-                        else if (!page.restoring && link.state) link.editDraft(text)
+                        if (!page.shared) {
+                            if (!page.restoring && !page.applyingDraft) page.mobileVersion++
+                            page.scheduleSave()
+                        } else if (!page.restoring && !page.applyingDraft && link.state) link.editDraft(text)
                     }
                     selectionColor: Theme.accent
                     selectedTextColor: Theme.accentText
@@ -736,6 +891,7 @@ ColumnLayout {
                     if (page.videoIndex < 0) return
                     messages.setProperty(page.videoIndex, "content", (failed ? "! " : "") + status)
                     messages.setProperty(page.videoIndex, "filePath", path)
+                    if (path) Qt.callLater(page.indexVideos)
                 }
             }
             RowLayout {

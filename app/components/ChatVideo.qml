@@ -15,27 +15,27 @@ Item {
     readonly property bool expanded: cinema.visible
     readonly property bool playing: player.playbackState === MediaPlayer.PlayingState
     readonly property var remote: parent?.remotePlayback
+    readonly property string artifact: parent?.artifact || ""
     property string applied: ""
     property bool ready: false
     function syncPlayback() {
-        if (!ready || !remote || remote.request_id === applied) return
+        if (!ready || !artifact || !duration || !remote || remote.request_id === applied) return
         applied = remote.request_id
-        if (remote.artifact_id !== parent.artifact) {
+        if (remote.artifact_id !== artifact) {
             if (playing) player.pause()
             return
         }
         if (remote.writer === parent.writer) return
         const elapsed = remote.playing ? Math.max(0, Date.now() - remote.at_ms) : 0
         const target = Math.min(duration, remote.position_ms + elapsed)
-        if (remote.playing && target < duration) {
-            player.position = target
-            player.play()
-        } else {
-            player.pause()
-            player.position = target
-        }
+        const start = remote.playing && target < duration
+        if (!start && playing) player.pause()
+        if (Math.abs(player.position - target) > (start && playing ? 50 : 0)) player.position = target
+        if (start && !playing) player.play()
     }
     onRemoteChanged: syncPlayback()
+    onDurationChanged: syncPlayback()
+    onArtifactChanged: { applied = ""; syncPlayback() }
     function clock(ms) {
         const seconds = Math.floor(ms / 1000)
         return Math.floor(seconds / 60) + ":" + String(seconds % 60).padStart(2, "0")
@@ -61,6 +61,8 @@ Item {
             pause()
             root.ready = true
             root.syncPlayback()
+        } else if (mediaStatus === MediaPlayer.EndOfMedia && root.remote?.artifact_id === root.artifact && root.remote.playing) {
+            root.parent.broadcast(false, duration)
         }
     }
     Window {
@@ -168,7 +170,10 @@ Item {
             enabled: player.seekable
             to: Math.max(1,player.duration)
             value: player.position
-            onMoved: player.position = value
+            onMoved: {
+                player.position = value
+                if (!pressed && root.ready) root.parent.broadcast(root.playing, value)
+            }
             onPressedChanged: if (!pressed && root.ready) root.parent.broadcast(root.playing, value)
             background: Rectangle {
                 y: 9; height: 4; radius: 2; color: "#65ffffff"

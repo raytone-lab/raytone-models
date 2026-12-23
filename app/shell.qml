@@ -1,11 +1,18 @@
 //@ pragma AppId raytone-models
 import QtQuick
 import Quickshell
+import Quickshell.Io
 import "."
 
 // Raytone Models, a Quickshell application: `raytone-models-app` runs `qs -p` on this directory.
 ShellRoot {
     Backend { id: backend }
+    IpcHandler {
+        target: "mobile"
+        function dispatch(payload: string): string {
+            return JSON.stringify(mainView.mobileRequest(JSON.parse(payload)))
+        }
+    }
     FloatingWindow {
         id: window
         title: "Raytone Models"

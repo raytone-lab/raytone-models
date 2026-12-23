@@ -7,6 +7,7 @@ import Quickshell.Io
 Item {
     id: root
     readonly property string chatToken: typeof previewChatToken === "string" ? previewChatToken : ""
+    property var videoArtifacts: ({})
     readonly property string chatDirectory: typeof previewChatDirectory === "string" ? previewChatDirectory : ""
     property string dataDir: Quickshell.env("RAYTONE_UI_DATA")
     property var recipes: parse(recipesFile.text()).recipes || []

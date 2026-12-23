@@ -33,6 +33,42 @@ Rectangle {
     property var backend
     property int current: 0
 
+    function mobileRequest(request) {
+        if (request.op !== "state" && Theme.modalDepth > 0) return {error:"请先关闭桌面弹窗"}
+        if (request.op === "chat") {
+            if (!request.command) return {error:"无效的对话指令"}
+            const error = chatPage.mobileAction(request.command)
+            if (error) return {error}
+            current = 4
+            if (["new", "mode", "select", "send"].includes(request.command.op)) Qt.callLater(chatPage.focusComposer)
+        } else if (request.op === "page") {
+            if (request.page === "recipes") openRecipes()
+            else if (request.page === "models") current = 1
+            else if (request.page === "chat") {
+                current = 4
+                Qt.callLater(chatPage.focusComposer)
+            }
+        } else if (request.op === "layout") {
+            current = 1
+            mobileModels.listMode = request.listMode
+        } else if (request.op === "scene") {
+            const plan = backend.sceneProfiles.find(item => item.id === request.id)
+            if (!plan || backend.busy || backend.pendingProfile || chatPage.busy
+                    || JSON.stringify(plan.parts) !== JSON.stringify(request.parts)
+                    || (request.stop ? !plan.registered : plan.missing?.length || backend.instances.length))
+                return {error:"配方或运行状态已变化，请刷新"}
+            openRecipes()
+            backend.requestProfile(plan.id, request.stop)
+        }
+        return {
+            page: ["recipes","models","discover","running","chat","agents","engines"][current],
+            sceneLoad: backend.pendingProfile ? {id:backend.pendingProfile.id, progress:backend.profileProgress,
+                elapsed:backend.elapsedSeconds, stopping:backend.busy.startsWith("scene:stop:")} : null,
+            listMode: mobileModels.listMode,
+            chat: chatPage.mobileSnapshot()
+        }
+    }
+
     function openRecipes() {
         recipesView.showCatalog = false
         view.current = 0
@@ -254,7 +290,7 @@ Rectangle {
                     RecipesPage { backend: view.backend; onScenesRequested: recipesView.showCatalog = false }
                 }
             }
-            ModelsPage { backend: view.backend; responses: chatPage.responseByModel; onDiscoverRequested: view.current = 2; onRecipesRequested: view.openRecipes() }
+            ModelsPage { id: mobileModels; backend: view.backend; responses: chatPage.responseByModel; onDiscoverRequested: view.current = 2; onRecipesRequested: view.openRecipes() }
             DiscoverPage { backend: view.backend }
             PageScroll {
                 id: runningScroll
