@@ -1,3 +1,4 @@
+import {finishTransfer} from './handoff.js';
 import {bluetoothPage} from './bluetooth.js';
 import { askConfirmation } from './common.js';
 import {
@@ -1243,6 +1244,7 @@ $('wake-desktop').onclick=handle(async()=>{
 });
 async function enter() {
   if (!(await authenticate())) return;
+  if (['#wifi-joined','#wifi-restored'].includes(location.hash)) await finishTransfer(location.hash==='#wifi-restored');
   const guide = new URLSearchParams(location.search).get('guide');
   const manual = location.hash.match(/^#connect(?:\/(hotspot|same|different))?$/);
   const setupLink = ['start','wired'].includes(guide) || location.hash === '#wifi-setup';

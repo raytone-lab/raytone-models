@@ -425,3 +425,15 @@ body:has(#connect-panel:not([hidden])) main{padding-block:0}
 
 #desktop-recovery:not([hidden]){display:flex;align-items:center;justify-content:space-between;gap:10px;padding:6px 14px;margin:0 0 14px;border-radius:14px;background:var(--paper);font-size:14px}
 #desktop-recovery button{flex:none;min-height:44px;margin:0;padding:0 4px;color:var(--blue);font-size:14px}
+#wifi-form .row:has(#save-wifi[hidden]){grid-template-columns:1fr}
+#wifi-transfer[open]{position:fixed;inset:0;margin:0;box-sizing:border-box;width:100%;max-width:none;height:100dvh;max-height:none;border:0;border-radius:0;background:var(--surface);color:var(--ink);display:flex;align-items:center;flex-direction:column;text-align:center;padding:max(32px,env(safe-area-inset-top)) 24px max(28px,env(safe-area-inset-bottom));overflow:auto}
+#wifi-transfer .connect-art{margin:clamp(14px,11svh,110px) auto 28px;flex:none}
+#wifi-transfer .connect-art>div{display:grid;place-items:center;border:1px solid var(--line);width:76px;aspect-ratio:1;border-radius:50%;background:var(--paper);color:var(--accent)}
+#wifi-transfer svg:not(.connect-art>svg){width:32px;height:32px}
+#wifi-transfer h1{font-size:24px;line-height:1.35;margin:0}
+#wifi-transfer p{font-size:15px;line-height:1.65;color:var(--muted);max-width:300px;margin:12px 0 22px}
+#wifi-transfer strong{font-size:20px;letter-spacing:-.3px;overflow-wrap:anywhere;max-width:100%;margin-bottom:24px}
+#wifi-transfer .transfer-footer{margin-top:auto;width:min(100%,380px);display:grid;gap:14px;color:var(--muted)}
+#wifi-transfer .primary{margin:0;background:var(--gold);color:#162747;border:0;border-radius:15px;min-height:52px;font-size:16px}
+#wifi-transfer[data-step=done] .connect-art>div{color:#26aa82}
+@media(prefers-reduced-motion:no-preference){#wifi-transfer:is([data-step=start],[data-step=wait]) .signal-track{animation:connectflow .85s linear infinite}}

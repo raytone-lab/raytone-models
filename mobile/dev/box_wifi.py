@@ -4,7 +4,12 @@ def nm(*args):
     return subprocess.check_output(['env','LC_ALL=C','nmcli','-t','-e','no',*args],text=True,timeout=18).splitlines()
 
 def status(scan=False):
-    rows=nm('-f','IN-USE,SIGNAL,SECURITY,SSID','device','wifi','list','--rescan','yes' if scan else 'no')
+    try:
+        rows=nm('-f','IN-USE,SIGNAL,SECURITY,SSID','device','wifi','list','--rescan','yes' if scan else 'no')
+    except subprocess.CalledProcessError:
+        if not scan:raise
+        # Some Wi-Fi radios cannot actively scan while hosting an AP.
+        return status(False)
     nearby={}
     current=''
     for line in rows:

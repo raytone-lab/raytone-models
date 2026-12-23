@@ -1,3 +1,4 @@
+import {begin,handoff,validNetwork} from './handoff.mjs';
 import {desktopWake} from './wake.mjs';
 import {networkInterfaces} from 'node:os';
 import {bluetooth} from './bluetooth.mjs';
@@ -14,7 +15,8 @@ import {WebSocketServer} from 'ws';
 import {mapBox} from './map-box.mjs';
 process.umask(0o077);
 const [box,lan,port='4196']=process.argv.slice(2);
-if(![box,lan].every(ip=>isIPv4(ip)&&ip.startsWith('192.168.'))||!/^\d+$/.test(port))throw Error('指定盒子与本机局域网地址及端口');
+const privateIP=ip=>isIPv4(ip)&&/^(192\.168|10|172\.(1[6-9]|2\d|3[01]))\./.test(ip);
+if(![box,lan].every(privateIP)||!/^\d+$/.test(port))throw Error('指定盒子与本机局域网地址及端口');
 const host=`${lan}:${port}`, origin='http://'+host;
 const worker=await readFile(new URL('box_worker.py',import.meta.url),'base64');
 const direct=box===lan;
@@ -34,6 +36,7 @@ const key=()=>randomBytes(24).toString('base64url');
 const saved=direct?await readFile('entry.txt','utf8').catch(()=>null):null;
 const entry=saved?.startsWith(origin+'/join/')?new URL(saved).pathname:'/join/'+key(),cookie=`rt${port}=${key()}`;
 const authorized=req=>req.headers.host===host && req.headers.cookie?.split('; ').includes(cookie);
+const transfer=canWake && process.env.RAYTONE_INTERFACE && process.env.XDG_RUNTIME_DIR ? handoff(lan,port,cookie) : null;
 const routes={};
 const history=[];
 let scanTask;
@@ -101,6 +104,7 @@ setInterval(async()=>{
 const server=createServer(async(req,res)=>{
  res.setHeader('Cache-Control','no-store');res.setHeader('Referrer-Policy','no-referrer');res.setHeader('X-Frame-Options','DENY');
  if(req.headers.host===host && req.url===entry && req.method==='GET')return res.writeHead(303,{'Set-Cookie':cookie+'; HttpOnly; SameSite=Lax; Path=/; Max-Age=28800',Location:'/remote#connect-auto'}).end();
+ if(transfer && req.url.startsWith('/wifi/'))return transfer(req,res);
  if(!authorized(req))return res.writeHead(403).end('请扫描设备二维码');
  const path=req.url.split('?')[0];
  if(canWake && path==='/api/desktop/wake'){
@@ -126,19 +130,26 @@ const server=createServer(async(req,res)=>{
   }catch{return res.writeHead(404).end()}
  }
  if(path==='/api/history' &&req.method==='GET')return res.end(JSON.stringify({items:history}));
- if(direct && ['/api/network/status','/api/network/disconnect'].includes(path)){
+ if(direct && ['/api/network/status','/api/network/disconnect','/api/network/join'].includes(path)){
   try{
    const post=req.method==='POST'&&req.headers.origin===origin;
    if(!post&&req.method!=='GET')return res.writeHead(403).end();
    let raw='';for await(const chunk of req){raw+=chunk;if(raw.length>2048)throw Error()}
    const data=JSON.parse(raw||'{}');
+   if(path.endsWith('/join')){
+    if(!transfer||!post||busy||desktopData.sceneLoad)return res.writeHead(409).end('请等待当前任务完成');
+    const wifi=await network('status');
+    if(!wifi.ssid||data.ssid===wifi.ssid||!validNetwork(data,wifi.networks,wifi.direct))return res.writeHead(400).end('请检查网络名称和 Wi-Fi 密码后重试');
+    const {alias,proof,ticket}=await begin({ssid:data.ssid,security:data.security,password:data.password},origin);
+    return res.end(JSON.stringify({alias,proof,ticket}));
+   }
    if(path.endsWith('/disconnect')){
     if(!post||busy||data.ssid!==routes['/api/network/status'].ssid)return res.writeHead(409).end('请检查当前网络和任务');
     await network('disconnect',data.ssid);return res.end('{}');
    }
    if(data.scan&&post&&!scanTask)scanTask=network('scan').finally(()=>scanTask=null);
    const wifi=await (scanTask||network('status'));
-   return res.end(JSON.stringify({...routes[path],...wifi,canDisconnect:true,scanOnly:true}));
+   return res.end(JSON.stringify({...routes[path],...wifi,canDisconnect:!transfer,scanOnly:!transfer,handoff:Boolean(transfer)}));
   }catch{return res.writeHead(503).end('网络操作未完成，请重新扫描')}
  }
  if(['/api/desktop','/api/chat/commands'].includes(path)&&req.method==='POST'&&req.headers.origin===origin){
@@ -195,6 +206,6 @@ if(canWake){
  // Rebind after a DHCP address change. Keep the entry when the address stays put.
  setInterval(()=>{
   const ips=networkInterfaces()[process.env.RAYTONE_INTERFACE] || [];
-  if(ips.some(i=>i.address.startsWith('192.168.')) && !ips.some(i=>i.address===lan))process.exit(1);
+  if(ips.some(i=>privateIP(i.address)) && !ips.some(i=>i.address===lan))process.exit(1);
  },5000);
 }else setTimeout(()=>process.exit(),28800000);

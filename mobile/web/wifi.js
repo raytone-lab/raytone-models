@@ -1,6 +1,8 @@
+import {waitForBox} from './handoff.js';
 import { askConfirmation } from './common.js';
 import { $, api, el, handle, row, spec, notice } from './common.js';
 import { icon } from './mobile-ui.js';
+let transfer=false;
 let loading = false,
   preview = false,
   timer,
@@ -79,6 +81,15 @@ $('wifi-form').onsubmit = handle(async (e) => {
   const connect = inSetup() || e.submitter === $('connect-wifi');
   $('save-wifi').disabled = $('connect-wifi').disabled = true;
   try {
+    if(transfer){
+      if(!await askConfirmation(`让盒子连接「${ssid}」？连接会暂时中断，请在两分钟内将手机切换至同一 Wi-Fi 并返回此页。`))return;
+      const security=$('security').value;
+      const session=await api('/api/network/join',{ssid,security,password:security==='open'?'':$('password').value});
+      $('password').value='';
+      $('wifi-form').hidden=true;
+      waitForBox(ssid,session);
+      return;
+    }
     const { id } = await api('/api/network/save', {
       ssid,
       security: $('security').value,
@@ -153,7 +164,10 @@ export async function openNetwork(scan = false) {
       ['网关', data.gateway || '—'],
       ['DNS', data.dns?.join('、') || '—'],
     ]);
-    $('manual').hidden=Boolean(data.scanOnly);
+    transfer=Boolean(data.handoff);
+    $('save-wifi').hidden=transfer;
+    $('connect-wifi').textContent=transfer?'连接 Wi-Fi':'保存并连接';
+    $('manual').hidden=Boolean(data.scanOnly || (transfer && !direct));
     if(data.canDisconnect && wifiReady(data)){
       const disconnect=el('button','断开连接','text-button');
       disconnect.style.gridColumn='1 / -1';
