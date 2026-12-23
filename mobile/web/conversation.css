@@ -1,0 +1,68 @@
+#history #chat-gate:not([hidden]) {min-height:calc(100dvh - 150px - env(safe-area-inset-top) - env(safe-area-inset-bottom))}
+#history #conversation-actions[hidden] {display:none}
+#controls:has(> #history:not([hidden])) nav {display:none}
+body:has(#controls:not([hidden]) > #history:not([hidden])) main {padding-block:0;min-height:0}
+#controls #history .page-bar {grid-template-columns:max-content 1fr auto;gap:8px;margin:0;padding-bottom:4px;background:none}
+#history .page-bar h1 {text-align:left}
+#history #conversation-actions #chat-sessions {color:var(--muted)}
+#history #conversation-actions #fresh {background:var(--paper);box-shadow:0 1px 4px #0001}
+#history :is(article,#movie-options) svg {width:16px;height:16px;fill:none;stroke:currentColor;stroke-width:1.65;stroke-linecap:round;stroke-linejoin:round}
+#history:not([hidden]):has(#composer:not([hidden])) {
+  display:flex; flex-direction:column; min-height:0; gap:12px;
+  height:100dvh;box-sizing:border-box;padding-bottom:max(16px,env(safe-area-inset-bottom));
+}
+#history:has(#composer:not([hidden])) .heading {display:flex;align-items:center;justify-content:space-between;margin:0}
+#history .heading h1 {margin:0}
+#history :is(#conversation-actions,.compose-row,.chat-tabs,#movie-options,#chat-sheet>div,#sheet-body>div):not([hidden]) {display:flex;align-items:center;gap:6px}
+#history :is(#conversation-actions,#composer,#chat-sheet,#history-items article) button {
+  display:inline-flex;align-items:center;justify-content:center;min-height:34px;width:auto;padding:0 9px;
+  border:0;background:transparent;box-shadow:none;color:var(--ink);font:inherit;font-size:13px;
+  border-radius:10px;transition:background .2s,transform .18s,opacity .2s;white-space:nowrap;
+}
+#history button:active:not(:disabled) {transform:scale(.96)}
+#history button:disabled {opacity:.45}
+#history:has(#composer:not([hidden])) #history-items {flex:1;overflow-y:auto;overscroll-behavior:contain;min-height:0;padding:0 2px}
+#history-items .chat-empty {margin:16vh auto;text-align:center;font-size:19px;font-weight:600}
+#history-items article {margin:14px 0;text-align:left;line-height:1.65;font-size:15px;color:var(--ink)}
+#history-items article p {margin:4px 0;overflow-wrap:anywhere;white-space:pre-wrap}
+#history-items article.outgoing {text-align:right}
+#history-items article.outgoing p {text-align:left;width:fit-content;max-width:88%;margin-left:auto;background:var(--wash);border-radius:16px 16px 4px 16px;padding:9px 14px}
+#history-items article small {display:flex;align-items:center;gap:7px;color:var(--ink);font-weight:600}
+#history #history-items article button {color:var(--muted);font-size:12px;min-height:28px;padding:0 6px}
+#history-items video {display:block;width:100%;border-radius:14px;aspect-ratio:16/9;background:#17181a}
+#history #composer {margin:0 1px;flex:none;gap:0}
+#history .compose-box {background:var(--paper);padding:12px;border-radius:20px;box-shadow:0 5px 24px #141d3110,0 0 0 1px #81889527;container-type:inline-size}
+#history #question {display:block;width:100%;min-height:54px;height:54px;padding:3px 4px;margin:0 0 6px;resize:none;border:none;box-shadow:none;background:none;color:var(--ink);font:inherit;font-size:16px;line-height:1.45}
+#history #composer .chat-tabs {position:relative;width:168px;margin:0 auto 12px;gap:0;background:var(--wash);border-radius:14px;isolation:isolate}
+#history #composer .chat-tabs::before {content:'';position:absolute;inset:4px auto 4px 4px;width:calc(50% - 4px);border-radius:10px;background:var(--paper);box-shadow:0 1px 4px #0001;z-index:-1;transition:transform .25s cubic-bezier(.22,.8,.24,1)}
+#history #composer.video-mode .chat-tabs::before {transform:translateX(100%)}
+#history #composer .chat-tabs button {flex:1;min-height:44px;font-size:14px;font-weight:500;color:var(--muted);transition:color .18s}
+#history #composer .chat-tabs [aria-pressed=true] {color:var(--ink);font-weight:600}
+@media(prefers-reduced-motion:reduce){#history #composer .chat-tabs::before {transition:none}}
+#history #composer #choose-model {min-width:0;width:156px;justify-content:space-between;gap:9px;padding:0 12px;background:var(--wash);font-weight:500}
+#history #choose-model span {overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
+#history #choose-model::after {content:'';width:6px;height:6px;flex:none;border:solid currentColor;border-width:0 1.5px 1.5px 0;transform:translateY(-2px) rotate(45deg)}
+#history #composer .compose-row #chat-submit {margin-left:auto}
+#history #composer #chat-submit {background:var(--ink);color:var(--paper);font-size:22px;border-radius:50%;width:38px;height:38px;flex:none}
+#history #composer #chat-submit.stopping {font-size:15px}
+#history #composer.video-mode .compose-row {gap:8px}
+#history #composer.video-mode #choose-model {width:86px;flex:0 1 86px;padding-inline:10px}
+#history #composer.video-mode #chat-submit {margin-left:auto;min-width:64px;height:36px;font-size:13px;border-radius:10px}
+#history #composer.video-mode #chat-submit:disabled {background:var(--wash);color:var(--muted);opacity:.8}
+#history #composer #chat-submit.stopping {background:#a63432;color:white}
+#history #movie-options button {gap:5px;padding:0 4px}
+#history #movie-options {flex:none}
+@container (max-width:310px){
+  #history #composer.video-mode .compose-row {gap:3px}
+  #history #composer.video-mode #choose-model {padding-inline:8px;max-width:74px}
+  #history #composer.video-mode #movie-options {gap:4px}
+  #history #composer.video-mode #movie-options button {gap:3px;padding-inline:2px;font-size:12px}
+  #history #composer.video-mode #movie-options svg {width:15px}
+  #history #composer.video-mode #chat-submit {min-width:54px}
+}
+#history #chat-sheet {margin:auto auto 0;width:min(100%,520px);max-width:100%;max-height:70dvh;border:0;border-radius:24px 24px 0 0;padding:18px 20px calc(22px + env(safe-area-inset-bottom));background:var(--paper);color:var(--ink)}
+#chat-sheet::backdrop {background:#10131d55;backdrop-filter:blur(8px)}
+#chat-sheet>div {justify-content:space-between;margin-bottom:12px}
+#history #chat-sheet #sheet-body button {display:block;flex:1;min-width:0;width:100%;text-align:left;overflow:hidden;text-overflow:ellipsis;min-height:46px}
+#history #chat-sheet #sheet-body div button:last-child {flex:none;width:auto;color:#ca554c}
+#chat-sheet textarea {width:100%;min-height:130px;font-size:16px}

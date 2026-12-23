@@ -1,0 +1,82 @@
+.model-performance {
+  border-top: 1px solid var(--line);
+  padding-top: 11px;
+  margin-top: 11px;
+  font-variant-numeric: tabular-nums;
+}
+.perf-strip {
+  display: flex;
+  gap: 10px 17px;
+  flex-wrap: wrap;
+}
+.perf-strip > span {
+  flex: 1 0 max-content;
+}
+.perf-strip small,
+.perf-strip b,
+.perf-note,
+.perf-progress small {
+  display: block;
+}
+.perf-strip small {
+  font-size: 0.78rem;
+}
+.perf-strip b {
+  font-size: 0.99rem;
+  font-weight: 640;
+}
+.perf-note {
+  margin-top: 6px;
+  line-height: 1.55;
+  font-size: 0.8rem;
+}
+.perf-progress,
+.perf-output,
+.perf-inline {
+  font-variant-numeric: tabular-nums;
+  font-size: 0.92rem;
+  background: #e9ecdf;
+  padding: 12px 14px;
+  border-radius: 10px;
+  margin: 10px 0;
+  overflow-wrap: anywhere;
+}
+.perf-inline {
+  font-size: 0.82rem;
+  padding: 8px 10px;
+}
+.perf-progress small {
+  font-size: 0.86rem;
+  margin-top: 4px;
+}
+.perf-progress small:empty {
+  display: none;
+}
+.perf-steps {
+  display: flex;
+  gap: 5px;
+  margin-top: 12px;
+}
+.perf-steps span {
+  border-top: 4px solid #c8cdbd;
+  flex: 1;
+  font-size: 0.79rem;
+  color: var(--muted);
+  padding-top: 4px;
+}
+.perf-steps .done {
+  border-color: #62795b;
+}
+.perf-steps .now {
+  border-color: var(--accent);
+  color: var(--accent);
+  font-weight: 640;
+}
+@media (max-width: 380px) {
+  .perf-strip {
+    gap: 7px 11px;
+  }
+  .perf-strip b {
+    font-size: 0.9rem;
+  }
+}

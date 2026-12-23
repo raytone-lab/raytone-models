@@ -1,0 +1,15 @@
+# Raytone H5 实机联调
+
+本分支的 app 和 mobile 成套交付。桌面以本机 Quickshell IPC 的 mobile 目标提供页面、布局和会话；模型、场景通过 raytone-models CLI 执行。不启动 chat_preview。只用于单用户可信局域网联调，二维码持有人可控制设备、查看会话和未发送文字。不要把二维码、entry.txt、数据库或用户数据提交到仓库。
+
+1. 使用盒子图形登录用户，在可写目录安装本分支，保证 Python 3、Node 22+、qs、raytone-models、nmcli 可用。在 mobile 内执行 `npm ci --ignore-scripts`。
+2. 在图形用户的 systemd 会话中，确保图形环境变量已导入、旧 H5 监听已停止。在仓库根目录执行 `RAYTONE_MODELS_APP="$PWD/app" bash mobile/install-session.sh wlo1`（以实际网卡名替换 wlo1）。需要 Hyprland、graphical-session.target 和 /usr/bin/raytone-models-app。只启用 raytone-mobile-gateway.service，raytone-mobile-desktop.service 不随会话启动。
+3. 手机扫描 mobile/raytone-*.png。网络检查通过后，已授权的同源请求唤起或聚焦应用。设备设置不需要应用已启动。当前限 192.168.x.x，切换 IP 后服务重新绑定，需更换二维码。浏览器授权 8 小时，服务重启需重新扫码。停止服务、移走 entry.txt 后重启可轮换入口。
+4. 验收：切到模型并改变布局；对话输入非敏感草稿，核对大屏；选择已就绪模型，发送一次短请求；返回配方。空闲设备再测试五个场景启停，不自动停止单独运行的实例。视频仅在当前会话读取 ~/Videos/Raytone 下的 MP4，不提供任意路径下载。
+5. 回退：执行 `systemctl --user disable --now raytone-mobile-gateway.service`、退出本分支桌面，取消 RAYTONE_MODELS_APP 后启动原 raytone-models-app。不会自动停止模型。
+
+发布前需要正式 HTTPS、按设备撤销授权、网络切换后的地址发现。直连使用相同桌面用户，未提供多租户隔离。视频播放位置、删除、编辑未开放。对话由桌面原生归档和推理，不能同时启用旧预览共享服务。
+
+## 蓝牙键鼠
+
+统一镜像包含 BlueZ、python-dbus、python-gobject，桌面用户须可通过系统 D-Bus 操作本机蓝牙适配器。随 mobile/dev 和 mobile/web 一并安装，无需按设备指定 MAC。手机可通过局域网或能访问 H5 的盒子热点进入设备页；服务需监听对应接口地址。只支持盒上直连模式。搜索最长 30 秒，发现设备即可配对。按蓝牙类别、外观和图标识别键鼠；缺少分类时结合 HID 服务和名称识别。未配对设备消失后短暂保留 30 秒，需重新搜到才能配对。键盘显示码须在实体键盘输入并回车。不会设置默认代理或修改系统授权。未识别种类、需要特殊厂商程序的外设不显示。验收时分别验证配对、输入、断开及重连。

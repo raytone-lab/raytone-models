@@ -60,10 +60,11 @@ Rectangle {
             openRecipes()
             backend.requestProfile(plan.id, request.stop)
         }
+        const stopping = backend.busy.startsWith("scene:stop:")
         return {
             page: ["recipes","models","discover","running","chat","agents","engines"][current],
             sceneLoad: backend.pendingProfile ? {id:backend.pendingProfile.id, progress:backend.profileProgress,
-                elapsed:backend.elapsedSeconds, stopping:backend.busy.startsWith("scene:stop:")} : null,
+                elapsed:backend.elapsedSeconds, stop:stopping, stopping} : null,
             listMode: mobileModels.listMode,
             chat: chatPage.mobileSnapshot()
         }
