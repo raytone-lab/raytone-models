@@ -172,10 +172,10 @@ ColumnLayout {
         }
     }
     PageHeader {
-        title: I18n.tr("Quick Launch")
+        title: I18n.tr("Quick start")
         RButton {
             objectName: "showRecipes"
-            text: I18n.tr("All recipes")
+            text: I18n.tr("Recipes")
             onClicked: page.catalogRequested()
         }
     }
@@ -193,10 +193,10 @@ ColumnLayout {
         readonly property real requiredGiB: choice?.parts.reduce((sum, part) => sum + part[3], 0) || 0
         readonly property string problem: {
             if (!choice || page.backend.busy) return I18n.tr("Please wait…")
-            if (stopping) return page.backend.activeProfile?.id === choice.id ? "" : I18n.tr("Check Running.")
-            if (choice.missing?.length) return I18n.tr("Missing recipes or weights: %1", choice.missing.join(", "))
-            if (page.backend.instances.some(i => i.engine !== "ollama")) return I18n.tr("Stop the running models before starting another scene.")
-            return requiredGiB > page.available ? I18n.tr("Not enough available memory.") : ""
+            if (stopping) return page.backend.activeProfile?.id === choice.id ? "" : I18n.tr("Check which models are active in Running.")
+            if (choice.missing?.length) return I18n.tr("Missing recipes or model files (%1)", choice.missing.join(", "))
+            if (page.backend.instances.some(i => i.engine !== "ollama")) return I18n.tr("Stop the current models in Running before switching profiles.")
+            return requiredGiB > page.available ? I18n.tr("Free up some memory before starting this profile.") : ""
         }
         enter: ModalEnter {}
         Overlay.modal: GlassOverlay {}
@@ -221,11 +221,11 @@ ColumnLayout {
             DialogText {
                 visible: !page.preview && page.selectedId === "kb" && !!confirmScene.choice
                     && !confirmScene.choice.parts.some(part => part[1] === "ocr" || part[1] === "rerank")
-                text: I18n.tr("Includes chat and embeddings only. OCR and reranking are not configured.")
+                text: I18n.tr("This profile supports chat and embeddings. OCR and reranking are unavailable.")
             }
             DialogText {
                 text: confirmScene.stopping ? I18n.tr("Active requests may be interrupted. Model files will stay on disk.")
-                    : I18n.tr("Planned memory") + "  " + confirmScene.requiredGiB + " GiB    ·    " +
+                    : I18n.tr("Memory needed") + "  " + Number(confirmScene.requiredGiB.toFixed(1)) + " GiB    ·    " +
                       I18n.tr("Available memory") + "  " + page.available.toFixed(1) + " GiB"
             }
             DialogText { visible: !!text; text: confirmScene.problem; color: Theme.errorText }
@@ -293,7 +293,7 @@ ColumnLayout {
                                 }
                             }
                             Layout.maximumWidth: banner.width - (page.loading ? 96 : 48) - (headingIcon.visible ? 36 : 0)
-                            text: I18n.tr(page.profile?.title || "No active scene")
+                            text: I18n.tr(page.profile?.title || "No active profile")
                             font.pixelSize: page.width < 580 ? 21 : 25
                             font.weight: Font.Medium
                             color: "white"
@@ -349,13 +349,13 @@ ColumnLayout {
                         Layout.fillWidth: true
                         spacing: 22
                         Metric {
-                            label: I18n.tr(page.loading ? "Included models" : "Model status")
+                            label: I18n.tr(page.loading ? "Models in this profile" : "Model status")
                             value: String(page.loading ? page.profile.parts.length : page.backend.instances.filter(item => item.ready).length)
-                            suffix: I18n.tr(page.loading ? (value === "1" ? "%1 model" : "%1 models") : "%1 models running", "").trim()
+                            suffix: I18n.tr(page.loading ? (value === "1" ? "%1 model" : "%1 models") : (value === "1" ? "%1 model running" : "%1 models running"), "").trim()
                         }
                         Rectangle { implicitWidth: 1; implicitHeight: 42; color: "#38ffffff" }
                         Metric {
-                            label: I18n.tr(page.loading ? (page.preview ? "Memory total" : "Planned memory") : "Available memory")
+                            label: I18n.tr(page.loading ? (page.preview ? "Total memory" : "Memory needed") : "Available memory")
                             value: page.loading ? page.planned.toFixed(page.preview ? 2 : 1) : page.available.toFixed(1)
                             suffix: page.loading ? (page.preview ? "G" : "GiB") : "/ " + page.total.toFixed(1) + " GiB"
                         }
@@ -517,8 +517,8 @@ ColumnLayout {
                                 Layout.fillWidth: true
                                 font.pixelSize: Theme.sizeCaption
                                 color: Theme.muted
-                                text: page.preview ? "" : tile.modelData.missing?.length ? I18n.tr("Incomplete")
-                                    : tile.modelData.parts.reduce((sum, part) => sum + part[3], 0) + " GiB"
+                                text: page.preview ? "" : tile.modelData.missing?.length ? I18n.tr("Missing files")
+                                    : Number(tile.modelData.parts.reduce((sum, part) => sum + part[3], 0).toFixed(1)) + " GiB"
                             }
                             Item { Layout.fillHeight: true }
                             RowLayout {
@@ -546,8 +546,8 @@ ColumnLayout {
                 color: Theme.muted
                 Layout.fillWidth: true
                 wrapMode: Text.Wrap
-                text: page.preview ? I18n.tr("Select a scene to start its models.") :
-                    I18n.tr("Select a scene to review local models and memory before starting.")
+                text: page.preview ? I18n.tr("Choose a profile to start its models.") :
+                    I18n.tr("Select a profile to preview its models and memory requirements.")
             }
             Card {
                 Layout.fillWidth: true
@@ -562,12 +562,12 @@ ColumnLayout {
                     wrapMode: Text.Wrap
                     font.pixelSize: 13
                     color: Theme.muted
-                    text: page.profile?.exclusive ? I18n.tr("Exclusive · %1 GiB including system memory", page.planned.toFixed(1))
-                        : page.profile?.limit ? I18n.tr("Planned %1 GiB · %2 GiB above the %3 GiB budget", page.planned.toFixed(1),
+                    text: page.profile?.exclusive ? I18n.tr("Runs on its own · %1 GiB including system memory", page.planned.toFixed(1))
+                        : page.profile?.limit ? I18n.tr("Estimated usage of %1 GiB exceeds the %3 GiB limit by %2 GiB.", page.planned.toFixed(1),
                             (page.planned - page.profile.limit).toFixed(1), page.profile.limit) : ""
                 }
                 Repeater {
-                    model: !page.preview && page.profile ? [[I18n.tr("Included models"), "", I18n.tr("Engine"), I18n.tr("Planned memory")]].concat(page.profile.parts) : []
+                    model: !page.preview && page.profile ? [[I18n.tr("Model"), "", I18n.tr("Engine"), I18n.tr("Memory needed")]].concat(page.profile.parts) : []
                     delegate: RowLayout {
                         id: line
                         required property int index
@@ -599,9 +599,9 @@ ColumnLayout {
                     columnSpacing: 16
                     Repeater {
                         model: page.preview && page.profile ? [
-                            [I18n.tr("Included models"), I18n.tr(page.profile.parts.length === 1 ? "%1 model" : "%1 models", page.profile.parts.length)],
-                            [I18n.tr("Memory total"), page.profile.memory.toFixed(2) + " G"],
-                            [I18n.tr("Disk incl. engines"), page.profile.disk.toFixed(2) + " G"]
+                            [I18n.tr("Models in this profile"), I18n.tr(page.profile.parts.length === 1 ? "%1 model" : "%1 models", page.profile.parts.length)],
+                            [I18n.tr("Total memory"), page.profile.memory.toFixed(2) + " G"],
+                            [I18n.tr("Storage incl. engines"), page.profile.disk.toFixed(2) + " G"]
                         ] : []
                         ColumnLayout {
                             id: summary
@@ -639,9 +639,9 @@ ColumnLayout {
                     color: Theme.muted
                     font.pixelSize: 13
                     readonly property var totals: page.preview ? page.backend.sceneTotals : null
-                    text: !totals ? "" : I18n.tr("All scenes · deduplicated") + "   " + I18n.tr("%1 models", totals.count)
-                        + "   ·   " + I18n.tr("Memory total") + " " + totals.memory.toFixed(2) + " G"
-                        + "   ·   " + I18n.tr("Disk incl. engines") + " " + totals.disk.toFixed(2) + " G"
+                    text: !totals ? "" : I18n.tr("All profiles · shared models counted once") + "   " + I18n.tr("%1 models", totals.count)
+                        + "   ·   " + I18n.tr("Total memory") + " " + totals.memory.toFixed(2) + " G"
+                        + "   ·   " + I18n.tr("Storage incl. engines") + " " + totals.disk.toFixed(2) + " G"
                 }
             }
         }

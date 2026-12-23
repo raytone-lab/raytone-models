@@ -285,17 +285,20 @@ Item {
     readonly property bool workspaceStopping: workspaceProc.running && workspaceProc.stopping
     property bool workspaceFailed: false
 
-    function manageWorkspace(stop) {
+    readonly property string workspaceTarget: workspaceProc.agentId
+
+    function manageWorkspace(stop, id) {
         if (workspaceProc.running || busy !== "") return
         lastError = ""
         workspaceFailed = false
+        workspaceProc.agentId = id
         workspaceProc.stopping = stop
         workspaceProc.running = true
     }
 
     function launchWeb(id) {
-        if (id === "codesphere") {
-            manageWorkspace(false)
+        if (id === "codesphere" || id === "console") {
+            manageWorkspace(false, id)
             return
         }
         // Keep stderr for launch failures without blocking unrelated actions.
@@ -533,7 +536,9 @@ Item {
     Process {
         id: workspaceProc
         property bool stopping: false
-        command: stopping ? [root.cli, "workspace-stop", "--confirm"] : [root.cli, "agent-web", "codesphere"]
+        property string agentId: "codesphere"
+        command: stopping ? [root.cli, agentId === "console" ? "console-stop" : "workspace-stop", "--confirm"]
+                          : [root.cli, "agent-web", agentId]
         stderr: StdioCollector {
             waitForEnd: true
             onStreamFinished: {

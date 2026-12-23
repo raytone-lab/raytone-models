@@ -22,9 +22,9 @@ MODEL = "local"                        # router.ALIAS
 LABEL = "Local model (Raytone Models)"
 
 # Omarchy 4.0.4's agents (omarchy-default-agent) and whether they can use a local endpoint.
-# Raytone Codesphere comes first and is not one of Omarchy's: it is this machine's own workspace,
-# reached over the LAN name rather than started here, so it has no config of ours to write.
+# Both local web entries share K3s and have no agent configuration to write.
 CATALOG = [
+    ("console", "Raytone Console", True, "Local RDAI management console"),
     ("codesphere", "Raytone Codesphere", True, "this machine's workspace, opened in a browser"),
     ("opencode", "OpenCode", True, ""),
     ("claude", "Claude Code", True, ""),
@@ -49,7 +49,7 @@ class AgentError(RuntimeError):
 # entries that are only a web UI: nothing of theirs is configured here, so there is no connect and
 # no revert, and the card carries a single button. Kept apart from WEB because the difference is
 # not "has a web UI" but "has nothing else" -- the Agents page has to know which buttons to leave out.
-WEB_ONLY = {"codesphere"}
+WEB_ONLY = {"console", "codesphere"}
 
 # agents with a web UI of their own, besides their terminal one (raytone-models agent-web ID)
 WEB = {"hermes", "openclaw"} | WEB_ONLY

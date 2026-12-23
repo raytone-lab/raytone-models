@@ -6,8 +6,9 @@
     raytone-models stop ID
     raytone-models agents [--json]
     raytone-models agent connect|revert AGENT [--json]
+    raytone-models console-stop --confirm                  stop a standalone Console
     raytone-models workspace-stop --confirm                stop the local K3s cluster and containers
-    raytone-models agent-web codesphere|hermes|openclaw      open that entry's web UI
+    raytone-models agent-web console|codesphere|hermes|openclaw      open that entry's web UI
     raytone-models use SERVED [--json]          the model agents get when they ask for "local"
     raytone-models hub search QUERY [--kind video|image|speech] [--json]
     raytone-models hub files REPO [--revision COMMIT] [--json]
@@ -65,8 +66,10 @@ def elevate_argv(environ):
 def _pkexec(args, stdin=None):
     r = subprocess.run([*elevate_argv(os.environ), *args], input=stdin, capture_output=True, text=True)
     if r.returncode:
-        if args and args[0] == "stop-workspace" and r.returncode in (126, 127):
+        if args and args[0] in ("stop-workspace", "stop-console") and r.returncode in (126, 127):
             raise SystemExit("K3s shutdown was not authorized.")
+        if args and args[0] in ("start-console", "start-workspace") and r.returncode in (126, 127):
+            raise SystemExit("K3s startup was not authorized.")
         raise SystemExit(r.stderr.strip() or f"helper failed ({r.returncode})")
     return json.loads(r.stdout or "{}")
 
@@ -277,16 +280,17 @@ HERMES_WEB = "http://127.0.0.1:9119/"
 
 def cmd_agent_web(a, env):
     """Start the local services needed by this web entry and hand off to Omarchy."""
-    if a.agent == "codesphere":
+    if a.agent in ("console", "codesphere"):
+        url = workspace.CONSOLE_URL if a.agent == "console" else workspace.URL
         if workspace.NODE_UNIT.is_file():
-            workspace.ensure_ready(env.helper)
+            workspace.ensure_ready(env.helper, console=a.agent == "console")
         # Other installations can have an externally managed workspace. Preserve
         # browser handoff there even when our anonymous probe cannot log in.
-        elif env.page(workspace.URL) is None:
-            print(f"nothing answered on {workspace.URL}; opening it anyway. If the browser shows a "
+        elif env.page(url) is None:
+            print(f"nothing answered on {url}; opening it anyway. If the browser shows a "
                   "certificate date error, this machine's clock is wrong (check: timedatectl).",
                   file=sys.stderr, flush=True)
-        return env.execvpe("omarchy-launch-webapp", ["omarchy-launch-webapp", workspace.URL], dict(os.environ))
+        return env.execvpe("omarchy-launch-webapp", ["omarchy-launch-webapp", url], dict(os.environ))
     if a.agent == "openclaw":
         return env.execvpe("omarchy-launch-openclaw", ["omarchy-launch-openclaw"], dict(os.environ))
     if a.agent != "hermes":
@@ -663,6 +667,7 @@ def parse(argv):
     u.add_argument("name")
     u.add_argument("--json", action="store_true")
     # its own command: everything after the agent's name is the agent's
+    sub.add_parser("console-stop").add_argument("--confirm", action="store_true", required=True)
     sub.add_parser("workspace-stop").add_argument("--confirm", action="store_true", required=True)
     aw = sub.add_parser("agent-web")
     aw.add_argument("agent")
@@ -793,10 +798,11 @@ def main(argv=None, env=None):
             _print(_instances(env), a.json)
         elif a.command == "agents":
             rows = agents.catalog()
+            states = workspace.entries() if workspace.NODE_UNIT.is_file() else {}
             for r in rows:
                 # Older apps also need a boolean connected field on web-only entries.
-                if r["id"] == "codesphere" and workspace.NODE_UNIT.is_file():
-                    r["workspace_state"] = workspace.status()
+                if r["id"] in states:
+                    r.update(states[r["id"]])
                 r["connected"] = (agents.get(r["id"], home=env.home, state=env.state).status()["connected"]
                                   if r["connectable"] else False)
             _print(rows, a.json)
@@ -817,25 +823,10 @@ def main(argv=None, env=None):
             _print(cmd_use(a, env), a.json)
         elif a.command == "agent-exec":
             return cmd_agent_exec(a, env)
-        elif a.command == "workspace-stop":
+        elif a.command in ("workspace-stop", "console-stop"):
             if not workspace.NODE_UNIT.is_file():
                 raise SystemExit("RaytoneOS workspace is not installed")
-            try:
-                env.helper(["stop-workspace", "--confirm"])
-            except OSError as exc:
-                raise SystemExit(f"Cannot run the workspace helper: {exc}") from None
-            except SystemExit as exc:
-                # pkexec returns the helper's JSON on stderr. Keep the reason
-                # on one line so that the desktop can translate the exact failure.
-                detail = str(exc).strip()
-                try:
-                    payload = json.loads(detail.splitlines()[-1])
-                except (ValueError, IndexError):
-                    payload = None
-                if isinstance(payload, dict) and payload.get("error"):
-                    detail = str(payload["error"])
-                reason = " ".join(detail.splitlines())[:512]
-                raise SystemExit(reason or "Could not stop k3s.service. Check the helper log.") from None
+            workspace.run_helper(env.helper, "stop-console" if a.command == "console-stop" else "stop-workspace", "--confirm")
         elif a.command == "agent-web":
             cmd_agent_web(a, env)
         elif a.command == "agent":

@@ -19,6 +19,7 @@ class WorkspaceTests(unittest.TestCase):
         self.log = log.start()
         self.addCleanup(log.stop)
         for module, name, relative in [(helper, "WORKSPACE_LOCK", "lock"), (helper, "TASKS", "tasks"),
+                                       (workspace, "SAVED", "replicas.json"), (helper.console, "SAVED", "replicas.json"),
                                        (helper, "PODS", "pods"), (workspace, "SERVICE_GROUP", "system.slice/k3s.service")]:
             change = patch.object(module, name, self.root / relative)
             change.start()
@@ -62,7 +63,7 @@ class WorkspaceTests(unittest.TestCase):
             with patch.object(workspace, "_state", side_effect=["inactive", "failed"]), \
                     patch.object(workspace.time, "sleep"), redirect_stderr(io.StringIO()) as err:
                 self.assertEqual(self.launch(env), 1)
-            self.assertIn("Could not start K3s", err.getvalue())
+            self.assertIn("denied" if error else "Could not start K3s", err.getvalue())
             env.execvpe.assert_not_called()
 
     def test_total_timeout_even_if_workspace_never_ready(self):
@@ -101,7 +102,8 @@ class WorkspaceTests(unittest.TestCase):
                 workspace._ready("/health", float("inf"))
 
     def test_helper_can_only_start_the_local_unit_and_never_enables_it(self):
-        with patch.object(helper, "_systemctl") as systemctl, redirect_stderr(io.StringIO()):
+        with patch.object(workspace, "_state", return_value="inactive"), \
+                patch.object(helper, "_systemctl") as systemctl, redirect_stderr(io.StringIO()):
             with patch.object(workspace, "NODE_UNIT", pathlib.Path("/nonexistent/raytone-test-node")):
                 self.assertEqual(helper.main(["start-workspace"]), 1)
             with patch.object(workspace, "NODE_UNIT", pathlib.Path(__file__)):
@@ -113,7 +115,8 @@ class WorkspaceTests(unittest.TestCase):
 
     def test_local_state_does_not_claim_a_connected_adapter(self):
         with patch.object(workspace, "NODE_UNIT", pathlib.Path(__file__)), \
-                patch.object(workspace, "_state", return_value="active"), patch("raytone_models.cli._print") as output:
+                patch.object(workspace, "_state", return_value="active"), \
+                patch.object(workspace, "_ready", return_value=True), patch("raytone_models.cli._print") as output:
             self.assertEqual(cli.main(["agents", "--json"], env=cli.Env(home=self.root, state=self.root)), 0)
             row = next(r for r in output.call_args.args[0] if r["id"] == "codesphere")
             self.assertEqual(row["workspace_state"], "active")

@@ -78,14 +78,14 @@ ColumnLayout {
     spacing: 16
 
     PageHeader {
-        title: I18n.tr("All recipes")
+        title: I18n.tr("Recipes")
         RButton {
             objectName: "showScenes"
             visible: !!page.backend.sceneProfiles?.length
-            text: I18n.tr("Quick Launch")
+            text: I18n.tr("Back to Quick start")
             onClicked: page.scenesRequested()
         }
-        subtitle: I18n.tr("Curated by Raytone AI Lab. Models, engines and parameters tested together on this machine.")
+        subtitle: I18n.tr("Choose a model to run with settings tested on this device by Raytone AI Lab.")
         Pill {
             text: I18n.tr("%1 running", page.backend.instances.filter(function (i) { return i.ready }).length)
             kind: "active"
@@ -95,7 +95,7 @@ ColumnLayout {
 
     Text {
         visible: page.displayedRecipes.length === 0
-        text: page.backend.refusedRecipes.length ? I18n.tr("No recipe passed its signature check.") : I18n.tr("No recipes available.")
+        text: page.backend.refusedRecipes.length ? I18n.tr("None of the recipes passed signature verification.") : I18n.tr("No recipes are available.")
         color: Theme.muted
         font.family: Theme.font
         font.pixelSize: Theme.sizeBody
@@ -325,7 +325,7 @@ ColumnLayout {
                                             }
                                         }
                                     }
-                                    SectionHeading { visible: notes.count > 0; text: I18n.tr("Recipe notes") }
+                                    SectionHeading { visible: notes.count > 0; text: I18n.tr("About this recipe") }
                                     ReadingRows { id: notes; copyText: details.visible ? I18n.tr(card.modelData.description || "") : "" }
                                     Rectangle { visible: sources.count && notes.count; Layout.fillWidth: true; Layout.topMargin: 6; implicitHeight: 1; color: Theme.border }
                                     SectionHeading { visible: sources.count > 0; text: I18n.tr("Model sources") }
@@ -381,7 +381,7 @@ ColumnLayout {
                         Text {
                             id: sourceText
                             text: card.action === "conflict"
-                                ? I18n.tr("Another instance serves %1. Stop it on Running to start this recipe.", card.modelData.conflicts.join(", "))
+                                ? I18n.tr("Stop %1 in Running before starting this recipe.", card.modelData.conflicts.join(", "))
                                 : ""
                             color: card.action === "conflict" ? (card.featured ? "#ffb8af" : Theme.errorText) : card.secondaryInk
                             font.family: Theme.font

@@ -112,7 +112,7 @@ Rectangle {
     LayoutMirroring.enabled: false
     LayoutMirroring.childrenInherit: true
     readonly property var pages: [
-        { label: I18n.tr("Quick Launch"), icon: "recipes" }, { label: I18n.tr("Local models"), icon: "models" }, { label: I18n.tr("Discover"), icon: "discover" },
+        { label: I18n.tr("Quick start"), icon: "recipes" }, { label: I18n.tr("Local models"), icon: "models" }, { label: I18n.tr("Discover"), icon: "discover" },
         { label: I18n.tr("Running"), icon: "running" }, { label: I18n.tr("Chat"), icon: "chat" },
         { label: I18n.tr("Agents"), icon: "agents" }, { label: I18n.tr("Engines"), icon: "engines" }]
 
