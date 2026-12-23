@@ -10,7 +10,7 @@ import unittest
 from unittest.mock import patch
 from contextlib import redirect_stdout
 
-from raytone_models import live
+from core import live
 
 MEMINFO = "MemTotal:       127535088 kB\nMemFree:         2000000 kB\nMemAvailable:   86523904 kB\n"
 METRICS = """# HELP vllm:generation_tokens_total Number of generation tokens processed.

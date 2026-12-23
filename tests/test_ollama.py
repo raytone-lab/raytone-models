@@ -6,7 +6,7 @@ import json
 import threading
 import unittest
 
-from raytone_models import ollama
+from core import ollama
 
 TAGS = {"models": [
     {"name": "qwen3:1.7b", "size": 1359293444, "details": {"family": "qwen3", "parameter_size": "2.0B",

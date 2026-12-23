@@ -34,7 +34,7 @@ if __name__ == '__main__':
         wait_for(offline, lambda: HTTP.open('http://127.0.0.1:4180/api/state', timeout=2).close())
         os.environ.update(RAYTONE_CHAT_TOKEN=secrets.token_hex(32), RAYTONE_CHAT_DIR=directory,
                           PREVIEW_LANGUAGE='zh-CN', RAYTONE_DEMO='1')
-        service = stack.enter_context(child([sys.executable, '-m', 'raytone_models.chat_preview'], ROOT))
+        service = stack.enter_context(child([sys.executable, '-m', 'core.chat_preview'], ROOT))
         wait_for(service, state)
         bridge = stack.enter_context(child([sys.executable, str(HERE / 'box_demo.py')], ROOT))
         wait_for(bridge, lambda: HTTP.open('http://127.0.0.1:4181/api/state', timeout=2).close())

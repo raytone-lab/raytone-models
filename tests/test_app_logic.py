@@ -277,7 +277,7 @@ class AppLogicTests(unittest.TestCase):
 
     def test_include_patterns_agree_with_fnmatch_on_random_patterns(self):
         import random
-        from raytone_models import downloads
+        from core import downloads
         rng = random.Random(7)
         alphabet = "ab9-]![*?^\\/."
         cases = [("".join(rng.choice("ab9-]^/.") for _ in range(rng.randint(0, 4))),

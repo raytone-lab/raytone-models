@@ -9,7 +9,7 @@ import threading
 import unittest
 import urllib.parse
 
-from raytone_models import video
+from core import video
 
 
 class FakeComfy(http.server.ThreadingHTTPServer):

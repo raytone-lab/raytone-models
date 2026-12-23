@@ -6,7 +6,7 @@ from types import SimpleNamespace
 import unittest
 from unittest.mock import Mock, patch
 
-from raytone_models import cli, recipes, scenes, spec
+from core import cli, recipes, scenes, spec
 
 
 class ScenesTest(unittest.TestCase):

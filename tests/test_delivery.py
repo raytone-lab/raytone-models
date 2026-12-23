@@ -6,7 +6,7 @@ from types import SimpleNamespace
 import unittest
 from unittest.mock import patch
 
-from raytone_models import cli, delivery, engines, recipes, scenes, spec
+from core import cli, delivery, engines, recipes, scenes, spec
 from tests.test_store import put
 
 ROOT = Path(__file__).resolve().parents[1]

@@ -1,7 +1,7 @@
 """Engine adapters turn a validated spec into the exact `docker run` argv the helper executes."""
 import unittest
 
-from raytone_models import engines, spec
+from core import engines, spec
 from tests.test_spec import DIGEST, DRAFT, GGUF, H3, SNAPSHOT, comfyui, good, llamacpp, sglang
 
 

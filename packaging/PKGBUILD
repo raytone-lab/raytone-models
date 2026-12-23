@@ -15,9 +15,9 @@ optdepends=('nodejs>=22: live ComfyUI sampling steps in the inference monitor'
 
 package() {
   local src="$startdir/.." lib="$pkgdir/usr/lib/raytone-models"
-  install -d "$lib/raytone_models"
-  install -m 0644 "$src"/raytone_models/*.py "$lib/raytone_models/"
-  [[ -f $src/raytone_models/engines.json ]] && install -m 0644 "$src/raytone_models/engines.json" "$lib/raytone_models/"
+  install -d "$lib/core"
+  install -m 0644 "$src"/core/*.py "$lib/core/"
+  [[ -f $src/core/engines.json ]] && install -m 0644 "$src/core/engines.json" "$lib/core/"
   install -m 0755 "$src/bin/raytone-models" "$src/bin/raytone-models-helper" "$src/bin/raytone-models-update" "$lib/"
   install -d "$pkgdir/usr/bin"
   ln -s /usr/lib/raytone-models/raytone-models "$pkgdir/usr/bin/raytone-models"

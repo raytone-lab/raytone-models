@@ -11,7 +11,7 @@ import stat
 import tempfile
 import unittest
 
-from raytone_models import agents
+from core import agents
 
 BASE = "http://127.0.0.1:8090/v1"
 

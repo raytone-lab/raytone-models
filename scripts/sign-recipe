@@ -6,7 +6,7 @@ set -euo pipefail
 KEY=${RAYTONE_RECIPE_KEY:-$HOME/.config/raytone/recipe-signing/id_ed25519}
 cd "$(dirname "$0")/.."
 for f in "$@"; do
-  python3 -c "import json,sys; from raytone_models import recipes; recipes.load(json.load(open(sys.argv[1])))" "$f"
+  python3 -c "import json,sys; from core import recipes; recipes.load(json.load(open(sys.argv[1])))" "$f"
   rm -f "$f.sig"
   ssh-keygen -q -Y sign -f "$KEY" -n raytone-recipe "$f"
   ssh-keygen -Y verify -f packaging/allowed_signers -I recipes@raytone.ai -n raytone-recipe -s "$f.sig" < "$f"

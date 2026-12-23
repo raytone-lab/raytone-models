@@ -7,7 +7,7 @@ from email.message import Message
 from pathlib import Path
 from unittest.mock import patch
 
-from raytone_models import media
+from core import media
 
 
 class MediaTests(unittest.TestCase):

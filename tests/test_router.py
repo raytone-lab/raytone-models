@@ -10,7 +10,7 @@ import threading
 import time
 import unittest
 
-from raytone_models import router
+from core import router
 
 
 class Upstream(http.server.ThreadingHTTPServer):

@@ -7,7 +7,7 @@ import tempfile
 import unittest
 from unittest.mock import patch
 
-from raytone_models import activity, updates
+from core import activity, updates
 
 
 def asset():

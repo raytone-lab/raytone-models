@@ -133,7 +133,7 @@ if __name__ == '__main__':
     with tempfile.TemporaryDirectory() as directory, contextlib.ExitStack() as stack:
         stack.enter_context(child(['node', 'dev/console.mjs', '--offline-preview'], BOX))
         os.environ.update(CHECK_UI='1', PREVIEW_LANGUAGE='zh-CN', RAYTONE_CHAT_TOKEN=secrets.token_hex(32), RAYTONE_CHAT_DIR=directory)
-        service = stack.enter_context(child([sys.executable, '-m', 'raytone_models.chat_preview'], ROOT))
+        service = stack.enter_context(child([sys.executable, '-m', 'core.chat_preview'], ROOT))
         for attempt in range(50):
             try:
                 state()

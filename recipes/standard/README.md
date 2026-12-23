@@ -29,7 +29,7 @@ Muse uses 128K context, eight requests and a static memory fraction of 0.26.
 2. In a staging directory collect the eight JSON templates here and the four
    [CPU templates](../../engines/scene-cpu/recipes). Review the model revisions
    and local image names for the target. Check each template with
-   `raytone_models.recipes.load` before signing.
+   `core.recipes.load` before signing.
 3. Use the device's authorized system recipe key to sign each JSON file with
    namespace `raytone-recipe`. Keep each detached `.json.sig` beside its JSON.
    Place the approved public signer entry for `recipes@raytone.ai` in

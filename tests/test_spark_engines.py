@@ -5,7 +5,7 @@ import tempfile
 import unittest
 from unittest.mock import patch
 
-from raytone_models import engines, recipes, spec
+from core import engines, recipes, spec
 from tests.test_recipes import REPO, recipe
 from tests.test_spec import DIGEST, SNAPSHOT, good, sglang
 from tests.test_store import SHA, put

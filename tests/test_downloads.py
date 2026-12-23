@@ -6,7 +6,7 @@ import pathlib
 import tempfile
 import unittest
 
-from raytone_models import downloads
+from core import downloads
 from tests.test_store import put
 
 SHA = "b" * 40

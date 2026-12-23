@@ -4,7 +4,7 @@ refused, because the helper turns it into a root `docker run`."""
 import json
 import unittest
 
-from raytone_models import spec
+from core import spec
 
 DIGEST = "sha256:" + "a" * 64
 SNAPSHOT = "models--RadixArk--Qwen3.8-27B-NVFP4-BF16-LMHead/snapshots/" + "0" * 40

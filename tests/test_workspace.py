@@ -7,7 +7,7 @@ import unittest
 from contextlib import redirect_stderr
 from unittest.mock import Mock, call, patch
 
-from raytone_models import cli, helper, workspace
+from core import cli, helper, workspace
 
 
 class WorkspaceTests(unittest.TestCase):
@@ -116,7 +116,7 @@ class WorkspaceTests(unittest.TestCase):
     def test_local_state_does_not_claim_a_connected_adapter(self):
         with patch.object(workspace, "NODE_UNIT", pathlib.Path(__file__)), \
                 patch.object(workspace, "_state", return_value="active"), \
-                patch.object(workspace, "_ready", return_value=True), patch("raytone_models.cli._print") as output:
+                patch.object(workspace, "_ready", return_value=True), patch("core.cli._print") as output:
             self.assertEqual(cli.main(["agents", "--json"], env=cli.Env(home=self.root, state=self.root)), 0)
             row = next(r for r in output.call_args.args[0] if r["id"] == "codesphere")
             self.assertEqual(row["workspace_state"], "active")

@@ -8,7 +8,7 @@ import subprocess
 import tempfile
 import unittest
 
-from raytone_models import recipes
+from core import recipes
 from tests.test_spec import DIGEST
 from tests.test_store import SHA, put
 

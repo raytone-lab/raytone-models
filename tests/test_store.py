@@ -5,7 +5,7 @@ import pathlib
 import tempfile
 import unittest
 
-from raytone_models import store
+from core import store
 
 SHA = "009632fef96dd349150baa780c984e62e70e91fe"
 

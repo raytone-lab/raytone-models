@@ -9,8 +9,8 @@ import unittest
 from unittest.mock import patch
 from contextlib import redirect_stderr, redirect_stdout
 
-from raytone_models import cli
-from raytone_models import ollama as ollama_mod
+from core import cli
+from core import ollama as ollama_mod
 from tests.test_store import SHA, put
 
 DIGEST = "sha256:" + "c" * 64
@@ -213,7 +213,7 @@ class CliTests(unittest.TestCase):
 
     def test_pi_video_auto_and_explicit_mode_use_available_weights(self):
         from tests.test_video import FakeComfy, nodes
-        from raytone_models import video
+        from core import video
         fake = FakeComfy()
         self.addCleanup(fake.server_close)
         self.addCleanup(fake.shutdown)
@@ -299,7 +299,7 @@ class CliTests(unittest.TestCase):
 
     def ollama(self):
         from tests.test_ollama import FakeOllama
-        from raytone_models import ollama
+        from core import ollama
         fake = FakeOllama()
         self.addCleanup(fake.server_close)
         self.addCleanup(fake.shutdown)
@@ -422,7 +422,7 @@ class CliTests(unittest.TestCase):
         rc, _, ran, execs = self.web("openclaw", lambda started: False)
         self.assertEqual((ran, execs), ([], [["omarchy-launch-openclaw"]]))
 
-    @patch("raytone_models.workspace.NODE_UNIT", pathlib.Path("/nonexistent/raytone-test-node"))
+    @patch("core.workspace.NODE_UNIT", pathlib.Path("/nonexistent/raytone-test-node"))
     def test_externally_managed_codesphere_opens_without_starting_k3s(self):
         # it is already serving on this machine: nothing is started, the URL is just opened
         rc, _, ran, execs = self.web("codesphere", lambda started: True)
@@ -430,7 +430,7 @@ class CliTests(unittest.TestCase):
         self.assertEqual(ran, [])
         self.assertEqual(execs, [["omarchy-launch-webapp", "https://raytone.lan"]])
 
-    @patch("raytone_models.workspace.NODE_UNIT", pathlib.Path("/nonexistent/raytone-test-node"))
+    @patch("core.workspace.NODE_UNIT", pathlib.Path("/nonexistent/raytone-test-node"))
     def test_codesphere_web_that_does_not_answer_says_so_and_opens_it_anyway(self):
         """The probe says what it can and does not decide. It asks anonymously over Python's trust
         store and counts only a 200, so a private CA the browser accepts, a login, or a 204 all look

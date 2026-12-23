@@ -8,7 +8,7 @@ import stat
 import tempfile
 import unittest
 
-from raytone_models import helper
+from core import helper
 from tests.test_spec import DIGEST, H3, SNAPSHOT, comfyui, good
 
 

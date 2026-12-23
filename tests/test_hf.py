@@ -6,7 +6,7 @@ import threading
 import unittest
 import urllib.parse
 
-from raytone_models import hf
+from core import hf
 
 SHA = "a" * 40
 

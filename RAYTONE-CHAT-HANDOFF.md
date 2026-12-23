@@ -15,7 +15,7 @@
 | 桌面 | `app/pages/ChatPage.qml`、`app/components/ChatLink.qml`、`ChatVideo.qml` | 提交命令，长轮询共享快照，渲染对话、输入和视频；共享模式断线时禁止另起本地任务 |
 | H5 | Box 的 `web/remote.js`、`web/conversation.js` 等 | 打开 `/remote#history`，读取 `/api/state` 的 `chat`，订阅 `/ws/state`；重连拉全量。仅 `chatCommands === true` 时允许写入，不保存独立历史 |
 | Box 网关 | 参考 `tests/ui/box_demo.py`，不要上线此脚本 | 配对鉴权，按用户和设备绑定工作区，将命令和媒体请求转给盒内服务；不能信任前端自报的工作区 |
-| 盒内服务 | 参考 `raytone_models/chat_preview.py` 的 `Workspace` | 唯一的会话、上下文、生成任务与产物权威来源；推理只执行一次 |
+| 盒内服务 | 参考 `core/chat_preview.py` 的 `Workspace` | 唯一的会话、上下文、生成任务与产物权威来源；推理只执行一次 |
 
 例如手机输入时，H5 提交 `draft` → 网关转发 → 服务更新当前会话草稿并递增 `seq` → 桌面挂起的 GET 立即返回 → QML 更新输入框。只有 `send` 才生成。反向操作由网关通过 `/ws/state` 推给手机。应用远端状态时抑制本地事件回发，避免重复写入和播放循环。
 
@@ -39,7 +39,7 @@
 | 多媒体创作 | z-image-turbo、ace-step1-5、pi-h3 |
 | 知识库 | qwen38-27b-nvfp4、embeddinggemma-2，仅对话和嵌入，未接入 OCR、重排和文档索引 |
 
-场景映射见 `raytone_models/scenes.py`。启动前按当前设备重新验证签名、模型、参数和内存。已有实例时先手动停止，避免打断现有任务。场景逐个启动，进度按通过健康检查的实例数计算。启动失败时尝试回收本次创建且注册信息仍匹配的实例。若进程中断，可在「运行中」核对实际状态。
+场景映射见 `core/scenes.py`。启动前按当前设备重新验证签名、模型、参数和内存。已有实例时先手动停止，避免打断现有任务。场景逐个启动，进度按通过健康检查的实例数计算。启动失败时尝试回收本次创建且注册信息仍匹配的实例。若进程中断，可在「运行中」核对实际状态。
 
 `tests/ui/FixtureBackend.qml` 仅提供演示，预览的模型、预算和模拟进度不用于真机。桌面场景尚未接入 H5 网关，不要用聊天接口的 `mode` 或 `stop` 控制模型。跨端场景同步仍需要按工作区鉴权、请求去重、任务状态持久化及重连恢复。
 
@@ -84,7 +84,7 @@ python tests/ui/launch_demo.py
 
 ## 共享服务契约
 
-单独启动：设置随机 `RAYTONE_CHAT_TOKEN`（至少 32 个 ASCII 字符，建议 `secrets.token_hex(32)`）及独立绝对路径 `RAYTONE_CHAT_DIR`，运行 `python -m raytone_models.chat_preview`。同机桌面进程继承这两个变量。每个目录只启动一个实例。SQLite 和 MP4 留在该目录，桌面直接读文件。服务只监听 `127.0.0.1:18761`，HTTP 请求带 `Authorization: Bearer <token>`，不能从手机直接访问。下列接口供网关在盒子内部调用。
+单独启动：设置随机 `RAYTONE_CHAT_TOKEN`（至少 32 个 ASCII 字符，建议 `secrets.token_hex(32)`）及独立绝对路径 `RAYTONE_CHAT_DIR`，运行 `python -m core.chat_preview`。同机桌面进程继承这两个变量。每个目录只启动一个实例。SQLite 和 MP4 留在该目录，桌面直接读文件。服务只监听 `127.0.0.1:18761`，HTTP 请求带 `Authorization: Bearer <token>`，不能从手机直接访问。下列接口供网关在盒子内部调用。
 
 - `GET /api/chat/state` 返回快照。可带 `?after=<epoch>:<seq>`，有变化立即返回，否则最多等 15 秒。桌面使用长轮询。
 - `WS /ws/chat` 连接后 5 秒内发首帧 `{"token":"..."}`，失败关闭码 1008。之后只接收完整快照，首次连接及重连均下发当前值。不要通过 WS 写命令。

@@ -6,7 +6,7 @@ from pathlib import Path
 import tempfile
 import unittest
 
-from raytone_models import engines, recipes, spec
+from core import engines, recipes, spec
 from tests.test_spec import DIGEST, good
 from tests.test_store import put
 

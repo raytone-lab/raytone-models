@@ -6,7 +6,7 @@ from unittest.mock import patch, Mock
 import tempfile
 import unittest
 
-from raytone_models import agents, cli, console as c, workspace as w
+from core import agents, cli, console as c, workspace as w
 
 
 class ConsoleTests(unittest.TestCase):

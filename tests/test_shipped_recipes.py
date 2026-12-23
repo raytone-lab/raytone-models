@@ -5,7 +5,7 @@ import pathlib
 import shutil
 import unittest
 
-from raytone_models import recipes
+from core import recipes
 
 ROOT = pathlib.Path(__file__).resolve().parents[1]
 
