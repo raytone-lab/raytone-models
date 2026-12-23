@@ -157,7 +157,11 @@ const server=createServer(async(req,res)=>{
    let raw='';for await(const chunk of req){raw+=chunk;if(raw.length>24000)throw Error('输入过长')}
    const q=JSON.parse(raw);
    const chat=path==='/api/chat/commands';
-   if(chat?!['new','mode','select','draft','send','stop','configure'].includes(q.op):!(q.op==='page'&&['recipes','models','chat'].includes(q.page)||q.op==='scene'&&typeof q.stop==='boolean'&&routes['/api/state'].plansV3.some(p=>p.native&&p.id===q.id&&JSON.stringify(p.parts)===JSON.stringify(q.parts))||q.op==='layout'&&typeof q.listMode==='boolean'))throw Error('无效操作');
+   if(chat){
+    if(!['new','mode','select','draft','send','stop','configure','playback'].includes(q.op))throw Error('无效操作');
+    if(q.op==='playback' && (!videos.has(q.artifact_id) || typeof q.playing!=='boolean' ||
+       !Number.isSafeInteger(q.position_ms) || q.position_ms<0))throw Error('播放参数无效');
+   }else if(!(q.op==='page'&&['recipes','models','chat'].includes(q.page)||q.op==='scene'&&typeof q.stop==='boolean'&&routes['/api/state'].plansV3.some(p=>p.native&&p.id===q.id&&JSON.stringify(p.parts)===JSON.stringify(q.parts))||q.op==='layout'&&typeof q.listMode==='boolean'))throw Error('无效操作');
    if(busy)throw Error('设备正在切换模型');
    const d=await desktop(chat?{op:'chat',command:q}:q);
    broadcast();return res.end(JSON.stringify(chat?{state:d.chat}:d));

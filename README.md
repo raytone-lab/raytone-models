@@ -1,6 +1,8 @@
 # Raytone Models
 
-[桌面与移动端 H5 联调说明](RAYTONE-CHAT-HANDOFF.md)涵盖离线原型、接口约定和真机验收步骤。
+`app/` 为桌面端，`mobile/` 为移动端 H5 和网关，`core/` 为 Python 业务包。外部 CLI 仍为 `raytone-models`。
+
+[真机同屏协议](docs/SYNC-PROTOCOL.md) · [部署与回滚](docs/DEPLOYMENT.md) · [离线原型](RAYTONE-CHAT-HANDOFF.md)
 
 A local model manager for [Omarchy](https://github.com/basecamp/omarchy): pick an inference engine,
 download models from Hugging Face, run them, point Omarchy's coding agents at them, generate

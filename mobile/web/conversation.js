@@ -14,7 +14,17 @@ function requestId() {
 }
 const writer = requestId();
 let order = 0, draftTimer, draftPending = 0, composing = false;
-let snapshot, pending = false;
+let snapshot, lastSelection, pending = false;
+
+function selection() {
+  return `${input.selectionStart}:${input.selectionEnd}:${input.selectionDirection}`;
+}
+
+function draftFields() {
+  lastSelection = selection();
+  return {content:input.value, selectionStart:input.selectionStart, selectionEnd:input.selectionEnd,
+    selectionDirection:input.selectionDirection};
+}
 
 async function live(op, fields) {
   const number = ++order;
@@ -35,7 +45,7 @@ function bindPlayback(player, artifact) {
   let applied, expectedPlay, expectedSeek;
   function publish() {
     if (!player.isConnected || !snapshot.current.messages.some(row => row.artifact_id === artifact)) return;
-    if(snapshot.native)return;
+    if (snapshot.native && !Object.hasOwn(snapshot, 'playback')) return;
     live('playback',{artifact_id:artifact, playing:!player.paused, position_ms:Math.round(player.currentTime*1000)});
   }
   player.onplay = player.onpause = () => {
@@ -109,7 +119,7 @@ async function command(op, fields = {}, source = snapshot) {
     if (op !== 'send' && op !== 'stop' && (draftTimer || draftPending || input.value !== (snapshot.draft || ''))) {
       clearTimeout(draftTimer);
       draftTimer = undefined;
-      if (!await live('draft',{content:input.value})) throw Error('草稿未同步，请重试');
+      if (!await live('draft',draftFields())) throw Error('草稿未同步，请重试');
     }
     if (source.epoch !== snapshot.epoch || source.version !== snapshot.version) {
       sheet.close();
@@ -169,20 +179,34 @@ for (const mode of ['text','video']) $('chat-' + mode).onclick = () => {
   if (mode !== snapshot.current.mode) command('mode',{mode});
 };
 $('choose-model').onclick = () => choices('选择模型',snapshot.models[snapshot.current.mode],snapshot.current.model,model => ({model}));
-input.oncompositionstart = () => {
+input.addEventListener('compositionstart', () => {
   composing = true;
   clearTimeout(draftTimer);
   draftTimer = undefined;
-};
-input.oncompositionend = () => { composing = false; input.oninput(); };
-input.oninput = () => {
-  if (composing) return;
-  if (!draftTimer) draftTimer = setTimeout(() => {
+});
+input.addEventListener('compositionend', () => {
+  composing = false;
+  queueDraft();
+  controls();
+});
+function queueDraft() {
+  if (composing || pending || !snapshot || draftTimer || $('composer').hidden) return;
+  const source = snapshot;
+  draftTimer = setTimeout(() => {
     draftTimer = undefined;
-    live('draft',{content:input.value});
+    if (source.epoch !== snapshot.epoch || source.version !== snapshot.version || source.current.id !== snapshot.current.id) return;
+    live('draft',draftFields());
   },65);
+}
+input.oninput = () => {
+  queueDraft();
   controls();
 };
+function selectionChanged() {
+  if (snapshot?.native && !snapshot.busy && document.activeElement === input && lastSelection !== selection()) queueDraft();
+}
+input.addEventListener('selectionchange', selectionChanged);
+document.addEventListener('selectionchange', selectionChanged);
 $('composer').onsubmit = event => {
   event.preventDefault();
   if (composing) return;
@@ -244,7 +268,7 @@ export function hideConversation() {
 export function showConversation(state) {
   if (snapshot?.epoch === state.epoch && state.seq < snapshot.seq) state = snapshot;
   const {current} = state;
-  const changed = current.id !== snapshot?.current.id || state.epoch !== snapshot?.epoch;
+  const changed = current.id !== snapshot?.current.id || current.mode !== snapshot?.current.mode || state.epoch !== snapshot?.epoch;
   const follow = changed || list.scrollHeight - list.scrollTop - list.clientHeight < 64;
   if (changed || state.busy || state.version !== snapshot?.version) sheet.close();
   if (changed) {
@@ -253,7 +277,11 @@ export function showConversation(state) {
     draftPending = 0;
     composing = false;
   }
-  if (!draftPending && !draftTimer && !composing && input.value !== (state.draft || '')) input.value = state.draft || '';
+  if (!draftPending && !draftTimer && !composing && input.value !== (state.draft || '')) {
+    input.value = state.draft || '';
+    lastSelection = selection();
+  }
+  if (changed) lastSelection = selection();
   snapshot = state;
   const video = current.mode === 'video';
   $('composer').hidden = $('conversation-actions').hidden = false;
