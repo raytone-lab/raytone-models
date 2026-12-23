@@ -78,11 +78,11 @@ ColumnLayout {
     spacing: 16
 
     PageHeader {
-        title: I18n.tr("Recipes")
+        title: I18n.tr("All recipes")
         RButton {
             objectName: "showScenes"
             visible: !!page.backend.sceneProfiles?.length
-            text: I18n.tr("Scene recipes")
+            text: I18n.tr("Quick Launch")
             onClicked: page.scenesRequested()
         }
         subtitle: I18n.tr("Curated by Raytone AI Lab. Models, engines and parameters tested together on this machine.")

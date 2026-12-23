@@ -459,7 +459,7 @@ ColumnLayout {
             visible: !page.videoMode && !page.ready.length && !page.streaming
             spacing: 10
             LaunchChip { id: localChip; symbolName: "models"; text: I18n.tr("Local models"); onClicked: page.modelsRequested() }
-            LaunchChip { id: recipeChip; symbolName: "recipes"; text: I18n.tr("Recipes"); onClicked: page.recipesRequested() }
+            LaunchChip { id: recipeChip; symbolName: "recipes"; text: I18n.tr("Quick Launch"); onClicked: page.recipesRequested() }
         }
         ListView {
             id: list

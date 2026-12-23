@@ -101,7 +101,7 @@ ColumnLayout {
     PageHeader {
         title: I18n.tr("Local models")
         subtitle: I18n.plural(page.library.length, "%1 model", "%1 models") + "  ·  " + I18n.tr("Disk") + "  " + Logic.gib(page.diskBytes)
-        RButton { text: I18n.tr("Recipes"); visible: page.library.length > 0; onClicked: page.recipesRequested() }
+        RButton { text: I18n.tr("Quick Launch"); visible: page.library.length > 0; onClicked: page.recipesRequested() }
         RButton { text: I18n.tr("Discover"); visible: page.library.length > 0; variant: "primary"; onClicked: page.discoverRequested() }
     }
 
@@ -140,7 +140,7 @@ ColumnLayout {
         icon: "models"
         text: I18n.tr("Your model store is empty. Find a model on Discover, or download a recipe.")
         primary: I18n.tr("Discover")
-        secondary: I18n.tr("Recipes")
+        secondary: I18n.tr("Quick Launch")
         onPrimaryClicked: page.discoverRequested()
         onSecondaryClicked: page.recipesRequested()
     }

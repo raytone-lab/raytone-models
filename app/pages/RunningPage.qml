@@ -130,7 +130,7 @@ ColumnLayout {
         icon: "running"
         text: I18n.tr("No models running. Apply a recipe, or run a local model.")
         primary: I18n.tr("Local models")
-        secondary: I18n.tr("Recipes")
+        secondary: I18n.tr("Quick Launch")
         onPrimaryClicked: page.modelsRequested()
         onSecondaryClicked: page.recipesRequested()
     }

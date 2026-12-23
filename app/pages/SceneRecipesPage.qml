@@ -172,7 +172,7 @@ ColumnLayout {
         }
     }
     PageHeader {
-        title: I18n.tr("Scene recipes")
+        title: I18n.tr("Quick Launch")
         RButton {
             objectName: "showRecipes"
             text: I18n.tr("All recipes")
