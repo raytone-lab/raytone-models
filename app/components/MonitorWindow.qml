@@ -36,7 +36,7 @@ PanelWindow {
         offset: Qt.vector2d(0, 5)
         blur: 22
         spread: -2
-        color: "#50000000"
+        color: "#29000000"
     }
     Component {
         id: inferenceView
