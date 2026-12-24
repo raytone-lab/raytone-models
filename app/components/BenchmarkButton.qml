@@ -11,7 +11,7 @@ RButton {
     rightPadding: 12
     readonly property bool engaged: hovered || visualFocus
     text: I18n.tr("Benchmark")
-    readonly property string website: "https://benchmark.ruidong.com/"
+    readonly property string website: "https://benchmark.raytone.com/"
     Accessible.description: I18n.tr("Compare model performance in your browser.")
     onClicked: {
         if (!Qt.openUrlExternally(website))

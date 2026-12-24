@@ -60,7 +60,7 @@ def check(view):
         assert benchmark.property('text') == '性能评测'
         assert not any(item.objectName() == 'showRecipes' for item in visible(view.contentItem()))
         click(benchmark)
-        assert opened == ['https://benchmark.ruidong.com/']
+        assert opened == ['https://benchmark.raytone.com/']
         assert main.property('current') == 0 and find('sceneDetails').property('sceneId') == 'daily'
     finally:
         QDesktopServices.unsetUrlHandler('https')
