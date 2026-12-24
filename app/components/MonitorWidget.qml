@@ -1,7 +1,6 @@
 import QtQuick
 import QtQuick.Controls
 import QtQuick.Layouts
-import QtQuick.Effects
 import ".."
 import "../logic.js" as Logic
 
@@ -15,23 +14,22 @@ Rectangle {
     signal dismiss()
     signal moveBy(real dx, real dy)
     signal dropAt()
-    // Keep a readable dark substrate even when the compositor disables blur.
-    readonly property color ink: "#DCFAEE"
-    readonly property color mint: "#86F5C5"
-    readonly property color dim: "#A0BDB4"
-    readonly property color ghost: Qt.alpha(ink, 0.13)
+    readonly property color ink: Theme.text
+    readonly property color accent: Theme.dark ? "#84b5ff" : "#3565c9"
+    readonly property color dim: Theme.muted
+    readonly property color ghost: Theme.glassTrack
     readonly property int margin: 18
-    readonly property int rowHeight: 30
-    readonly property string face: Qt.fontFamilies().includes("Adwaita Sans") ? "Adwaita Sans" : Theme.font
+    readonly property int rowHeight: 32
+    readonly property string face: Theme.font
     property bool menuOpen: false
     property int restoreMode: 2
-    width: 328
-    height: menuOpen ? 52 + menu.height : strip ? 40 : expanded ? 142 + list.height : 156
-    radius: strip && !menuOpen ? 12 : 16
-    gradient: Gradient {
-        GradientStop { position: 0; color: "#C61A2A28" }
-        GradientStop { position: 1; color: "#D5091414" }
-    }
+    width: 344
+    height: menuOpen ? 56 + menu.height : strip ? 40 : expanded ? 158 + list.height : 166
+    radius: strip && !menuOpen ? 12 : Theme.radiusCard + 3
+    color: Qt.alpha(Theme.surface, 0.96)
+    border.color: Theme.glassEdge
+    clip: true
+    Behavior on height { NumberAnimation { duration: 220; easing.type: Easing.OutCubic } }
     readonly property bool strip: mode === 0
     readonly property bool expanded: mode === 2
     readonly property var models: backend.instances.slice().sort((a, b) => Logic.monitorOrder(a) - Logic.monitorOrder(b))
@@ -135,7 +133,8 @@ Rectangle {
     }
     component Label: Text {
         color: hud.ink
-        font.family: Theme.mono
+        font.family: Theme.font
+        font.features: ({"tnum":1})
         font.pixelSize: 13
         elide: Text.ElideRight
         textFormat: Text.PlainText
@@ -145,72 +144,17 @@ Rectangle {
         font.family: hud.face
         font.pixelSize: 11
         font.weight: Font.DemiBold
-        font.letterSpacing: 0.9
-    }
-    component Meter: RowLayout {
-        id: meter
-        required property string title
-        required property var percent
-        property string details: ""
-        spacing: 8
-        height: 24
-        Accessible.role: Accessible.ProgressBar
-        Accessible.name: details + " " + readout.text
-        Caption { text: meter.title; Layout.preferredWidth: 36 }
-        Item {
-            id: track
-            Layout.fillWidth: true
-            implicitHeight: 8
-            // A partially filled tick shows small changes without rounding a
-            // non-zero sample down to an empty bar.
-            readonly property int ticks: 40
-            readonly property real filled: Number.isFinite(meter.percent) ? meter.percent * ticks / 100 : 0
-            Repeater {
-                model: track.ticks
-                Rectangle {
-                    required property int index
-                    x: Math.round(index * (track.width + 2) / track.ticks)
-                    width: Math.round((index + 1) * (track.width + 2) / track.ticks) - x - 2
-                    height: track.height
-                    radius: 1
-                    color: hud.ghost
-                    Rectangle {
-                        height: parent.height
-                        width: parent.width * Math.min(1, Math.max(0, track.filled - parent.index))
-                        radius: 1
-                        color: hud.mint
-                    }
-                }
-            }
-        }
-        Label {
-            id: readout
-            Layout.preferredWidth: 42
-            horizontalAlignment: Text.AlignRight
-            text: Logic.metric(meter.percent, 0, "%")
-        }
-        HoverHandler { id: meterHover }
-        ToolTip.visible: meterHover.hovered && !!details
-        ToolTip.delay: 550
-        ToolTip.text: details
+        font.letterSpacing: 0.4
     }
 
     // The entire header remains draggable, including the logo.
     Item {
         id: header
         width: parent.width
-        height: hud.strip && !hud.menuOpen ? 40 : 44
-        Image {
-            x: hud.strip && !hud.menuOpen ? 12 : (parent.width - width) / 2
-            anchors.verticalCenter: parent.verticalCenter
-            source: "../brand/raytone-symbol-color.svg"
-            sourceSize: Qt.size(26, 24)
-            layer.enabled: GraphicsInfo.api !== GraphicsInfo.Software
-            layer.effect: MultiEffect { colorization: 1; colorizationColor: hud.mint }
-        }
+        height: monitorHeader.implicitHeight
         RowLayout {
             visible: hud.strip && !hud.menuOpen
-            x: 46; width: parent.width - x - 40; height: parent.height
+            x: 40; width: parent.width - x - 72; height: parent.height
             spacing: 10
             Label { Layout.fillWidth: true; text: hud.name; font.pixelSize: 12 }
             Label { Layout.maximumWidth: 104; text: hud.reading; font.pixelSize: 12 }
@@ -229,22 +173,15 @@ Rectangle {
             onCanceled: hud.dropAt()
             onDoubleClicked: hud.collapse()
         }
-        AbstractButton {
-            anchors.right: parent.right
-            width: 40; height: 40
-            visible: hover.hovered || hud.menuOpen
-            hoverEnabled: true
-            Accessible.name: I18n.tr("Monitor options")
-            ActionHover {}
-            onClicked: hud.menuOpen = !hud.menuOpen
-            Row {
-                anchors.centerIn: parent
-                spacing: 4
-                Repeater {
-                    model: 3
-                    Rectangle { width: 3; height: 3; radius: 2; color: hud.ink }
-                }
-            }
+        MonitorHeader {
+            id: monitorHeader
+            anchors.fill: parent
+            compact: hud.strip && !hud.menuOpen
+            title: I18n.tr("Inference monitor")
+            showOptions: true
+            optionsOpen: hud.menuOpen
+            onOptionsRequested: hud.menuOpen = !hud.menuOpen
+            onDismiss: hud.dismiss()
         }
     }
 
@@ -253,8 +190,8 @@ Rectangle {
         anchors.fill: parent
         Flickable {
             id: list
-            x: 10; y: 44; width: parent.width - 20
-            height: Math.min(6 * hud.rowHeight, rows.height)
+            x: 10; y: 46; width: parent.width - 20
+            height: Math.min(8 * hud.rowHeight, rows.height)
             contentWidth: width
             contentHeight: rows.height
             boundsBehavior: Flickable.StopAtBounds
@@ -289,20 +226,20 @@ Rectangle {
                         ActionHover {}
                         background: Rectangle {
                             radius: 7
-                            color: row.hovered ? Qt.alpha(hud.ink, 0.08) : "transparent"
+                            color: row.down ? Theme.selected : row.hovered ? Theme.raised : "transparent"
+                            Behavior on color { ColorAnimation { duration: Theme.feedbackDuration } }
                         }
                         contentItem: RowLayout {
                             spacing: 10
                             Rectangle {
                                 Layout.leftMargin: 8
                                 width: 6; height: 6; radius: 3
-                                color: row.busy ? hud.mint : "transparent"
-                                border.color: row.busy ? hud.mint : Qt.alpha(hud.dim, 0.62)
+                                color: row.busy ? Theme.readyText : row.modelData.ready ? Qt.alpha(hud.dim, 0.6) : Theme.pendingText
                                 Rectangle {
                                     visible: row.busy
                                     anchors.centerIn: parent
                                     width: 12; height: 12; radius: 6
-                                    color: Qt.alpha(hud.mint, 0.13)
+                                    color: Qt.alpha(Theme.readyText, 0.15)
                                 }
                             }
                             Label {
@@ -312,39 +249,32 @@ Rectangle {
                                 font.family: hud.face
                                 font.pixelSize: 14
                                 font.weight: Font.Medium
-                                color: row.busy ? hud.mint : hud.ink
+                                color: hud.ink
                             }
                             Label {
                                 id: valueLabel
                                 Layout.rightMargin: 8
                                 Layout.maximumWidth: 144
                                 text: hud.summary(row.modelData)
-                                color: row.busy ? hud.mint : hud.dim
+                                color: row.busy ? Theme.readyText : hud.dim
                             }
                         }
                     }
                 }
             }
         }
-        Rectangle {
-            x: hud.margin; y: list.y + list.height + 8
-            width: parent.width - 2 * x; height: 1; color: hud.ghost
-        }
         Column {
-            x: hud.margin; y: list.y + list.height + 16
+            x: 12; y: list.y + list.height + 10
             width: parent.width - 2 * x
-            Meter {
+            spacing: 5
+            ResourceMeters {
                 width: parent.width
-                title: "GPU"; percent: hud.gpu.busy
-                details: I18n.tr("GPU busy")
-            }
-            Meter {
-                width: parent.width
-                title: "MEM"; percent: hud.memPercent
-                details: I18n.tr("Unified memory") + "  " + hud.memValue
+                gpu: hud.gpu
+                memory: hud.memory
+                relativeMemory: true
             }
             RowLayout {
-                width: parent.width; height: 28; spacing: 8
+                x: 6; width: parent.width - 12; height: 28; spacing: 8
                 Caption { text: "TEMP"; Layout.preferredWidth: 36 }
                 Label { text: Logic.metric(hud.gpu.temperature, 0, " °C") }
                 Item { Layout.fillWidth: true }
@@ -356,7 +286,7 @@ Rectangle {
 
     Item {
         visible: hud.mode === 1 && !hud.menuOpen
-        x: hud.margin; y: 42; width: parent.width - 2 * x; height: 104
+        x: hud.margin; y: 50; width: parent.width - 2 * x; height: 104
         RowLayout {
             width: parent.width; spacing: 8
             Label { Layout.fillWidth: true; text: hud.name; font.family: hud.face; font.pixelSize: 14; font.weight: Font.DemiBold }
@@ -374,7 +304,7 @@ Rectangle {
         Label {
             y: 28
             width: trace.visible ? parent.width - trace.width - 8 : parent.width
-            color: hud.mint
+            color: hud.accent
             font.pixelSize: hud.reading.length > 17 ? 15 : 22
             font.weight: Font.DemiBold
             text: hud.reading
@@ -387,7 +317,7 @@ Rectangle {
             y: 29
             property var samples: visible ? hud.history.slice(-31) : []
             property string key: hud.key
-            property color ink: hud.mint
+            property color ink: hud.accent
             onSamplesChanged: requestPaint()
             onKeyChanged: requestPaint()
             onInkChanged: requestPaint()
@@ -418,7 +348,7 @@ Rectangle {
             Rectangle {
                 height: parent.height
                 width: hud.media.steps ? parent.width * hud.media.step / hud.media.steps : 0
-                color: hud.mint
+                color: hud.accent
             }
         }
         RowLayout {
@@ -441,14 +371,18 @@ Rectangle {
     Column {
         id: menu
         visible: hud.menuOpen
-        x: 10; y: 44; width: parent.width - 20
+        x: 10; y: 46; width: parent.width - 20
         component Entry: AbstractButton {
             id: entry
-            width: menu.width; height: 28
+            width: menu.width; height: 32
             hoverEnabled: true
             Accessible.name: text
             ActionHover {}
-            background: Rectangle { color: entry.hovered ? hud.ghost : "transparent"; radius: 7 }
+            background: Rectangle {
+                color: entry.down ? Theme.selected : entry.hovered ? Theme.raised : "transparent"
+                radius: Theme.radiusOption
+                Behavior on color { ColorAnimation { duration: Theme.feedbackDuration } }
+            }
             contentItem: Label {
                 text: entry.text
                 font.family: hud.face
@@ -478,7 +412,6 @@ Rectangle {
             text: hud.strip ? I18n.tr("Restore") : I18n.tr("Collapse")
             onClicked: hud.collapse()
         }
-        Entry { text: I18n.tr("Close window"); onClicked: hud.dismiss() }
     }
     MouseArea {
         anchors.fill: parent

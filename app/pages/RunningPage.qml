@@ -42,18 +42,34 @@ ColumnLayout {
 
     Window {
         id: mini
+        objectName: "resourceMiniWindow"
         title: I18n.tr("System resources")
-        flags: Qt.Tool | Qt.WindowStaysOnTopHint | Qt.WindowCloseButtonHint
+        flags: Qt.Tool | Qt.WindowStaysOnTopHint | Qt.FramelessWindowHint
         width: 310
-        height: 56
-        color: Theme.surface
-        Text {
-            anchors.centerIn: parent
-            font.family: Theme.font
-            font.pixelSize: Theme.sizeNav
-            color: Theme.text
-            text: "GPU  " + Logic.metric(page.gpu?.busy, 0, "%") + "    ·    " +
-                  (page.mem ? ((page.mem.total - page.mem.available) / Logic.GIB).toFixed(1) + " GiB" : "—")
+        height: 114
+        minimumWidth: 310
+        minimumHeight: 114
+        color: "transparent"
+        Rectangle {
+            anchors.fill: parent
+            radius: Theme.radiusCard + 3
+            color: Theme.surface
+            border.color: Theme.glassEdge
+            MouseArea {
+                anchors.fill: parent
+                cursorShape: Qt.OpenHandCursor
+                onPressed: mini.startSystemMove()
+            }
+            MonitorHeader {
+                width: parent.width
+                title: mini.title
+                onDismiss: mini.hide()
+            }
+            ResourceMeters {
+                anchors { left: parent.left; right: parent.right; bottom: parent.bottom; margins: 12 }
+                gpu: page.gpu
+                memory: page.mem
+            }
         }
     }
 
@@ -90,7 +106,7 @@ ColumnLayout {
             RButton {
                 objectName: "monitorWindow"
                 visible: !page.preview && (page.monitoring || detached.active)
-                text: detached.active ? I18n.tr("Close window") : I18n.tr("Open window")
+                text: detached.active ? I18n.tr("Close monitor") : I18n.tr("Open window")
                 onClicked: {
                     if (detached.active) detached.active = false
                     else detached.open()
