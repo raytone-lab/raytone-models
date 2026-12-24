@@ -152,13 +152,22 @@ ColumnLayout {
         onSecondaryClicked: page.recipesRequested()
     }
 
-    Repeater {
-        model: page.monitoring ? [] : page.backend.instances
+    ModelScrollList {
+        id: modelScroll
+        objectName: "runningModelList"
+        visible: !page.monitoring && page.models.length > 0
+        Layout.fillWidth: true
+        Layout.rightMargin: -12
+        rowHeight: 92
+        spacing: page.spacing
+        model: page.models
         delegate: Card {
             id: inst
             required property var modelData
+            width: page.width
+            height: modelScroll.rowHeight
             padding: 14
-            Layout.fillWidth: true
+            fillContentHeight: true
             RowLayout {
                 Layout.fillWidth: true
                 ModelLogo { modelName: inst.modelData.served_name; extent: 30; Layout.rightMargin: 8 }
@@ -166,16 +175,30 @@ ColumnLayout {
                     spacing: 4
                     Layout.fillWidth: true
                     Text { text: I18n.tr(inst.modelData.role || "SERVED MODEL"); color: Theme.muted; font.family: Theme.font; font.pixelSize: Theme.sizeDense; font.letterSpacing: I18n.rightToLeft ? 0 : 1.4; font.weight: Font.Bold }
-                    Text { Layout.fillWidth: true; wrapMode: Text.Wrap; text: inst.modelData.served_name; color: Theme.text; font.family: Theme.font; font.pixelSize: Theme.sizeCard; font.weight: Font.Bold }
                     Text {
+                        id: modelName
                         Layout.fillWidth: true
-                        wrapMode: Text.WordWrap
+                        elide: Text.ElideRight
+                        text: inst.modelData.served_name || ""
+                        color: Theme.text
+                        font.family: Theme.font
+                        font.pixelSize: Theme.sizeCard
+                        font.weight: Font.Bold
+                        HoverHandler { id: nameHover }
+                        RTip { visible: modelName.truncated && nameHover.hovered; text: modelName.text }
+                    }
+                    Text {
+                        id: specs
+                        Layout.fillWidth: true
+                        elide: Text.ElideRight
                         color: Theme.muted
                         font.family: Theme.font
                         font.pixelSize: Theme.sizeControl
                         text: [inst.modelData.engine, I18n.tr("Local port") + "  " + inst.modelData.port,
                             inst.modelData.context ? I18n.tr("Context length") + "\u00a0" + inst.modelData.context : "",
                             Logic.tokenModel(inst.modelData) ? Logic.metric(Logic.tokensPerSecond(page.backend.previousStats, page.backend.stats, inst.modelData.id), 1, " tok/s") : ""].filter(Boolean).join("  ·  ")
+                        HoverHandler { id: specsHover }
+                        RTip { visible: specs.truncated && specsHover.hovered; text: specs.text }
                     }
                 }
                 Pill { text: inst.modelData.ready ? I18n.tr("Ready") : I18n.tr("Starting"); kind: inst.modelData.ready ? "ready" : "pending" }
@@ -201,10 +224,10 @@ ColumnLayout {
                     onClicked: stopDialog.ask(inst.modelData.served_name, inst.modelData.id)
                 }
             }
-
         }
     }
     Card {
+        objectName: "runningResources"
         visible: !page.monitoring
         Layout.fillWidth: true
         Text { text: I18n.tr("System resources"); color: Theme.text; font.family: Theme.font; font.pixelSize: Theme.sizeNav; font.weight: Font.DemiBold }
@@ -258,6 +281,11 @@ ColumnLayout {
             }
         }
     }
-    EndpointPanel { visible: !page.monitoring; backend: page.backend; heading: I18n.tr("LOCAL ROUTER · OPENAI- AND ANTHROPIC-COMPATIBLE") }
+    EndpointPanel {
+        objectName: "runningRouter"
+        visible: !page.monitoring
+        backend: page.backend
+        heading: I18n.tr("LOCAL ROUTER · OPENAI- AND ANTHROPIC-COMPATIBLE")
+    }
     Item { Layout.fillHeight: true }
 }

@@ -305,6 +305,7 @@ Rectangle {
                 id: runningScroll
                 ScrollBar.vertical: RScrollBar {}
                 RunningPage {
+                    onMonitoringChanged: runningScroll.contentY = runningScroll.originY
                     onRecipesRequested: view.openRecipes()
                     onModelsRequested: view.current = 1
                     backend: view.backend

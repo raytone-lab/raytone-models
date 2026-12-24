@@ -5,7 +5,7 @@ import ".."
 import "../logic.js" as Logic
 
 // Each row describes the model's own work. Hardware readings belong to the host.
-Card {
+GlassPanel {
     id: overview
     required property var models
     required property var history
@@ -13,8 +13,7 @@ Card {
     signal choose(string id)
     readonly property var latest: history[history.length - 1]
     readonly property var previous: history[history.length - 2]
-    padding: 6
-    spacing: 2
+    implicitHeight: 12 + list.implicitHeight
 
     function summary(m) {
         const data = Logic.mediaStatus(latest, m.id)
@@ -36,14 +35,30 @@ Card {
         return I18n.tr("Ready")
     }
 
-    Repeater {
-        model: overview.models
+    ModelScrollList {
+        id: list
+        objectName: "monitorModelList"
+        anchors.fill: parent
+        anchors.margins: 6
+        rowHeight: 39
+        backdrop: Qt.tint(Qt.alpha(Theme.canvas, 1), overview.color)
+        spacing: 2
+        model: overview.models.length
+        currentIndex: overview.models.findIndex(entry => entry.id === overview.selectedId)
+        highlightMoveDuration: 180
+        function revealSelection() {
+            if (visible && currentIndex >= 0) positionViewAtIndex(currentIndex, ListView.Contain)
+        }
+        onVisibleChanged: Qt.callLater(revealSelection)
+        onHeightChanged: Qt.callLater(revealSelection)
+        onCurrentIndexChanged: Qt.callLater(revealSelection)
         delegate: ItemDelegate {
             id: row
-            required property var modelData
+            required property int index
+            readonly property var modelData: overview.models[index] || ({})
             highlighted: modelData.id === overview.selectedId
-            Layout.fillWidth: true
-            implicitHeight: 39
+            width: list.width - (list.contentHeight > list.height ? 10 : 0)
+            height: list.rowHeight
             hoverEnabled: true
             Accessible.name: title.text + " " + category.text + " " + summaryLabel.text
             Accessible.selected: highlighted
@@ -64,7 +79,7 @@ Card {
                 Text {
                     id: title
                     Layout.leftMargin: 10; Layout.fillWidth: true
-                    text: row.modelData.served_name
+                    text: row.modelData.served_name || ""
                     textFormat: Text.PlainText; elide: Text.ElideRight
                     color: Theme.text; font.family: Theme.font; font.pixelSize: Theme.sizeNav
                     font.weight: row.highlighted ? Font.Bold : Font.Medium

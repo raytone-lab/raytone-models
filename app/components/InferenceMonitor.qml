@@ -238,6 +238,7 @@ ColumnLayout {
         font.pixelSize: Theme.sizeNav; font.bold: true; color: Theme.text
     }
     GridLayout {
+        objectName: "monitorResources"
         Layout.fillWidth: true
         columns: panel.width >= 575 ? 4 : 2
         columnSpacing: 22
