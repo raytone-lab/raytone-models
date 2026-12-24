@@ -10,7 +10,7 @@ import {isIPv4} from 'node:net';
 import {writeFile} from 'node:fs/promises';
 import {createServer} from 'node:http';
 import {readFile} from 'node:fs/promises';
-import {createInterface} from 'node:readline';
+import {boxBridge,desktopSignature} from './box-bridge.mjs';
 import {WebSocketServer} from 'ws';
 import {mapBox} from './map-box.mjs';
 process.umask(0o077);
@@ -21,16 +21,13 @@ const host=`${lan}:${port}`, origin='http://'+host;
 const worker=await readFile(new URL('box_worker.py',import.meta.url),'base64');
 const direct=box===lan;
 const canWake=direct && process.env.RAYTONE_LAUNCH==='1';
-const ssh=direct?spawn('python3',['-u','dev/box_worker.py',box],{stdio:['pipe','pipe','inherit']}):spawn('ssh',['-T','-oStrictHostKeyChecking=yes','-oServerAliveInterval=10',`raytone@${box}`,`python3 -u -c "import base64;exec(base64.b64decode('${worker}'))"`],{stdio:['pipe','pipe','inherit']});
-ssh.on('exit',()=>process.exit(1));
-const lines=createInterface({input:ssh.stdout})[Symbol.asyncIterator]();
-async function call(q){
- ssh.stdin.write(JSON.stringify(q)+'\n');
- const d=JSON.parse((await lines.next()).value);
- if(d.error)throw Error(d.error);
- if(d.address!==box)throw Error('设备地址不符');
- return d;
+function startWorker(){
+ const options={stdio:['pipe','pipe','inherit']};
+ const child=direct?spawn('python3',['-u','dev/box_worker.py',box],options):spawn('ssh',['-T','-oStrictHostKeyChecking=yes','-oServerAliveInterval=10',`raytone@${box}`,`python3 -u -c "import base64;exec(base64.b64decode('${worker}'))"`],options);
+ child.on('exit',()=>process.exit(1));
+ return child;
 }
+const {call,dispatch}=boxBridge(box,startWorker,direct);
 const first=await call(null);
 const key=()=>randomBytes(24).toString('base64url');
 const saved=direct?await readFile('entry.txt','utf8').catch(()=>null):null;
@@ -68,7 +65,7 @@ async function projectVideos(chat){
 let desktopData={desktopLinked:false};
 let settling;
 async function desktop(command){
- const {desktop:d}=await call({desktop:command});
+ const {desktop:d}=await dispatch({desktop:command});
  if(d.error)throw Error(d.error);
  if(!d.chat?.current)throw Error('桌面对话不可用');
  await projectVideos(d.chat);
@@ -96,11 +93,14 @@ const wake=desktopWake(probe);
 if(!canWake)await probe();
 let checking=false;
 setInterval(async()=>{
- if(checking||busy||task||!sockets.clients.size)return;
+ if(checking||busy||(!direct&&task)||!sockets.clients.size)return;
  checking=true;
  try{await probe()}
- finally{checking=false;broadcast()}
-},900);
+ finally{
+  checking=false;
+  if(!direct || Date.now()-lastBroadcast>=5000 || desktopSignature(desktopData)!==lastDesktop)broadcast();
+ }
+},direct?350:900);
 const server=createServer(async(req,res)=>{
  res.setHeader('Cache-Control','no-store');res.setHeader('Referrer-Policy','no-referrer');res.setHeader('X-Frame-Options','DENY');
  if(req.headers.host===host && req.url===entry && req.method==='GET')return res.writeHead(303,{'Set-Cookie':cookie+'; HttpOnly; SameSite=Lax; Path=/; Max-Age=28800',Location:'/remote#connect-auto'}).end();
@@ -199,7 +199,13 @@ const server=createServer(async(req,res)=>{
 });
 const sockets=new WebSocketServer({server,path:'/ws/state',verifyClient:({origin:o,req})=>o===origin&&authorized(req)});
 sockets.on('connection',c=>c.send(JSON.stringify(routes['/api/state'])));
-function broadcast(){const data=Object.assign(routes['/api/state'],result,{busy});for(const c of sockets.clients)if(c.readyState===1)c.send(JSON.stringify(data))}
+let lastBroadcast=0,lastDesktop;
+function broadcast(){
+ lastBroadcast=Date.now();
+ lastDesktop=desktopSignature(desktopData);
+ const data=JSON.stringify(Object.assign(routes['/api/state'],result,{busy}));
+ for(const client of sockets.clients)if(client.readyState===1)client.send(data);
+}
 setInterval(()=>{if(!busy&&!task)task=call(null).then(d=>{sync(d);broadcast()}).catch(()=>process.exit(1)).finally(()=>task=null)},12000);
 server.listen(Number(port),lan,async()=>{
  if(direct)await writeFile("entry.txt",origin+entry,{mode:0o600});
