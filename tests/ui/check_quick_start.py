@@ -52,6 +52,11 @@ def check(view):
     QDesktopServices.setUrlHandler('https', browser, 'capture')
     try:
         benchmark = find('openBenchmark')
+        banner = find('quickStartBanner')
+        def right_edge(item):
+            return item.mapToScene(item.boundingRect().topRight()).x()
+
+        assert abs(right_edge(benchmark) - right_edge(banner)) < 1
         assert benchmark.property('text') == '性能评测'
         assert not any(item.objectName() == 'showRecipes' for item in visible(view.contentItem()))
         click(benchmark)

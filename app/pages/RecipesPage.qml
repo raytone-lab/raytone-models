@@ -77,6 +77,7 @@ ColumnLayout {
     spacing: 16
 
     PageHeader {
+        Layout.rightMargin: recipesScroll.width - grid.x - grid.width
         title: I18n.tr("Quick start")
         subtitle: I18n.tr("Choose a model to run with settings tested on this device by Raytone AI Lab.")
         Pill {

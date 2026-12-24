@@ -199,6 +199,7 @@ ColumnLayout {
         }
     }
     PageHeader {
+        Layout.rightMargin: scroll.width - body.width
         title: I18n.tr("Quick start")
         BenchmarkButton { backend: page.backend }
     }
@@ -284,6 +285,7 @@ ColumnLayout {
             spacing: 16
             StudioCover {
                 id: banner
+                objectName: "quickStartBanner"
                 Layout.fillWidth: true
                 Layout.preferredHeight: 180
                 radius: 22
