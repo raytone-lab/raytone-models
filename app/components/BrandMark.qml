@@ -7,7 +7,7 @@ Rectangle {
     id: tile
     required property string brand
     property bool bare: false
-    readonly property bool raytone: brand === "codesphere" || brand === "console"
+    readonly property bool raytone: brand === "codesphere" || brand === "console" || brand === "scene-cpu"
     readonly property string asset: ({claude: "claudecode", hermes: "hermesagent", copilot: "githubcopilot", "cursor-agent": "cursor",
                                       acestep: "acemusic", funasr: "modelscope", "qwen-tts": "qwen"})[brand] || brand
     implicitWidth: 40

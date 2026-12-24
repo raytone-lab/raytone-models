@@ -29,6 +29,7 @@ ColumnLayout {
                 id: engineRow
                 required property var modelData
                 required property int index
+                readonly property string family: modelData.engine.toLowerCase().replace(/^(vllm|sglang)-.+$/, "$1")
                 Layout.fillWidth: true
                 spacing: 0
                 Rectangle {
@@ -42,12 +43,12 @@ ColumnLayout {
                     Layout.minimumHeight: 82
                     Layout.fillWidth: true
                     spacing: 18
-                    BrandMark { brand: engineRow.modelData.engine }
+                    BrandMark { brand: engineRow.family }
                     ColumnLayout {
                         spacing: 4
                         Layout.fillWidth: true
                         Text { text: page.names[engineRow.modelData.engine] || engineRow.modelData.engine; color: Theme.text; font.family: Theme.font; font.pixelSize: Theme.sizeCard; font.weight: Font.Bold }
-                        Text { text: page.about[engineRow.modelData.engine] || ""; color: Theme.muted; font.family: Theme.font; font.pixelSize: Theme.sizeBody; wrapMode: Text.Wrap; Layout.fillWidth: true }
+                        Text { text: page.about[engineRow.modelData.engine] || ""; visible: !!text; color: Theme.muted; font.family: Theme.font; font.pixelSize: Theme.sizeBody; wrapMode: Text.Wrap; Layout.fillWidth: true }
                         Text {
                             visible: !!engineRow.modelData.image
                             Layout.fillWidth: true

@@ -41,12 +41,7 @@ ColumnLayout {
         }
         function onSceneReset() { page.pendingActions = [] }
     }
-    // A web-only entry (Raytone Codesphere) has no adapter, so it is not "connectable" -- but it
-    // belongs in this grid, first and with its one button, not under "Supported later", which is
-    // where an agent still waiting for an adapter goes.
-    readonly property var connectable: page.backend.agents.filter(function (a) { return a.connectable || a.web_only })
-    readonly property var later: page.backend.agents.filter(function (a) { return a.supported && !a.connectable && !a.web_only })
-    readonly property var unsupported: page.backend.agents.filter(function (a) { return !a.supported })
+    readonly property var connectable: backend.agents.filter(agent => agent.connectable || agent.web_only)
     readonly property var chatModels: Logic.chatModels(page.backend.instances)
     readonly property var current: chatModels.filter(function (i) { return i.current === true })[0] || null
     // Page width excludes the rail and window margins.
@@ -63,42 +58,10 @@ ColumnLayout {
     PageHeader {
         title: I18n.tr("Agents")
         subtitle: I18n.tr("Turn on a coding agent to use the current local model. Turn it off to restore its settings.")
-        Pill { text: I18n.plural(page.backend.agents.length, "%1 coding agent", "%1 coding agents"); kind: "neutral" }
+        Pill { text: I18n.plural(page.connectable.length, "%1 coding agent", "%1 coding agents"); kind: "neutral" }
     }
 
     EndpointPanel { backend: page.backend; heading: I18n.tr("One local endpoint for every agent") }
-
-    component InactiveAgent: Card {
-        required property var modelData
-        Layout.fillHeight: true
-        Layout.fillWidth: true
-        Layout.preferredWidth: 1
-        Layout.minimumHeight: Math.max(88, availableGrid.tallest, laterGrid.tallest, unsupportedGrid.tallest)
-        fillContentHeight: true
-        padding: page.compact ? 12 : 16
-        RowLayout {
-            spacing: 12
-            Layout.fillWidth: true
-            BrandMark { brand: modelData.id; bare: true }
-            ColumnLayout {
-                spacing: 6
-                Layout.fillWidth: true
-                Text { Layout.fillWidth: true; text: modelData.name; elide: Text.ElideRight; color: Theme.text; font.family: Theme.font; font.pixelSize: Theme.sizeNav; font.weight: Font.DemiBold }
-                Text {
-                    text: I18n.tr(modelData.supported ? modelData.note || "Connection support planned" : modelData.reason || "")
-                    color: Theme.muted; font.family: Theme.font; font.pixelSize: Theme.sizeCaption
-                    wrapMode: Text.Wrap
-                    Layout.fillWidth: true
-                }
-            }
-            Pill {
-                Layout.alignment: Qt.AlignVCenter
-                Layout.minimumWidth: 82
-                text: I18n.tr(modelData.supported ? "Supported later" : "Unavailable")
-                kind: modelData.supported ? "pending" : "neutral"
-            }
-        }
-    }
 
     Flickable {
         id: agentsScroll
@@ -130,7 +93,7 @@ ColumnLayout {
                     model: page.connectable
                     delegate: Card {
                         id: a
-                        Layout.minimumHeight: Math.max(88, availableGrid.tallest, laterGrid.tallest, unsupportedGrid.tallest)
+                        Layout.minimumHeight: Math.max(88, availableGrid.tallest)
                         required property var modelData
                         readonly property var command: Logic.launchArgs(modelData.id)
                         readonly property string displayName: modelData.id === "codesphere" ? I18n.tr("Raytone AI") : isConsole ? I18n.tr("Raytone Console") : modelData.name
@@ -231,34 +194,6 @@ ColumnLayout {
                             }
                         }
                     }
-                }
-            }
-            Text { visible: page.later.length > 0; text: I18n.tr("Supported later"); color: Theme.text; font.family: Theme.font; font.pixelSize: Theme.sizeNav; font.weight: Font.Bold; topPadding: 12 }
-            CardGrid {
-                id: laterGrid
-                columns: agentsCol.gridColumns
-                Layout.maximumWidth: agentsCol.sectionWidth(page.later.length)
-                Layout.alignment: Qt.AlignLeft
-                columnSpacing: 14
-                rowSpacing: 14
-                Layout.fillWidth: true
-                Repeater {
-                    model: page.later
-                    delegate: InactiveAgent {}
-                }
-            }
-            Text { visible: page.unsupported.length > 0; text: I18n.tr("Unavailable"); color: Theme.text; font.family: Theme.font; font.pixelSize: Theme.sizeNav; font.weight: Font.Bold; topPadding: 12 }
-            CardGrid {
-                id: unsupportedGrid
-                columns: agentsCol.gridColumns
-                Layout.maximumWidth: agentsCol.sectionWidth(page.unsupported.length)
-                Layout.alignment: Qt.AlignLeft
-                columnSpacing: 14
-                rowSpacing: 14
-                Layout.fillWidth: true
-                Repeater {
-                    model: page.unsupported
-                    delegate: InactiveAgent {}
                 }
             }
         }
