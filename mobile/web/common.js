@@ -110,7 +110,7 @@ export function renderResult(container, state) {
   if (!state.media && container.textContent !== (state.text || ''))
     container.textContent = state.text || '';
 }
-export function watch(update, connection) {
+export function watch(update, connection, staleMs=30000) {
   let ws, timer, watchdog, lastMessage, stopped=false;
   function connect(){
     if(stopped)return;
@@ -130,19 +130,21 @@ export function watch(update, connection) {
     }
     timer=setTimeout(connect,1500);
   }
-  function resume(){
+  function resume(event){
     if(document.hidden || stopped)return;
-    if(ws && Date.now()-lastMessage>30000)retry();
+    if(ws && (event?.type==='online' || Date.now()-lastMessage>staleMs/2))retry();
     if(!ws){clearTimeout(timer);connect()}
   }
   connect();
-  watchdog=setInterval(()=>{if(ws && Date.now()-lastMessage>30000)retry()},5000);
+  watchdog=setInterval(()=>{if(ws && Date.now()-lastMessage>staleMs)retry()},Math.min(5000,staleMs/6));
   window.addEventListener('online',resume);
+  window.addEventListener('pageshow',resume);
   document.addEventListener('visibilitychange',resume);
   return ()=>{
     stopped=true;
     clearTimeout(timer);clearInterval(watchdog);
     window.removeEventListener('online',resume);
+    window.removeEventListener('pageshow',resume);
     document.removeEventListener('visibilitychange',resume);
     ws?.close();
   };

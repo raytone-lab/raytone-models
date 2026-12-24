@@ -198,7 +198,20 @@ const server=createServer(async(req,res)=>{
  res.writeHead(403).end('当前固件暂不支持该操作');
 });
 const sockets=new WebSocketServer({server,path:'/ws/state',verifyClient:({origin:o,req})=>o===origin&&authorized(req)});
-sockets.on('connection',c=>c.send(JSON.stringify(routes['/api/state'])));
+sockets.on('connection',client=>{
+ client.send(JSON.stringify(routes['/api/state']));
+ if(!direct)return;
+ let alive=true;
+ client.on('pong',()=>{alive=true});
+ const heartbeat=setInterval(()=>{
+  if(client.readyState!==1)return;
+  if(!alive)return client.terminate();
+  alive=false;
+  client.ping();
+  if(Date.now()-lastBroadcast>=5000)broadcast();
+ },6000);
+ client.once('close',()=>clearInterval(heartbeat));
+});
 let lastBroadcast=0,lastDesktop;
 function broadcast(){
  lastBroadcast=Date.now();

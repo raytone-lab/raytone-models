@@ -1303,7 +1303,7 @@ async function enter() {
     $('connected').textContent = initial.offlinePreview ? '离线预览' : !online ? '正在重连' : state?.desktopLinked ? '桌面已连接' : initial.plansV3?.some(p=>p.native) && !joint(initial) ? '设备在线 · 未同屏' : '设备在线';
     $('connected').classList.toggle('online', online && !initial.offlinePreview);
     verifySession();
-  });
+  },initial.canWake?12000:30000);
 }
 window.addEventListener('hashchange', () => {
   if (!$('setup').hidden) return;
