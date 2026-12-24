@@ -18,18 +18,25 @@ def visible(item):
 def check(view):
     QTest.qWait(350)
     main = view.property('page')
-    tile = next(item for item in visible(view.contentItem()) if item.objectName() == 'scene-all')
+    def find(name):
+        return next(item for item in visible(view.contentItem()) if item.objectName() == name)
+
+    tile = find('scene-all')
+    switch = find('sceneSwitch-all')
 
     def state():
         return main.mobileRequest({'op': 'state'}).toVariant()['sceneLoad']
 
-    def toggle():
-        center = tile.mapToScene(tile.boundingRect().center()).toPoint()
+    def click(item):
+        center = item.mapToScene(item.boundingRect().center()).toPoint()
         QTest.mouseClick(view, Qt.LeftButton, Qt.NoModifier, center)
         QTest.qWait(180)
 
-    assert tile.property('checked')
-    toggle()
+    for scene in ('daily', 'code', 'media', 'kb', 'all'):
+        click(find('scene-' + scene))
+        assert find('sceneDetails').property('sceneId') == scene
+        assert state() is None and switch.property('checked')
+    click(switch)
     load = state()
     assert load['id'] == 'all' and load['stop'] and load['stopping']
     items = list(visible(view.contentItem()))
@@ -37,8 +44,10 @@ def check(view):
     assert any(item.property('text') == '关闭中' for item in visible(tile))
     assert not any(item.property('text') == '%' or item.property('timeText') for item in items)
     QTest.qWait(900)
-    assert state() is None and tile.isEnabled() and not tile.property('checked')
-    toggle()
+    assert state() is None and switch.isEnabled() and not switch.property('checked')
+    click(find('scene-daily'))
+    assert state() is None and find('sceneDetails').property('sceneId') == 'daily'
+    click(switch)
     load = state()
     assert not load['stop'] and not load['stopping']
     assert any(':' in (item.property('timeText') or '') for item in visible(tile))

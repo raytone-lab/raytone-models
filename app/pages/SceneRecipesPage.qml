@@ -12,11 +12,31 @@ ColumnLayout {
     signal catalogRequested()
     readonly property bool preview: !!backend.previewEnabled
     property string selectedId: ""
-    readonly property var selection: backend.sceneProfiles.find(p => p.id === selectedId)
-    function inspect(profile) {
-        selectedId = profile.id
-        confirmScene.stopping = backend.activeProfile?.id === selectedId
-        confirmScene.open()
+    readonly property var selection: backend.sceneProfiles.find(p => p.id === selectedId) || profile
+    readonly property real selectedMemory: !selection ? 0 : preview ? selection.memory
+        : selection.parts.reduce((sum, part) => sum + part[3], 0)
+    readonly property real selectedTotal: selectedMemory + (selection?.os || 0)
+    function inspect(id) {
+        selectedId = id
+        Qt.callLater(function() {
+            const target = Math.min(details.y - 12, details.y + Math.min(details.height, 176) - scroll.height + 12)
+            if (target > scroll.contentY) {
+                reveal.to = Math.min(target, Math.max(0, scroll.contentHeight - scroll.height))
+                reveal.restart()
+            }
+        })
+    }
+    function toggleProfile(id) {
+        if (loading || backend.busy) return
+        const stop = backend.activeProfile?.id === id
+        if (preview) {
+            selectedId = ""
+            backend.requestProfile(id, stop)
+        } else {
+            confirmScene.profileId = id
+            confirmScene.stopping = stop
+            confirmScene.open()
+        }
     }
     readonly property bool loading: !!backend.pendingProfile
     readonly property var profile: backend.pendingProfile || backend.activeProfile
@@ -197,10 +217,11 @@ ColumnLayout {
         modal: true
         focus: true
         property bool stopping: false
-        readonly property var choice: page.selection
+        property string profileId: ""
+        readonly property var choice: page.backend.sceneProfiles.find(p => p.id === profileId)
         readonly property real requiredGiB: choice?.parts.reduce((sum, part) => sum + part[3], 0) || 0
         readonly property string problem: {
-            if (!choice || page.backend.busy) return I18n.tr("Please wait…")
+            if (!choice || page.loading || page.backend.busy) return I18n.tr("Please wait…")
             if (stopping) return page.backend.activeProfile?.id === choice.id ? "" : I18n.tr("Check which models are active in Running.")
             if (choice.missing?.length) return I18n.tr("Missing recipes or model files (%1)", choice.missing.join(", "))
             if (page.backend.instances.some(i => i.engine !== "ollama")) return I18n.tr("Stop the current models in Running before switching profiles.")
@@ -216,18 +237,8 @@ ColumnLayout {
                 text: I18n.tr(confirmScene.choice?.title || "")
                 font.pixelSize: Theme.sizeFeatured
             }
-            Repeater {
-                model: confirmScene.choice?.parts || []
-                delegate: RowLayout {
-                    required property var modelData
-                    Layout.fillWidth: true
-                    ModelLogo { modelName: modelData[0]; extent: 22 }
-                    DialogText { text: modelData[0] + "  ·  " + modelData[2]; color: Theme.text }
-                    LabelText { text: modelData[3] + " GiB"; color: Theme.muted }
-                }
-            }
             DialogText {
-                visible: !page.preview && page.selectedId === "kb" && !!confirmScene.choice
+                visible: !page.preview && confirmScene.profileId === "kb" && !!confirmScene.choice
                     && !confirmScene.choice.parts.some(part => part[1] === "ocr" || part[1] === "rerank")
                 text: I18n.tr("This profile supports chat and embeddings. OCR and reranking are unavailable.")
             }
@@ -247,7 +258,8 @@ ColumnLayout {
                     enabled: !confirmScene.problem
                     onClicked: {
                         confirmScene.close()
-                        page.backend.requestProfile(page.selectedId, confirmScene.stopping)
+                        page.selectedId = ""
+                        page.backend.requestProfile(confirmScene.profileId, confirmScene.stopping)
                     }
                 }
             }
@@ -261,6 +273,14 @@ ColumnLayout {
         contentWidth: width
         contentHeight: body.implicitHeight + 22
         boundsBehavior: Flickable.StopAtBounds
+        onMovementStarted: reveal.stop()
+        NumberAnimation {
+            id: reveal
+            target: scroll
+            property: "contentY"
+            duration: 240
+            easing.type: Easing.OutCubic
+        }
         ScrollBar.vertical: RScrollBar {}
         ColumnLayout {
             id: body
@@ -517,18 +537,16 @@ ColumnLayout {
                         hoverEnabled: true
                         text: I18n.tr(modelData.title)
                         readonly property bool pending: page.backend.pendingProfile?.id === modelData.id
-                        enabled: !page.loading && !page.backend.busy
+                        readonly property bool inspecting: page.selection?.id === modelData.id
                         opacity: page.loading && !pending ? 0.44 : 1
                         Behavior on opacity { NumberAnimation { duration: 240 } }
-                        checked: !page.loading && page.profile?.id === modelData.id
-                        Accessible.role: Accessible.CheckBox
-                        Accessible.name: pending && page.stopping ? text + " " + tileStopLabel.text : text
-                        onClicked: {
-                            if (page.preview) page.backend.requestProfile(modelData.id, checked)
-                            else page.inspect(modelData)
-                        }
+                        Accessible.name: text + " · " + I18n.tr("Details")
+                        Accessible.selected: inspecting
+                        onClicked: page.inspect(modelData.id)
                         background: GlassPanel {
-                            elevated: tile.hovered || tile.checked || tile.pending
+                            elevated: tile.hovered || tile.inspecting || tile.pending
+                            border.color: tile.visualFocus ? Theme.focus : tile.inspecting ? Theme.muted : Theme.glassEdge
+                            Behavior on border.color { ColorAnimation { duration: Theme.feedbackDuration } }
                         }
                         contentItem: ColumnLayout {
                             LabelText {
@@ -561,12 +579,30 @@ ColumnLayout {
                                     readonly property int seconds: visible ? page.backend.elapsedSeconds : 0
                                     timeText: visible ? String(Math.floor(seconds / 60)).padStart(2, "0") + ":" + String(seconds % 60).padStart(2, "0") : ""
                                 }
-                                RSwitchTrack {
+                                AbstractButton {
+                                    id: toggle
+                                    objectName: "sceneSwitch-" + tile.modelData.id
                                     visible: !tile.pending
-                                    checked: tile.checked
-                                    focused: tile.visualFocus
-                                    position: checked !== tile.mirrored ? 1 : 0
-                                    Behavior on position { SpringAnimation { spring: 4.5; damping: 0.38; epsilon: 0.002 } }
+                                    enabled: !page.loading && !page.backend.busy
+                                    checked: page.backend.activeProfile?.id === tile.modelData.id
+                                    checkable: false
+                                    Accessible.role: Accessible.CheckBox
+                                    Accessible.name: I18n.tr(checked ? "Stop" : "Start") + " · " + tile.text
+                                    onClicked: page.toggleProfile(tile.modelData.id)
+                                    implicitWidth: 46
+                                    implicitHeight: 30
+                                    Layout.rightMargin: -4
+                                    contentItem: Item {
+                                        RSwitchTrack {
+                                            anchors.centerIn: parent
+                                            checked: toggle.checked
+                                            focused: toggle.visualFocus
+                                            position: checked !== toggle.mirrored ? 1 : 0
+                                            scale: toggle.down ? 0.95 : 1
+                                            Behavior on scale { NumberAnimation { duration: 120 } }
+                                            Behavior on position { SpringAnimation { spring: 4.5; damping: 0.38; epsilon: 0.002 } }
+                                        }
+                                    }
                                 }
                             }
                         }
@@ -574,32 +610,65 @@ ColumnLayout {
                 }
             }
             LabelText {
-                visible: !page.profile
+                visible: !page.selection
                 color: Theme.muted
                 Layout.fillWidth: true
                 wrapMode: Text.Wrap
-                text: page.preview ? I18n.tr("Choose a profile to start its models.") :
-                    I18n.tr("Select a profile to preview its models and memory requirements.")
+                text: I18n.tr("Select a card to view details. Use its switch to start or stop the profile.")
             }
             Card {
+                id: details
+                objectName: "sceneDetails"
                 Layout.fillWidth: true
-                visible: !page.preview && !!page.backend.activeProfile && !page.loading
-                opacity: visible ? 1 : 0
-                Behavior on opacity { NumberAnimation { duration: 220; easing.type: Easing.OutCubic } }
+                visible: !!page.selection
                 padding: 20
                 spacing: 10
+                readonly property string sceneId: page.selection?.id || ""
+                onSceneIdChanged: if (sceneId) fade.restart()
+                NumberAnimation {
+                    id: fade
+                    target: details
+                    property: "opacity"
+                    from: 0.72
+                    to: 1
+                    duration: 180
+                    easing.type: Easing.OutCubic
+                }
+                RowLayout {
+                    Layout.fillWidth: true
+                    Layout.bottomMargin: 4
+                    LabelText {
+                        Layout.fillWidth: true
+                        font.pixelSize: 17
+                        font.weight: Font.DemiBold
+                        text: I18n.tr(page.selection?.title || "") + "  ·  " + I18n.tr("Details")
+                    }
+                    LabelText {
+                        visible: !page.preview
+                        color: Theme.muted
+                        text: I18n.tr(page.selection?.parts.length === 1 ? "%1 model" : "%1 models", page.selection?.parts.length || 0)
+                            + "   ·   " + page.selectedMemory.toFixed(1) + " GiB"
+                    }
+                }
                 LabelText {
                     Layout.fillWidth: true
-                    visible: !!page.profile?.limit && page.planned > page.profile.limit || !!page.profile?.exclusive
+                    visible: !page.preview && !!text
                     wrapMode: Text.Wrap
                     font.pixelSize: 13
                     color: Theme.muted
-                    text: page.profile?.exclusive ? I18n.tr("Runs on its own · %1 GiB including system memory", page.planned.toFixed(1))
-                        : page.profile?.limit ? I18n.tr("Estimated usage of %1 GiB exceeds the %3 GiB limit by %2 GiB.", page.planned.toFixed(1),
-                            (page.planned - page.profile.limit).toFixed(1), page.profile.limit) : ""
+                    text: page.selection?.exclusive ? I18n.tr("Runs on its own · %1 GiB including system memory", page.selectedTotal.toFixed(1))
+                        : page.selection?.limit && page.selectedTotal > page.selection.limit ? I18n.tr("Estimated usage of %1 GiB exceeds the %3 GiB limit by %2 GiB.", page.selectedTotal.toFixed(1),
+                            (page.selectedTotal - page.selection.limit).toFixed(1), page.selection.limit) : ""
+                }
+                LabelText {
+                    Layout.fillWidth: true
+                    visible: !!page.selection?.missing?.length
+                    wrapMode: Text.Wrap
+                    color: Theme.errorText
+                    text: visible ? I18n.tr("Missing recipes or model files (%1)", page.selection.missing.join(", ")) : ""
                 }
                 Repeater {
-                    model: !page.preview && page.profile ? [[I18n.tr("Model"), "", I18n.tr("Engine"), I18n.tr("Memory needed")]].concat(page.profile.parts) : []
+                    model: !page.preview && page.selection ? [[I18n.tr("Model"), "", I18n.tr("Engine"), I18n.tr("Memory needed")]].concat(page.selection.parts) : []
                     delegate: RowLayout {
                         id: line
                         required property int index
@@ -617,23 +686,16 @@ ColumnLayout {
                         }
                     }
                 }
-            }
-            Card {
-                Layout.fillWidth: true
-                visible: page.preview && !!page.backend.activeProfile && !page.loading
-                opacity: visible ? 1 : 0
-                Behavior on opacity { NumberAnimation { duration: 220; easing.type: Easing.OutCubic } }
-                padding: 20
-                spacing: 10
                 GridLayout {
+                    visible: page.preview
                     Layout.fillWidth: true
                     columns: body.width < 520 ? 1 : 3
                     columnSpacing: 16
                     Repeater {
-                        model: page.preview && page.profile ? [
-                            [I18n.tr("Models in this profile"), I18n.tr(page.profile.parts.length === 1 ? "%1 model" : "%1 models", page.profile.parts.length)],
-                            [I18n.tr("Total memory"), page.profile.memory.toFixed(2) + " G"],
-                            [I18n.tr("Storage incl. engines"), page.profile.disk.toFixed(2) + " G"]
+                        model: page.preview && page.selection ? [
+                            [I18n.tr("Models in this profile"), I18n.tr(page.selection.parts.length === 1 ? "%1 model" : "%1 models", page.selection.parts.length)],
+                            [I18n.tr("Total memory"), page.selection.memory.toFixed(2) + " G"],
+                            [I18n.tr("Storage incl. engines"), page.selection.disk.toFixed(2) + " G"]
                         ] : []
                         ColumnLayout {
                             id: summary
@@ -647,7 +709,7 @@ ColumnLayout {
                     }
                 }
                 Repeater {
-                    model: page.preview && page.profile ? page.profile.parts : []
+                    model: page.preview && page.selection ? page.selection.parts : []
                     delegate: RowLayout {
                         id: line
                         required property int index
@@ -671,6 +733,7 @@ ColumnLayout {
                     color: Theme.muted
                     font.pixelSize: 13
                     readonly property var totals: page.preview ? page.backend.sceneTotals : null
+                    visible: !!totals
                     text: !totals ? "" : I18n.tr("All profiles · shared models counted once") + "   " + I18n.tr("%1 models", totals.count)
                         + "   ·   " + I18n.tr("Total memory") + " " + totals.memory.toFixed(2) + " G"
                         + "   ·   " + I18n.tr("Storage incl. engines") + " " + totals.disk.toFixed(2) + " G"
