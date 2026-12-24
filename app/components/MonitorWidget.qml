@@ -16,7 +16,7 @@ MonitorGlass {
     signal dropAt()
     readonly property color ink: Theme.text
     readonly property color accent: Theme.dark ? "#84b5ff" : "#3565c9"
-    readonly property color dim: Theme.muted
+    readonly property color dim: Theme.dark ? Theme.muted : "#47566c"
     readonly property color ghost: Theme.glassTrack
     readonly property int margin: 18
     readonly property int rowHeight: 32
@@ -24,7 +24,7 @@ MonitorGlass {
     property bool menuOpen: false
     property int restoreMode: 2
     width: 344
-    height: menuOpen ? 56 + menu.height : strip ? 40 : expanded ? 158 + list.height : 166
+    height: menuOpen ? 56 + menu.height : strip ? 40 : expanded ? 158 + list.height : 184
     radius: strip && !menuOpen ? 12 : Theme.radiusCard + 5
     clip: true
     Behavior on height { NumberAnimation { duration: 220; easing.type: Easing.OutCubic } }
@@ -284,7 +284,7 @@ MonitorGlass {
 
     Item {
         visible: hud.mode === 1 && !hud.menuOpen
-        x: hud.margin; y: 50; width: parent.width - 2 * x; height: 104
+        x: hud.margin; y: 50; width: parent.width - 2 * x; height: 122
         RowLayout {
             width: parent.width; spacing: 8
             Label { Layout.fillWidth: true; text: hud.name; font.family: hud.face; font.pixelSize: 14; font.weight: Font.DemiBold }
@@ -302,7 +302,7 @@ MonitorGlass {
         Label {
             y: 28
             width: trace.visible ? parent.width - trace.width - 8 : parent.width
-            color: hud.accent
+            color: Theme.dark ? hud.accent : hud.ink
             font.pixelSize: hud.reading.length > 17 ? 15 : 22
             font.weight: Font.DemiBold
             text: hud.reading
@@ -350,14 +350,27 @@ MonitorGlass {
             }
         }
         RowLayout {
-            width: parent.width; y: 81
-            Label { text: "GPU " + hud.gpuValue }
-            Item { Layout.fillWidth: true }
-            Label { text: hud.memValue }
-            Item { Layout.fillWidth: true }
-            Label { text: Logic.metric(hud.gpu.temperature, 0, "°C") }
-            Item { Layout.fillWidth: true }
-            Label { text: Logic.metric(hud.gpu.watts, 1, " W") }
+            width: parent.width; y: 80; spacing: 4
+            component Metric: Column {
+                required property string label
+                required property string value
+                Layout.preferredWidth: 1
+                Layout.fillWidth: true
+                spacing: 4
+                Caption { width: parent.width; horizontalAlignment: Text.AlignHCenter; text: parent.label }
+                Label {
+                    width: parent.width
+                    horizontalAlignment: Text.AlignHCenter
+                    font.weight: Font.DemiBold
+                    fontSizeMode: Text.HorizontalFit
+                    minimumPixelSize: 11
+                    text: parent.value
+                }
+            }
+            Metric { visible: !!hud.current; label: "GPU"; value: hud.gpuValue }
+            Metric { label: "MEM"; value: hud.memValue }
+            Metric { label: "TEMP"; value: Logic.metric(hud.gpu.temperature, 0, " °C") }
+            Metric { label: "POWER"; value: Logic.metric(hud.gpu.watts, 1, " W") }
         }
         MouseArea {
             anchors.fill: parent

@@ -31,7 +31,7 @@ Item {
         anchors.rightMargin: 6
         anchors.verticalCenter: parent.verticalCenter
         text: header.title
-        color: Theme.muted
+        color: Theme.dark ? Theme.muted : "#47566c"
         font.family: Theme.font
         font.pixelSize: Theme.sizeCaption
         font.weight: Font.Medium

@@ -20,7 +20,7 @@ RowLayout {
         Layout.preferredWidth: 1
         implicitHeight: 56
         radius: Theme.radiusCallout
-        color: Theme.dark ? "#18ffffff" : "#0f203453"
+        color: Theme.dark ? "#18ffffff" : "#bbffffff"
         Accessible.role: Accessible.ProgressBar
         Accessible.name: label + " " + reading
         RowLayout {
@@ -32,7 +32,7 @@ RowLayout {
                 font.family: Theme.font
                 font.pixelSize: 11
                 font.weight: Font.DemiBold
-                color: Theme.muted
+                color: Theme.dark ? Theme.muted : gauge.tint
             }
             Text {
                 text: gauge.reading
@@ -47,7 +47,7 @@ RowLayout {
             anchors { left: parent.left; right: parent.right; bottom: parent.bottom; margins: 12 }
             height: 5
             radius: 2.5
-            color: Theme.glassTrack
+            color: Theme.dark ? Theme.glassTrack : Qt.alpha(gauge.tint, 0.13)
             Rectangle {
                 height: parent.height
                 radius: parent.radius

@@ -3,6 +3,7 @@ import QtCore
 import QtQuick.Effects
 import Quickshell
 import Quickshell.Wayland
+import ".."
 import "../logic.js" as Logic
 
 // A non-exclusive layer leaves the desktop layout and keyboard focus alone.
@@ -36,7 +37,7 @@ PanelWindow {
         offset: Qt.vector2d(0, 5)
         blur: 22
         spread: -2
-        color: "#29000000"
+        color: Theme.dark ? "#29000000" : "#19213e60"
     }
     Component {
         id: inferenceView
