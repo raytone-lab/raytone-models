@@ -1,5 +1,6 @@
 import {begin,handoff,validNetwork} from './handoff.mjs';
 import {desktopWake} from './wake.mjs';
+import {deviceEntry} from './device-entry.mjs';
 import {networkInterfaces} from 'node:os';
 import {bluetooth} from './bluetooth.mjs';
 import {promisify} from 'node:util';
@@ -17,7 +18,7 @@ process.umask(0o077);
 const [box,lan,port='4196']=process.argv.slice(2);
 const privateIP=ip=>isIPv4(ip)&&/^(192\.168|10|172\.(1[6-9]|2\d|3[01]))\./.test(ip);
 if(![box,lan].every(privateIP)||!/^\d+$/.test(port))throw Error('指定盒子与本机局域网地址及端口');
-const host=`${lan}:${port}`, origin='http://'+host;
+const host=`${lan}:${port}`, ipOrigin='http://'+host;
 const worker=await readFile(new URL('box_worker.py',import.meta.url),'base64');
 const direct=box===lan;
 const canWake=direct && process.env.RAYTONE_LAUNCH==='1';
@@ -31,8 +32,11 @@ const {call,dispatch}=boxBridge(box,startWorker,direct);
 const first=await call(null);
 const key=()=>randomBytes(24).toString('base64url');
 const saved=direct?await readFile('entry.txt','utf8').catch(()=>null):null;
-const entry=saved?.startsWith(origin+'/join/')?new URL(saved).pathname:'/join/'+key(),cookie=`rt${port}=${key()}`;
-const authorized=req=>req.headers.host===host && req.headers.cookie?.split('; ').includes(cookie);
+const entry=saved?.startsWith(ipOrigin+'/join/')?new URL(saved).pathname:'/join/'+key(),cookie=`rt${port}=${key()}`;
+const device=canWake ? await deviceEntry(port) : null;
+const entries=new Map([[host,entry]]);
+if(device)entries.set(device.host,device.path);
+const authorized=req=>entries.has(req.headers.host) && req.headers.cookie?.split('; ').includes(cookie);
 const transfer=canWake && process.env.RAYTONE_INTERFACE && process.env.XDG_RUNTIME_DIR ? handoff(lan,port,cookie) : null;
 const routes={};
 const history=[];
@@ -103,9 +107,10 @@ setInterval(async()=>{
 },direct?350:900);
 const server=createServer(async(req,res)=>{
  res.setHeader('Cache-Control','no-store');res.setHeader('Referrer-Policy','no-referrer');res.setHeader('X-Frame-Options','DENY');
- if(req.headers.host===host && req.url===entry && req.method==='GET')return res.writeHead(303,{'Set-Cookie':cookie+'; HttpOnly; SameSite=Lax; Path=/; Max-Age=28800',Location:'/remote#connect-auto'}).end();
+ if(req.method==='GET' && entries.get(req.headers.host)===req.url)return res.writeHead(303,{'Set-Cookie':cookie+'; HttpOnly; SameSite=Lax; Path=/; Max-Age=28800',Location:'/remote#connect-auto'}).end();
  if(transfer && req.url.startsWith('/wifi/'))return transfer(req,res);
  if(!authorized(req))return res.writeHead(403).end('请扫描设备二维码');
+ const origin='http://'+req.headers.host;
  const path=req.url.split('?')[0];
  if(canWake && path==='/api/desktop/wake'){
   if(req.method!=='POST'||req.headers.origin!==origin)return res.writeHead(403).end();
@@ -197,7 +202,7 @@ const server=createServer(async(req,res)=>{
  if(Object.hasOwn(routes,path)&&(req.method==='GET'||path==='/api/network/status'))return res.writeHead(200,{'Content-Type':'application/json'}).end(JSON.stringify(routes[path]));
  res.writeHead(403).end('当前固件暂不支持该操作');
 });
-const sockets=new WebSocketServer({server,path:'/ws/state',verifyClient:({origin:o,req})=>o===origin&&authorized(req)});
+const sockets=new WebSocketServer({server,path:'/ws/state',verifyClient:({origin,req})=>authorized(req)&&origin==='http://'+req.headers.host});
 sockets.on('connection',client=>{
  client.send(JSON.stringify(routes['/api/state']));
  if(!direct)return;
@@ -221,8 +226,8 @@ function broadcast(){
 }
 setInterval(()=>{if(!busy&&!task)task=call(null).then(d=>{sync(d);broadcast()}).catch(()=>process.exit(1)).finally(()=>task=null)},12000);
 server.listen(Number(port),lan,async()=>{
- if(direct)await writeFile("entry.txt",origin+entry,{mode:0o600});
- await (await import("qrcode")).default.toFile(`raytone-${box}.png`,origin+entry,{width:440,margin:4});
+ if(direct)await writeFile("entry.txt",ipOrigin+entry,{mode:0o600});
+ await (await import("qrcode")).default.toFile(`raytone-${box}.png`,ipOrigin+entry,{width:440,margin:4});
  console.log(first.device,first.ssid,first.instances.map(i=>i.id),routes['/api/state'].scenes.map(s=>[s.id,s.running]));
 });
 if(canWake){

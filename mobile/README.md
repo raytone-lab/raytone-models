@@ -4,11 +4,17 @@
 
 1. 使用盒子图形登录用户，在可写目录安装本分支，保证 Python 3、Node 22+、qs、raytone-models、nmcli 可用。在 mobile 内执行 `npm ci --ignore-scripts`。
 2. 在图形用户的 systemd 会话中，确保图形环境变量已导入、旧 H5 监听已停止。在仓库根目录执行 `RAYTONE_MODELS_APP="$PWD/app" bash mobile/install-session.sh wlo1`（以实际网卡名替换 wlo1）。需要 Hyprland、graphical-session.target 和 /usr/bin/raytone-models-app。只启用 raytone-mobile-gateway.service，raytone-mobile-desktop.service 不随会话启动。
-3. 手机扫描 mobile/raytone-*.png。网络检查通过后，已授权的同源请求唤起或聚焦应用。设备设置不需要应用已启动。当前限 192.168.x.x，切换 IP 后服务重新绑定，需更换二维码。浏览器授权 8 小时，服务重启需重新扫码。停止服务、移走 entry.txt 后重启可轮换入口。
+3. 手机扫描 mobile/raytone-*.png。已授权的同源请求唤起或聚焦应用。设备设置不需要应用已启动。支持 192.168/16、10/8 和 172.16/12 私网。IP 变化后网关重新绑定，IP 二维码需更新。浏览器授权 8 小时，服务重启需重新扫码。停止服务、移走 entry.txt 后重启可轮换 IP 入口。
 4. 验收：切到模型并改变布局；对话输入非敏感草稿，核对大屏；选择已就绪模型，发送一次短请求；返回配方。空闲设备再测试五个场景启停，不自动停止单独运行的实例。视频仅在当前会话读取 ~/Videos/Raytone 下的 MP4，不提供任意路径下载。
 5. 回退：执行 `systemctl --user disable --now raytone-mobile-gateway.service`、退出本分支桌面，取消 RAYTONE_MODELS_APP 后启动原 raytone-models-app。不会自动停止模型。
 
 发布前需要正式 HTTPS、按设备撤销授权、网络切换后的地址发现。直连使用相同桌面用户，未提供多租户隔离。当前版本支持[视频播放位置同步](../docs/SYNC-PROTOCOL.md)，原生模式下删除、编辑仍由桌面管理。对话由桌面原生归档和推理，不能同时启用旧预览共享服务。
+
+## 固定设备二维码（可选）
+
+确认盒子有唯一主机名，Avahi 正在发布该主机名，手机可解析 `<主机名>.local`。以网关用户在 mobile 目录执行 `umask 077; node dev/device-entry.mjs 4197 > ~/Raytone-H5.png`，首次生成后重启 `systemctl --user restart raytone-mobile-gateway`。重新导出不会更换配对入口。端口、主机名和用户状态目录保持不变，DHCP 换址后仍可扫同一码。仅限同一可信局域网，热点必须允许设备互访和 mDNS；不支持时使用当前 IP 码。
+
+固定码可控制盒子，不可公开印刷或提交。它与 IP 码独立；需撤销时停止网关，移走 `${XDG_STATE_HOME:-$HOME/.local/state}/raytone-mobile/device-4197.key`，重新生成并启动网关。不要将此文件复制到其他设备。
 
 ## 快速启动详情
 
