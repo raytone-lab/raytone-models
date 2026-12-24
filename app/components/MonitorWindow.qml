@@ -19,10 +19,17 @@ PanelWindow {
     exclusiveZone: 0
     focusable: false
     WlrLayershell.namespace: "raytone-monitor"
-    // The transparent layer covers the output. Confine input and blur to the
-    // exact same rounded footprint, including while dragging and resizing.
-    mask: Region { id: footprint; item: widget; radius: widget.radius }
-    BackgroundEffect.blurRegion: footprint
+    mask: Region { item: widget; radius: widget.radius }
+    Item {
+        id: blurBounds
+        readonly property int inset: 2
+        anchors.fill: widget
+        anchors.margins: inset
+    }
+    BackgroundEffect.blurRegion: Region {
+        item: blurBounds
+        radius: Math.max(0, widget.radius - blurBounds.inset)
+    }
 
     Settings {
         id: prefs
