@@ -2,6 +2,17 @@ import test from 'node:test';
 import assert from 'node:assert/strict';
 import {PassThrough} from 'node:stream';
 import {boxBridge,desktopSignature} from '../dev/box-bridge.mjs';
+import {desktopWake} from '../dev/wake.mjs';
+
+test('concurrent wake requests activate only the desktop accepting the probe',async()=>{
+ const requests=[];
+ const wake=desktopWake(async activate=>{
+  requests.push(activate);
+  return true;
+ });
+ await Promise.all([wake(),wake()]);
+ assert.deepEqual(requests,[true]);
+});
 
 function fixture(context,direct){
  const workers=[];

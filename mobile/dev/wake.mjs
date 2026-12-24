@@ -8,18 +8,13 @@ const run=(cmd,args)=>promisify(execFile)(cmd,args,{timeout:3500});
 export function desktopWake(probe){
   let pending;
   async function launch(){
-    if(!await probe()){
+    if(!await probe(true)){
       await run('systemctl',['--user','start','raytone-mobile-desktop.service']);
       const end=Date.now()+16000;
-      while(!await probe()){
+      while(!await probe(true)){
         if(Date.now()>end)throw Error('desktop timeout');
         await delay(500);
       }
-    }
-    const selector='class:^raytone-models$';
-    if(process.env.HYPRLAND_INSTANCE_SIGNATURE){
-      await run('hyprctl',['dispatch',`hl.dsp.focus({ window = "${selector}" })`])
-        .catch(()=>run('hyprctl',['dispatch','focuswindow',selector]));
     }
   }
   return ()=>pending??=launch().finally(()=>{pending=null});

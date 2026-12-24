@@ -7,10 +7,24 @@ import "."
 // Raytone Models, a Quickshell application: `raytone-models-app` runs `qs -p` on this directory.
 ShellRoot {
     Backend { id: backend }
+    Process {
+        id: focusDesktop
+        readonly property string selector: "pid:" + Quickshell.processId
+        command: ["hyprctl", "dispatch", 'hl.dsp.focus({ window = "' + selector + '" })']
+        onExited: function(code) {
+            if (code !== 0 && !mainView.Window.active)
+                Quickshell.execDetached(["hyprctl", "dispatch", "focuswindow", selector])
+        }
+    }
     IpcHandler {
         target: "mobile"
         function dispatch(payload: string): string {
-            return JSON.stringify(mainView.mobileRequest(JSON.parse(payload)))
+            const request = JSON.parse(payload)
+            const result = mainView.mobileRequest(request)
+            const interactive = request.activate === true || ["page", "layout", "chat", "scene"].includes(request.op)
+            if (interactive && !mainView.Window.active && !focusDesktop.running && Quickshell.env("HYPRLAND_INSTANCE_SIGNATURE"))
+                focusDesktop.running = true
+            return JSON.stringify(result)
         }
     }
     FloatingWindow {

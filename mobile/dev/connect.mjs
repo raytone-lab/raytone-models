@@ -81,8 +81,8 @@ async function desktop(command){
  return d;
 }
 sync(first);
-async function probe(){
- try{await desktop({op:'state'});return true}
+async function probe(activate=false){
+ try{await desktop({op:'state',activate});return true}
  catch{
   desktopData={desktopLinked:false,chatCommands:false,chat:null,sceneControls:false,sceneLoad:null,desktopPage:null};
   Object.assign(routes['/api/state'],desktopData);
