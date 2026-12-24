@@ -2,6 +2,7 @@ import {resolvePlans} from './v3.mjs';
 
 const bindings={chat:'minicpm5-2b',qwen4:'qwen4-35b-a3b',reason:'inkling2-mini',code:'qwen38-27b-coder',embedding:'embeddinggemma-2',tts:'qwen3-tts',image:'z-image-turbo',music:'yue2-3b',video:'pi-h3'};
 const titles={chat:'轻量问答',qwen4:'通用问答',reason:'深度分析',code:'代码助手',embedding:'语义检索',tts:'中文朗读',image:'图像创作',music:'音乐创作',video:'视频生成'};
+const sceneNames={all:'通用模式',daily:'日常工作',code:'编程助手',media:'图像与视频',kb:'知识库'};
 export function mapBox(d,host){
  const routes={};
  const running=new Set(d.instances.filter(i=>i.ready).flatMap(i=>[i.repo,i.model,i.served_name]).filter(Boolean));
@@ -19,6 +20,7 @@ export function mapBox(d,host){
    const group=d.nativeScenes.find(g=>g.id===plan.id);
    const parts=group?.parts || [];
    plan.native=true;
+   plan.name=sceneNames[plan.id] || plan.name;
    plan.parts=parts;
    plan.profileId=group ? 'scene:'+plan.id : null;
    plan.available=!!parts.length && !group.missing?.length;

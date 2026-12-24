@@ -76,7 +76,7 @@ async function desktop(command){
   const snapshot=await settling;
   sync(snapshot);
  }
- desktopData={desktopLinked:true,chatCommands:true,chat:d.chat,listMode:d.listMode,desktopPage:d.page,sceneControls:Object.hasOwn(d,'sceneLoad'),sceneLoad:d.sceneLoad};
+ desktopData={desktopLinked:true,chatCommands:true,chat:d.chat,listMode:d.listMode,desktopPage:d.page,scenePreview:d.scenePreview,sceneControls:Object.hasOwn(d,'sceneLoad'),sceneLoad:d.sceneLoad};
  Object.assign(routes['/api/state'],desktopData);
  return d;
 }

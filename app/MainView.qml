@@ -43,7 +43,12 @@ Rectangle {
             current = 4
             if (["new", "mode", "select", "send"].includes(request.command.op)) Qt.callLater(chatPage.focusComposer)
         } else if (request.op === "page") {
-            if (request.page === "recipes") openRecipes()
+            if (request.page === "recipes") {
+                if (request.scenePreview !== undefined && !backend.sceneProfiles.some(item => item.id === request.scenePreview))
+                    return {error:"配方不可用"}
+                openRecipes()
+                if (request.scenePreview) recipesView.item.inspect(request.scenePreview)
+            }
             else if (request.page === "models") current = 1
             else if (request.page === "chat") {
                 current = 4
@@ -59,10 +64,12 @@ Rectangle {
                     || (request.stop ? !plan.registered : plan.missing?.length || backend.instances.length))
                 return {error:"配方或运行状态已变化，请刷新"}
             openRecipes()
+            recipesView.item.selectedId = ""
             backend.requestProfile(plan.id, request.stop)
         }
         return {
             page: ["recipes","models","discover","running","chat","agents","engines"][current],
+            scenePreview: recipesView.showCatalog ? null : recipesView.item?.selection?.id || null,
             sceneLoad: backend.pendingProfile ? {id:backend.pendingProfile.id, progress:backend.profileProgress,
                 elapsed:backend.elapsedSeconds, stop:sceneStopping, stopping:sceneStopping} : null,
             listMode: mobileModels.listMode,

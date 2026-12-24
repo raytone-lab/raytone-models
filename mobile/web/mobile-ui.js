@@ -1,6 +1,6 @@
 import { uniqueBudget } from './v3.js';
 import { owner } from './account.js';
-import { $, el, notice, handle } from './common.js';
+import { $, api, el, notice, handle } from './common.js';
 
 const icons = {
   resolution:'M5 5H19Q22 5 22 8V16Q22 19 19 19H5Q2 19 2 16V8Q2 5 5 5Z',
@@ -171,6 +171,54 @@ export function startSwitch(name){
   timeout=setTimeout(()=>{endSwitch();notice('等待设备超时，请刷新确认模型状态。')},120000);
 }
 export function endSwitch(){clearInterval(elapsedTimer);clearTimeout(timeout);$('switching').close()}
+let inspectedId, previewRequest, previewSource;
+function showProfile(plan,reveal=false){
+  const parts=$('scene-parts');
+  for(const tile of $('scene-list').children){
+    tile.querySelector('.scene-inspect').setAttribute('aria-pressed',String(tile.dataset.group===plan?.id));
+  }
+  parts.hidden=!plan;
+  if(!plan)return;
+  const signature=JSON.stringify([plan.id,plan.name,plan.peak,plan.disk,plan.members]);
+  if(parts.dataset.rows!==signature){
+    parts.dataset.rows=signature;
+    const heading=el('div',undefined,'parts-heading');
+    heading.append(sceneIcon(plan.id,plan.symbol),el('b',plan.name),el('small',plan.members.length+' 个模型'),
+      el('strong',plan.peak.toFixed(plan.native?1:2)+(plan.native?' GiB':' G')));
+    const rows=plan.members.map(member=>{
+      const row=el('div',undefined,'parts-row');
+      const model=el('div');
+      model.append(el('b',member.title),el('small',member.engine || '—'));
+      const meter=el('span',undefined,'parts-meter');
+      meter.style.setProperty('--share',Math.min(100,100*member.gib/Math.max(1,plan.peak))+'%');
+      row.append(model,meter,el('span',member.gib.toFixed(1)+' GiB'));
+      return row;
+    });
+    parts.replaceChildren(heading,...rows);
+    if(!rows.length)parts.append(el('small','盒子暂未提供此场景的模型信息'));
+    if(!plan.native)parts.append(el('small',`磁盘（含引擎）${plan.disk.toFixed(2)} G · 去重 ${uniqueBudget.count} 款，内存 ${uniqueBudget.memory.toFixed(2)} G，磁盘 ${uniqueBudget.disk.toFixed(2)} G`));
+    if(!matchMedia('(prefers-reduced-motion: reduce)').matches){
+      for(const animation of parts.getAnimations())animation.cancel();
+      parts.animate([{opacity:.24,transform:'translateY(12px)'},{opacity:1,transform:'none'}],{duration:340,easing:'cubic-bezier(.2,.75,.25,1)'});
+    }
+  }
+  if(reveal){
+    const bounds=parts.getBoundingClientRect();
+    const offset=bounds.top+Math.min(bounds.height,160)-document.querySelector('nav').getBoundingClientRect().top+12;
+    if(offset>0)window.scrollBy({top:offset,behavior:matchMedia('(prefers-reduced-motion: reduce)').matches?'instant':'smooth'});
+  }
+}
+async function inspectProfile(id){
+  const {plans,linked}=previewSource;
+  inspectedId=id;
+  showProfile(plans.find(plan=>plan.id===id),true);
+  if(!linked)return;
+  const request=(previewRequest || Promise.resolve()).catch(()=>{}).then(()=>{
+    if(id===inspectedId)return api('/api/desktop',{op:'page',page:'recipes',scenePreview:id});
+  });
+  previewRequest=request;
+  try{await request}finally{if(previewRequest===request)previewRequest=null}
+}
 export function updateMobile(state,posting,toggle,desktop){
   if($('switching').open){
     $('switching').querySelector('p').textContent=state.phase || '正在切换…';
@@ -178,23 +226,33 @@ export function updateMobile(state,posting,toggle,desktop){
   }
   const plans=state.plansV3;
   const active=plans.find(p=>state.offlinePreview?p.id===(desktop===undefined?previewId:desktop?.active):p.profileId && p.profileId===state.profile);
+  previewSource={plans,linked:state.desktopLinked && Object.hasOwn(state,'scenePreview')};
+  if(previewSource.linked && !previewRequest)inspectedId=state.scenePreview;
   const key=plans.map(p=>p.id).join();
   if(signature!==key){
     signature=key;
     $('scene-list').replaceChildren(...plans.map(p=>{
-      const tile=el('button');
+      const tile=el('div',undefined,'scene-tile');
       tile.dataset.group=p.id;
-      tile.setAttribute('role','switch');
+      const inspect=el('button',undefined,'scene-inspect');
+      inspect.setAttribute('aria-controls','scene-parts');
+      inspect.onclick=handle(()=>inspectProfile(p.id));
+      const control=el('button',undefined,'scene-toggle');
+      control.setAttribute('role','switch');
+      control.setAttribute('aria-label',p.name);
+      control.append(el('i',undefined,'toggle-track'));
+      control.onclick=handle(()=>toggle(p.id));
       const foot=el('span',undefined,'scene-foot');
-      foot.append(sceneIcon(p.id,p.symbol),el('i',undefined,'toggle-track'));
-      tile.append(el('b',p.name),foot);
-      tile.onclick=handle(()=>toggle(p.id));
+      foot.append(sceneIcon(p.id,p.symbol));
+      inspect.append(el('b',p.name),foot);
+      tile.append(inspect,control);
       return tile;
     }));
   }
   for(const tile of $('scene-list').children){
-    tile.setAttribute('aria-checked',String(!state.sceneLoad && tile.dataset.group===active?.id));
-    tile.disabled=posting || state.busy || !owner() || desktop===null || !!desktop?.pending;
+    const control=tile.querySelector('.scene-toggle');
+    control.setAttribute('aria-checked',String(!state.sceneLoad && tile.dataset.group===active?.id));
+    control.disabled=posting || state.busy || !owner() || desktop===null || !!desktop?.pending;
   }
   const title=$('profile-name');
   if(!pending)title.replaceChildren(active?sceneIcon(active.id,active.symbol):'',active?.name || '未启用场景');
@@ -218,26 +276,8 @@ export function updateMobile(state,posting,toggle,desktop){
   if(pending){
     $('activity').textContent=pending.plan.members.length+' 个模型';
     $('memory').textContent=pending.plan.peak.toFixed(2)+' GiB';
-    $('scene-parts').hidden=true;
-    return;
   }
-  const parts=$('scene-parts');
-  parts.hidden=!active;
-  if(!active)return;
-  const rows=active.members.map(m=>m.title);
-  const rowKey=JSON.stringify([rows,active.peak,active.disk]);
-  if(parts.dataset.rows!==rowKey){
-    parts.dataset.rows=rowKey;
-    if(active.native){
-      parts.replaceChildren(el('b','当前模型组合'),el('span',rows.length+' 款'),el('span','规划 '+active.peak.toFixed(2)+' GiB'),el('div',rows.join('、'),'plan-members'));
-      return;
-    }
-    const budget=(title,memory,disk)=>[el('b',title),el('span',memory.toFixed(2)+' G'),el('span',disk.toFixed(2)+' G')];
-    parts.replaceChildren(el('b','标准模型组合'),el('span','内存合计'),el('span','磁盘（含引擎）'),
-      ...budget(active.name,active.peak,active.disk),
-      el('div',rows.join('、'),'plan-members'),
-      ...budget(`去重 ${uniqueBudget.count} 款`,uniqueBudget.memory,uniqueBudget.disk));
-  }
+  showProfile(plans.find(plan=>plan.id===inspectedId) || pending?.plan || active);
 }
 let previewId='daily';
 const previewRuns=new Set(['q4ple']);

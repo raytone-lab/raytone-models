@@ -543,14 +543,27 @@ ColumnLayout {
                         Accessible.name: text + " · " + I18n.tr("Details")
                         Accessible.selected: inspecting
                         onClicked: page.inspect(modelData.id)
+                        scale: down ? 0.983 : 1
+                        Behavior on scale { NumberAnimation { duration: 155; easing.type: Easing.OutCubic } }
                         background: GlassPanel {
                             elevated: tile.hovered || tile.inspecting || tile.pending
-                            border.color: tile.visualFocus ? Theme.focus : tile.inspecting ? Theme.muted : Theme.glassEdge
-                            Behavior on border.color { ColorAnimation { duration: Theme.feedbackDuration } }
+                            color: tile.inspecting ? (Theme.dark ? "#41444e" : "#e2e8f2") : elevated ? Theme.glassRaised : Theme.glass
+                            border.color: tile.visualFocus ? Theme.focus : "transparent"
+                            Image {
+                                source: "../icons/chevron.svg"
+                                anchors.right: parent.right
+                                anchors.top: parent.top
+                                anchors.margins: 16
+                                opacity: tile.inspecting ? 1 : 0
+                                rotation: tile.inspecting ? 0 : -90
+                                Behavior on opacity { NumberAnimation { duration: 180 } }
+                                Behavior on rotation { NumberAnimation { duration: 260; easing.type: Easing.OutCubic } }
+                            }
                         }
                         contentItem: ColumnLayout {
                             LabelText {
                                 Layout.fillWidth: true
+                                Layout.rightMargin: 18
                                 text: tile.text
                                 font.pixelSize: 16
                                 font.weight: Font.DemiBold
@@ -621,33 +634,42 @@ ColumnLayout {
                 objectName: "sceneDetails"
                 Layout.fillWidth: true
                 visible: !!page.selection
-                padding: 20
-                spacing: 10
+                padding: 22
+                spacing: 6
                 readonly property string sceneId: page.selection?.id || ""
-                onSceneIdChanged: if (sceneId) fade.restart()
-                NumberAnimation {
-                    id: fade
-                    target: details
-                    property: "opacity"
-                    from: 0.72
-                    to: 1
-                    duration: 180
-                    easing.type: Easing.OutCubic
+                onSceneIdChanged: if (sceneId) entrance.restart()
+                transform: Translate { id: rise }
+                ParallelAnimation {
+                    id: entrance
+                    NumberAnimation { target: rise; property: "y"; from: 12; to: 0; duration: 340; easing.type: Easing.OutCubic }
+                    NumberAnimation { target: details; property: "opacity"; from: 0.24; to: 1; duration: 260; easing.type: Easing.OutCubic }
                 }
                 RowLayout {
                     Layout.fillWidth: true
-                    Layout.bottomMargin: 4
+                    Layout.bottomMargin: 10
+                    spacing: 10
+                    SceneIcon {
+                        sceneIndex: Math.max(0, page.backend.sceneProfiles.findIndex(entry => entry.id === details.sceneId))
+                        scale: 0.84
+                    }
                     LabelText {
                         Layout.fillWidth: true
-                        font.pixelSize: 17
+                        font.pixelSize: 19
                         font.weight: Font.DemiBold
-                        text: I18n.tr(page.selection?.title || "") + "  ·  " + I18n.tr("Details")
+                        text: I18n.tr(page.selection?.title || "")
                     }
                     LabelText {
                         visible: !page.preview
                         color: Theme.muted
+                        font.pixelSize: 13
                         text: I18n.tr(page.selection?.parts.length === 1 ? "%1 model" : "%1 models", page.selection?.parts.length || 0)
-                            + "   ·   " + page.selectedMemory.toFixed(1) + " GiB"
+                    }
+                    LabelText {
+                        visible: !page.preview
+                        font.pixelSize: 18
+                        font.weight: Font.DemiBold
+                        font.features: ({"tnum":1})
+                        text: page.selectedMemory.toFixed(1) + " GiB"
                     }
                 }
                 LabelText {
@@ -674,12 +696,40 @@ ColumnLayout {
                         required property int index
                         required property var modelData
                         Layout.fillWidth: true
-                        Layout.preferredHeight: 30
+                        Layout.preferredHeight: index ? 36 : 26
                         spacing: 12
-                        LabelText { Layout.fillWidth: true; text: line.modelData[0]; font.weight: line.index ? Font.Medium : Font.DemiBold }
-                        LabelText { Layout.preferredWidth: body.width * 0.22; text: line.modelData[2]; color: Theme.muted }
                         LabelText {
-                            Layout.preferredWidth: 112
+                            Layout.fillWidth: true
+                            text: line.modelData[0]
+                            color: line.index ? Theme.text : Theme.muted
+                            font.pixelSize: line.index ? 15 : 13
+                            font.weight: Font.Medium
+                        }
+                        LabelText {
+                            Layout.preferredWidth: details.width * 0.24
+                            text: line.modelData[2]
+                            font.pixelSize: line.index ? 14 : 13
+                            color: Theme.muted
+                        }
+                        Rectangle {
+                            visible: details.width >= 680
+                            Layout.preferredWidth: Math.min(180, details.width * 0.16)
+                            implicitHeight: 5
+                            radius: 3
+                            opacity: line.index ? 1 : 0
+                            color: Theme.glassTrack
+                            Rectangle {
+                                height: parent.height
+                                radius: parent.radius
+                                width: line.index ? parent.width * line.modelData[3] / Math.max(1, page.selectedMemory) : 0
+                                color: Theme.dark ? "#9baac3" : "#7185a1"
+                            }
+                        }
+                        LabelText {
+                            Layout.preferredWidth: 106
+                            font.features: ({"tnum":1})
+                            font.pixelSize: line.index ? 14 : 13
+                            font.weight: Font.Medium
                             horizontalAlignment: Text.AlignRight
                             text: line.index ? line.modelData[3].toFixed(1) + " GiB" : line.modelData[3]
                             color: line.index ? Theme.text : Theme.muted

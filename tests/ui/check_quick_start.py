@@ -35,7 +35,11 @@ def check(view):
     for scene in ('daily', 'code', 'media', 'kb', 'all'):
         click(find('scene-' + scene))
         assert find('sceneDetails').property('sceneId') == scene
+        assert main.mobileRequest({'op': 'state'}).toVariant()['scenePreview'] == scene
         assert state() is None and switch.property('checked')
+    reply = main.mobileRequest({'op': 'page', 'page': 'recipes', 'scenePreview': 'daily'}).toVariant()
+    assert reply['scenePreview'] == 'daily' and find('sceneDetails').property('sceneId') == 'daily'
+    assert state() is None and switch.property('checked')
     click(switch)
     load = state()
     assert load['id'] == 'all' and load['stop'] and load['stopping']
