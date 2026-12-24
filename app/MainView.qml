@@ -255,6 +255,10 @@ Rectangle {
                         }
                     }
                 }
+                PhonePairing {
+                    compact: view.compact
+                    onPaired: view.backend.notice = ["Phone connected"]
+                }
                 WorkspaceMeter {
                     id: workspaceMeter
                     deviceName: view.backend.stats?.device_name || ""

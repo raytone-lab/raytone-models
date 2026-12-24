@@ -1,6 +1,7 @@
 import {begin,handoff,validNetwork} from './handoff.mjs';
 import {desktopWake} from './wake.mjs';
 import {deviceEntry} from './device-entry.mjs';
+import {pairingPanel} from './pairing-panel.mjs';
 import {networkInterfaces} from 'node:os';
 import {bluetooth} from './bluetooth.mjs';
 import {promisify} from 'node:util';
@@ -34,6 +35,7 @@ const key=()=>randomBytes(24).toString('base64url');
 const saved=direct?await readFile('entry.txt','utf8').catch(()=>null):null;
 const entry=saved?.startsWith(ipOrigin+'/join/')?new URL(saved).pathname:'/join/'+key(),cookie=`rt${port}=${key()}`;
 const device=canWake ? await deviceEntry(port) : null;
+let panel;
 const entries=new Map([[host,entry]]);
 if(device)entries.set(device.host,device.path);
 const authorized=req=>entries.has(req.headers.host) && req.headers.cookie?.split('; ').includes(cookie);
@@ -107,7 +109,10 @@ setInterval(async()=>{
 },direct?350:900);
 const server=createServer(async(req,res)=>{
  res.setHeader('Cache-Control','no-store');res.setHeader('Referrer-Policy','no-referrer');res.setHeader('X-Frame-Options','DENY');
- if(req.method==='GET' && entries.get(req.headers.host)===req.url)return res.writeHead(303,{'Set-Cookie':cookie+'; HttpOnly; SameSite=Lax; Path=/; Max-Age=28800',Location:'/remote#connect-auto'}).end();
+ if(req.method==='GET' && entries.get(req.headers.host)===req.url){
+  panel?.joined(req.socket.remoteAddress);
+  return res.writeHead(303,{'Set-Cookie':cookie+'; HttpOnly; SameSite=Lax; Path=/; Max-Age=28800',Location:'/remote#connect-auto'}).end();
+ }
  if(transfer && req.url.startsWith('/wifi/'))return transfer(req,res);
  if(!authorized(req))return res.writeHead(403).end('请扫描设备二维码');
  const origin='http://'+req.headers.host;
@@ -203,7 +208,8 @@ const server=createServer(async(req,res)=>{
  res.writeHead(403).end('当前固件暂不支持该操作');
 });
 const sockets=new WebSocketServer({server,path:'/ws/state',verifyClient:({origin,req})=>authorized(req)&&origin==='http://'+req.headers.host});
-sockets.on('connection',client=>{
+sockets.on('connection',(client,req)=>{
+ panel?.connected(req.socket.remoteAddress,client);
  client.send(JSON.stringify(routes['/api/state']));
  if(!direct)return;
  let alive=true;
@@ -225,9 +231,15 @@ function broadcast(){
  for(const client of sockets.clients)if(client.readyState===1)client.send(data);
 }
 setInterval(()=>{if(!busy&&!task)task=call(null).then(d=>{sync(d);broadcast()}).catch(()=>process.exit(1)).finally(()=>task=null)},12000);
+const qr=(await import('qrcode')).default;
+if(canWake && process.env.XDG_RUNTIME_DIR){
+ const online=()=>server.listening && Object.values(networkInterfaces()).flat().some(info=>info.address===lan);
+ try{panel=await pairingPanel(process.env.XDG_RUNTIME_DIR,port,device,ipOrigin+entry,qr,online)}
+ catch(error){console.warn('Desktop pairing panel unavailable:',error.code)}
+}
 server.listen(Number(port),lan,async()=>{
  if(direct)await writeFile("entry.txt",ipOrigin+entry,{mode:0o600});
- await (await import("qrcode")).default.toFile(`raytone-${box}.png`,ipOrigin+entry,{width:440,margin:4});
+ await qr.toFile(`raytone-${box}.png`,ipOrigin+entry,{width:440,margin:4});
  console.log(first.device,first.ssid,first.instances.map(i=>i.id),routes['/api/state'].scenes.map(s=>[s.id,s.running]));
 });
 if(canWake){
