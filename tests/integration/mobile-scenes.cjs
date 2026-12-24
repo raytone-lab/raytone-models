@@ -45,6 +45,11 @@ test('Quick start mirrors shutdown without a percentage or timer', async context
   socket.send(JSON.stringify({...state,scenePreview:'media'}));
   await page.locator('#scene-parts .parts-row').nth(1).waitFor();
   assert.match(await page.locator('#scene-parts').innerText(),/pi-h3/);
+  const meters=page.locator('#scene-parts .parts-meter');
+  assert.equal(await meters.first().getAttribute('aria-label'),'占预计内存 27.0%');
+  assert.equal(await meters.last().getAttribute('aria-label'),'占预计内存 73.0%');
+  const colors=await meters.evaluateAll(items=>items.map(item=>getComputedStyle(item,'::before').backgroundImage));
+  assert.notEqual(colors[0],colors[1]);
   assert.equal(commands.some(command=>command.op==='scene'),false);
   const send = sceneLoad => socket.send(JSON.stringify({...state, sceneLoad}));
   const load = {id:'all', elapsed:21, progress:0.875};

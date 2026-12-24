@@ -172,6 +172,11 @@ export function startSwitch(name){
 }
 export function endSwitch(){clearInterval(elapsedTimer);clearTimeout(timeout);$('switching').close()}
 let inspectedId, previewRequest, previewSource;
+const memoryTones={
+  chat:'#789cf5',coder:'#789cf5',vision:'#789cf5',image:'#a68be8',video:'#ef997b',
+  asr:'#58bfa8',tts:'#65b9d8',ocr:'#ddb568',embedding:'#8889da',rerank:'#8889da',music:'#d989a9',
+};
+const previewRoles={'文本':'chat','编程':'coder','生图':'image','视频':'video','语音识别':'asr','语音合成':'tts','OCR':'ocr','嵌入':'embedding','重排':'rerank','音乐':'music'};
 function showProfile(plan,reveal=false){
   const parts=$('scene-parts');
   for(const tile of $('scene-list').children){
@@ -185,12 +190,19 @@ function showProfile(plan,reveal=false){
     const heading=el('div',undefined,'parts-heading');
     heading.append(sceneIcon(plan.id,plan.symbol),el('b',plan.name),el('small',plan.members.length+' 个模型'),
       el('strong',plan.peak.toFixed(plan.native?1:2)+(plan.native?' GiB':' G')));
-    const rows=plan.members.map(member=>{
+    const rows=plan.members.map((member,index)=>{
       const row=el('div',undefined,'parts-row');
       const model=el('div');
       model.append(el('b',member.title),el('small',member.engine || '—'));
       const meter=el('span',undefined,'parts-meter');
-      meter.style.setProperty('--share',Math.min(100,100*member.gib/Math.max(1,plan.peak))+'%');
+      const share=plan.peak>0?Math.min(100,100*member.gib/plan.peak):0;
+      const role=previewRoles[member.type] || member.type;
+      meter.style.setProperty('--tone',memoryTones[role] || '#8799b5');
+      meter.style.setProperty('--share',share+'%');
+      meter.style.setProperty('--delay',index*32+'ms');
+      meter.setAttribute('role','img');
+      meter.setAttribute('aria-label',`占预计内存 ${share.toFixed(1)}%`);
+      row.title=meter.getAttribute('aria-label');
       row.append(model,meter,el('span',member.gib.toFixed(1)+' GiB'));
       return row;
     });

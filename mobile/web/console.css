@@ -362,9 +362,13 @@ body:has(#connect-panel:not([hidden])) main{padding-block:0}
 #scene-parts .parts-row{min-height:54px}
 #scene-parts .parts-row b{font-weight:550}
 #scene-parts small{display:block;font-size:12px;color:var(--muted)}
-#scene-parts .parts-meter{width:18%;height:4px;border-radius:3px;background:linear-gradient(to right,#8799b5 var(--share),var(--wash) var(--share))}
+#scene-parts .parts-meter{width:23%;height:6px;border-radius:3px;background:#e0e5ec;--ink-tone:color-mix(in srgb,var(--tone) 81%,black)}
+.dark #scene-parts .parts-meter{background:#13151a;--ink-tone:var(--tone)}
+#scene-parts .parts-meter::before{content:'';display:block;width:var(--share);height:100%;border-radius:inherit;background:var(--tone);background:linear-gradient(#fff3,transparent 48%),linear-gradient(90deg,color-mix(in srgb,var(--ink-tone) 89%,black),color-mix(in srgb,var(--ink-tone) 87%,white))}
+@keyframes sceneMemoryFill{from{width:0}to{width:var(--share)}}
+@media(prefers-reduced-motion:no-preference){#scene-parts .parts-meter::before{animation:sceneMemoryFill 460ms cubic-bezier(.33,1,.67,1) var(--delay) both}}
 #scene-parts .parts-row span:last-child{text-align:right;min-width:66px;font-size:13px;font-weight:500}
-@media(max-width:350px){#scene-parts .parts-meter,#scene-parts .parts-heading svg{display:none}}
+@media(max-width:350px){#scene-parts .parts-meter{width:17%}#scene-parts .parts-heading svg{display:none}}
 #catalog-body .model-card>summary{display:block;padding:15px 0}
 #catalog-body .model-card>summary:after{display:none}
 #catalog-body .library-metrics,#catalog-body .library-buttons{display:flex;gap:9px;margin-top:13px}

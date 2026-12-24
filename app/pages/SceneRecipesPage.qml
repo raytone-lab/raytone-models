@@ -637,12 +637,18 @@ ColumnLayout {
                 padding: 22
                 spacing: 6
                 readonly property string sceneId: page.selection?.id || ""
+                readonly property var tones: ({
+                    chat: "#789cf5", coder: "#789cf5", vision: "#789cf5", image: "#a68be8", video: "#ef997b",
+                    asr: "#58bfa8", tts: "#65b9d8", ocr: "#ddb568", embedding: "#8889da", rerank: "#8889da", music: "#d989a9"
+                })
+                property real meterTime: 700
                 onSceneIdChanged: if (sceneId) entrance.restart()
                 transform: Translate { id: rise }
                 ParallelAnimation {
                     id: entrance
                     NumberAnimation { target: rise; property: "y"; from: 12; to: 0; duration: 340; easing.type: Easing.OutCubic }
                     NumberAnimation { target: details; property: "opacity"; from: 0.24; to: 1; duration: 260; easing.type: Easing.OutCubic }
+                    NumberAnimation { target: details; property: "meterTime"; from: 0; to: 700; duration: 700 }
                 }
                 RowLayout {
                     Layout.fillWidth: true
@@ -698,6 +704,8 @@ ColumnLayout {
                         Layout.fillWidth: true
                         Layout.preferredHeight: index ? 36 : 26
                         spacing: 12
+                        readonly property real share: index && page.selectedMemory > 0 ? Math.min(1, modelData[3] / page.selectedMemory) : 0
+                        HoverHandler { id: rowHover }
                         LabelText {
                             Layout.fillWidth: true
                             text: line.modelData[0]
@@ -711,18 +719,45 @@ ColumnLayout {
                             font.pixelSize: line.index ? 14 : 13
                             color: Theme.muted
                         }
+                        LabelText {
+                            visible: meter.visible
+                            Layout.preferredWidth: 60
+                            horizontalAlignment: Text.AlignRight
+                            font.pixelSize: 13
+                            font.features: ({"tnum":1})
+                            color: Theme.muted
+                            text: (line.share * 100).toFixed(1) + "%"
+                            opacity: line.index && rowHover.hovered ? 1 : 0
+                            Behavior on opacity { NumberAnimation { duration: 150 } }
+                        }
                         Rectangle {
+                            id: meter
                             visible: details.width >= 680
-                            Layout.preferredWidth: Math.min(180, details.width * 0.16)
-                            implicitHeight: 5
+                            Layout.preferredWidth: Math.min(220, details.width * 0.17)
+                            implicitHeight: 6
                             radius: 3
                             opacity: line.index ? 1 : 0
-                            color: Theme.glassTrack
+                            color: Theme.dark ? "#1e2025" : "#e0e5ec"
+                            readonly property color tone: details.tones[line.modelData[1]] || "#8799b5"
+                            readonly property color ink: Theme.dark ? tone : Qt.darker(tone, 1.23)
+                            readonly property real phase: Math.max(0, Math.min(1, (details.meterTime - 32 * (line.index - 1)) / 460))
                             Rectangle {
                                 height: parent.height
                                 radius: parent.radius
-                                width: line.index ? parent.width * line.modelData[3] / Math.max(1, page.selectedMemory) : 0
-                                color: Theme.dark ? "#9baac3" : "#7185a1"
+                                width: meter.width * line.share * (1 - Math.pow(1 - meter.phase, 3))
+                                gradient: Gradient {
+                                    orientation: Gradient.Horizontal
+                                    GradientStop { position: 0; color: Qt.darker(meter.ink, 1.12) }
+                                    GradientStop { position: 1; color: Qt.tint(meter.ink, "#22ffffff") }
+                                }
+                                Rectangle {
+                                    anchors.fill: parent
+                                    radius: parent.radius
+                                    gradient: Gradient {
+                                        GradientStop { position: 0; color: "#33ffffff" }
+                                        GradientStop { position: 0.48; color: "transparent" }
+                                    }
+                                }
                             }
                         }
                         LabelText {
