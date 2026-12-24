@@ -740,9 +740,15 @@ function followMobilePage(){
   else if(page && joint(state))syncDesktop({op:'page',page}).catch(notice);
 }
 for(const tab of document.querySelectorAll('nav [data-view]')){
-  // Re-selecting the current tab does not fire hashchange.
-  tab.addEventListener('click',()=>{
-    if(tab.hash===location.hash && tab.dataset.view===view)followMobilePage();
+  tab.addEventListener('click',event=>{
+    if(event.defaultPrevented || event.button!==0 || event.metaKey || event.ctrlKey || event.shiftKey || event.altKey)return;
+    event.preventDefault();
+    if(!state || !$('setup').hidden)return;
+    if(tab.hash!==location.hash){
+      history.pushState(null,'',tab.hash);
+      route();
+    }
+    followMobilePage();
   });
 }
 async function toggleRecipe(id){
