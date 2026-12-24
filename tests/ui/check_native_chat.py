@@ -62,6 +62,14 @@ def check(view):
         assert field.property('text') == '你好😀'
         evaluate('input.clear()')
 
+    assert evaluate('page.mobileSnapshot().options.size.join(",")') == '480p,768p'
+    assert not action(17, op='configure', options={'size': '768p', 'seconds': 10})
+    assert evaluate('video.options().size === "768p" && video.options().duration === 1')
+    assert not action(18, op='configure', options={'seconds': 5})
+    assert evaluate('page.mobileSnapshot().current.options.size === "768p" && video.options().duration === 0')
+    assert action(19, op='configure', options={'size': '1080p', 'seconds': 10})
+    assert evaluate('video.options().size === "768p" && video.options().duration === 0')
+
     previous = evaluate('page.mobileVersion')
     evaluate('page.restoring = false; input.insert(0, "本地"); autosave.stop(); page.dirty = false; page.restoring = true')
     assert action(19, op='draft', content='过期草稿', version=previous)

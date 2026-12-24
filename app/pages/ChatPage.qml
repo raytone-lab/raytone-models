@@ -143,7 +143,7 @@ ColumnLayout {
         }
         return {native:true,epoch:mobileEpoch,seq:++mobileSeq,version:mobileVersion,busy,draft:input.text,composerFocused:input.activeFocus,playback:nativePlayback,
             sessions:archive.entries.map(e=>({id:e.id,title:e.title,mode:e.video?"video":"text"})),
-            models:{text:ready.map(r=>r.served_name),video:[]},options:{seconds:[5,10],size:[opts.size]},
+            models:{text:ready.map(r=>r.served_name),video:[]},options:{seconds:[5,10],size:JSON.parse(video.sizes)},
             current:{id:activeKey || "new",mode:videoMode?"video":"text",messages:rows,options,
                 model:videoMode ? video.modelName : (model.currentText || "请先启动对话模型")}}
     }
@@ -177,7 +177,14 @@ ColumnLayout {
             scheduleSave()
             mobileVersion++
         } else if (c.op === "configure" && videoMode && [5,10].includes(c.options?.seconds)) {
-            video.restore(Object.assign(video.options(),{duration:c.options.seconds===10?1:0}))
+            const selection = video.options()
+            if (c.options.size !== undefined) {
+                if (!JSON.parse(video.sizes).includes(c.options.size)) return "当前设备不支持该分辨率"
+                selection.size = c.options.size
+            }
+            selection.duration = c.options.seconds === 10 ? 1 : 0
+            video.restore(selection)
+            scheduleSave()
             mobileVersion++
         } else return "不支持此操作"
         return ""
