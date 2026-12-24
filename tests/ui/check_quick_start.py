@@ -2,7 +2,8 @@ import os
 from pathlib import Path
 import runpy
 
-from PySide6.QtCore import QStandardPaths, Qt
+from PySide6.QtCore import QObject, QStandardPaths, Qt, QUrl, Slot
+from PySide6.QtGui import QDesktopServices
 from PySide6.QtTest import QTest
 
 import check_ui
@@ -39,6 +40,26 @@ def check(view):
         assert state() is None and switch.property('checked')
     reply = main.mobileRequest({'op': 'page', 'page': 'recipes', 'scenePreview': 'daily'}).toVariant()
     assert reply['scenePreview'] == 'daily' and find('sceneDetails').property('sceneId') == 'daily'
+
+    opened = []
+
+    class Browser(QObject):
+        @Slot(QUrl)
+        def capture(self, url):
+            opened.append(url.toString())
+
+    browser = Browser()
+    QDesktopServices.setUrlHandler('https', browser, 'capture')
+    try:
+        benchmark = find('openBenchmark')
+        assert benchmark.property('text') == '性能评测'
+        assert not any(item.objectName() == 'showRecipes' for item in visible(view.contentItem()))
+        click(benchmark)
+        assert opened == ['https://benchmark.ruidong.com/']
+        assert main.property('current') == 0 and find('sceneDetails').property('sceneId') == 'daily'
+    finally:
+        QDesktopServices.unsetUrlHandler('https')
+
     assert state() is None and switch.property('checked')
     click(switch)
     load = state()

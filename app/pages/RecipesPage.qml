@@ -53,7 +53,6 @@ ColumnLayout {
         }
     }
     property var backend
-    signal scenesRequested()
     readonly property string featuredRecipeId: "raytone-studio"
     readonly property var displayedRecipes: {
         var recipes = backend.recipes
@@ -78,19 +77,14 @@ ColumnLayout {
     spacing: 16
 
     PageHeader {
-        title: I18n.tr("Recipes")
-        RButton {
-            objectName: "showScenes"
-            visible: !!page.backend.sceneProfiles?.length
-            text: I18n.tr("Back to Quick start")
-            onClicked: page.scenesRequested()
-        }
+        title: I18n.tr("Quick start")
         subtitle: I18n.tr("Choose a model to run with settings tested on this device by Raytone AI Lab.")
         Pill {
             text: I18n.tr("%1 running", page.backend.instances.filter(function (i) { return i.ready }).length)
             kind: "active"
             visible: page.backend.instances.length > 0
         }
+        BenchmarkButton { backend: page.backend }
     }
 
     Text {
