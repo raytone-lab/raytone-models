@@ -20,7 +20,7 @@ RowLayout {
         Layout.preferredWidth: 1
         implicitHeight: 56
         radius: Theme.radiusCallout
-        color: Theme.raised
+        color: Theme.dark ? "#18ffffff" : "#0f203453"
         Accessible.role: Accessible.ProgressBar
         Accessible.name: label + " " + reading
         RowLayout {

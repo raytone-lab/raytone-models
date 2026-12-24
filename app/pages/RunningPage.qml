@@ -22,53 +22,51 @@ ColumnLayout {
     Binding {
         target: page.backend
         property: "monitoring"
-        value: page.visible || detached.active || mini.visible
+        value: page.visible || detached.active || mini.active
     }
 
     // Load the layer-shell window only on demand. Other pages and headless
     // rendering do not need a desktop panel backend.
-    Loader {
-        id: detached
-        Component.onCompleted: if (page.backend.openMonitor) open()
+    component FloatingMonitor: Loader {
+        id: windowLoader
+        property bool resourcesOnly: false
         visible: false
         active: false
         function open() {
-            setSource("../components/MonitorWindow.qml", {backend: page.backend})
+            if (resourcesOnly && page.backend.previewEnabled !== undefined)
+                sourceComponent = previewWindow
+            else
+                setSource("../components/MonitorWindow.qml", {backend: page.backend, resourcesOnly})
             active = true
         }
-        onLoaded: item.dismiss.connect(() => detached.active = false)
+        onLoaded: item.dismiss.connect(() => windowLoader.active = false)
         onStatusChanged: if (status === Loader.Error) active = false
     }
-
-    Window {
+    FloatingMonitor {
+        id: detached
+        Component.onCompleted: if (page.backend.openMonitor) open()
+    }
+    FloatingMonitor {
         id: mini
-        objectName: "resourceMiniWindow"
-        title: I18n.tr("System resources")
-        flags: Qt.Tool | Qt.WindowStaysOnTopHint | Qt.FramelessWindowHint
-        width: 310
-        height: 114
-        minimumWidth: 310
-        minimumHeight: 114
-        color: "transparent"
-        Rectangle {
-            anchors.fill: parent
-            radius: Theme.radiusCard + 3
-            color: Theme.surface
-            border.color: Theme.glassEdge
-            MouseArea {
-                anchors.fill: parent
-                cursorShape: Qt.OpenHandCursor
-                onPressed: mini.startSystemMove()
-            }
-            MonitorHeader {
-                width: parent.width
-                title: mini.title
-                onDismiss: mini.hide()
-            }
-            ResourceMeters {
-                anchors { left: parent.left; right: parent.right; bottom: parent.bottom; margins: 12 }
-                gpu: page.gpu
-                memory: page.mem
+        resourcesOnly: true
+    }
+    Component {
+        id: previewWindow
+        Window {
+            id: previewMini
+            signal dismiss()
+            objectName: "resourceMiniWindow"
+            flags: Qt.Tool | Qt.WindowStaysOnTopHint | Qt.FramelessWindowHint
+            visible: true
+            width: card.width
+            height: card.height
+            color: "transparent"
+            onClosing: dismiss()
+            ResourceWidget {
+                id: card
+                backend: page.backend
+                onMoveBy: (dx, dy) => { previewMini.x += dx; previewMini.y += dy }
+                onDismiss: previewMini.dismiss()
             }
         }
     }
@@ -100,8 +98,11 @@ ColumnLayout {
             }
             RButton {
                 objectName: "miniView"
-                text: I18n.tr(mini.visible ? "Close mini view" : "Mini view")
-                onClicked: mini.visible = !mini.visible
+                text: I18n.tr(mini.active ? "Close mini view" : "Mini view")
+                onClicked: {
+                    if (mini.active) mini.active = false
+                    else mini.open()
+                }
             }
             RButton {
                 objectName: "monitorWindow"

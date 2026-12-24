@@ -4,7 +4,7 @@ import QtQuick.Layouts
 import ".."
 import "../logic.js" as Logic
 
-Rectangle {
+MonitorGlass {
     id: hud
     required property var backend
     required property bool pinned
@@ -25,9 +25,7 @@ Rectangle {
     property int restoreMode: 2
     width: 344
     height: menuOpen ? 56 + menu.height : strip ? 40 : expanded ? 158 + list.height : 166
-    radius: strip && !menuOpen ? 12 : Theme.radiusCard + 3
-    color: Qt.alpha(Theme.surface, 0.96)
-    border.color: Theme.glassEdge
+    radius: strip && !menuOpen ? 12 : Theme.radiusCard + 5
     clip: true
     Behavior on height { NumberAnimation { duration: 220; easing.type: Easing.OutCubic } }
     readonly property bool strip: mode === 0
