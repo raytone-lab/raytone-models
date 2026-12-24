@@ -141,7 +141,11 @@ export async function openNetwork(scan = false) {
   loading = true;
   $('scan').disabled = true;
   $('wifi-continue').hidden = true;
-  if (scan) $('scan').textContent = '扫描中…';
+  if (scan) {
+    $('scan').textContent = '扫描中…';
+    $('wifi-list').setAttribute('aria-busy','true');
+    $('wifi-list').replaceChildren(el('p','盒子正在搜索附近的 Wi-Fi…','muted'));
+  }
   try {
     const data = await api('/api/network/status', { scan });
     preview = Boolean(data.offlinePreview);
@@ -211,11 +215,16 @@ export async function openNetwork(scan = false) {
         btn.disabled = data.scanOnly || enterprise || Boolean(data.pending);
         return btn;
       });
-    $('wifi-list').replaceChildren(
-      ...(entries.length
-        ? entries
-        : [el('p', data.scanOnly?'未发现其他网络，请重新扫描。':'未发现其他网络，可手动添加。', 'muted')]),
-    );
+    if (data.scanState === 'cached' && entries.length) {
+      entries.unshift(el('p','暂时无法刷新，以下是之前发现的网络。','muted'));
+    }
+    if (!entries.length) {
+      const hint = data.scanState === 'unavailable'
+        ? data.direct ? '盒子在开启热点时未能完成扫描。' : '盒子未能完成扫描。'
+        : '未发现其他网络。';
+      entries.push(el('p',hint + ($('manual').hidden ? '请重新扫描。' : '请重试或手动添加 Wi-Fi。'),'muted'));
+    }
+    $('wifi-list').replaceChildren(...entries);
     const saved = Object.entries(data.profiles).map(([id, name]) => {
       const active = id === data.current_id,
         group = el('div', undefined, 'saved-profile');
@@ -290,13 +299,13 @@ export async function openNetwork(scan = false) {
   } catch (error) {
     showWifiStatus($('wifi-preview'));
     if (scan) {
-      $('ssid').textContent = '读取失败';
-      $('network-info').replaceChildren();
+      if (!$('network-info').childElementCount) $('ssid').textContent = '读取失败';
       $('wifi-list').replaceChildren(el('p','无法获取网络，请重新扫描。','muted'));
     }
     throw error;
   } finally {
     loading = false;
+    $('wifi-list').removeAttribute('aria-busy');
     $('scan').textContent = '重新扫描';
     $('scan').disabled = false;
   }

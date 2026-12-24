@@ -158,7 +158,7 @@ const server=createServer(async(req,res)=>{
     await network('disconnect',data.ssid);return res.end('{}');
    }
    if(data.scan&&post&&!scanTask)scanTask=network('scan').finally(()=>scanTask=null);
-   const wifi=await (scanTask||network('status'));
+   const wifi=await (data.scan && post ? scanTask : network('status'));
    return res.end(JSON.stringify({...routes[path],...wifi,canDisconnect:!transfer,scanOnly:!transfer,handoff:Boolean(transfer)}));
   }catch{return res.writeHead(503).end('网络操作未完成，请重新扫描')}
  }
