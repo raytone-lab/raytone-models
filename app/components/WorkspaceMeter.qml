@@ -60,7 +60,7 @@ Item {
     }
     ParallelAnimation {
         id: opening
-        NumberAnimation { target: panel; property: "height"; to: 144; duration: 460; easing.type: Easing.BezierSpline; easing.bezierCurve: meter.liftCurve }
+        NumberAnimation { target: meter; property: "implicitHeight"; to: 144; duration: 460; easing.type: Easing.BezierSpline; easing.bezierCurve: meter.liftCurve }
         NumberAnimation { target: summary; property: "opacity"; to: 0; duration: 110; easing.type: Easing.BezierSpline; easing.bezierCurve: meter.fadeCurve }
         NumberAnimation { target: summaryShift; property: "y"; to: 5; duration: 110; easing.type: Easing.BezierSpline; easing.bezierCurve: meter.liftCurve }
         SequentialAnimation {
@@ -74,7 +74,7 @@ Item {
     }
     ParallelAnimation {
         id: closing
-        NumberAnimation { target: panel; property: "height"; to: 42; duration: 340; easing.type: Easing.BezierSpline; easing.bezierCurve: [0.4, 0, 0.2, 1, 1, 1] }
+        NumberAnimation { target: meter; property: "implicitHeight"; to: 42; duration: 340; easing.type: Easing.BezierSpline; easing.bezierCurve: [0.4, 0, 0.2, 1, 1, 1] }
         NumberAnimation { target: details; property: "opacity"; to: 0; duration: 140; easing.type: Easing.BezierSpline; easing.bezierCurve: meter.fadeCurve }
         NumberAnimation { target: detailsShift; property: "y"; to: 10; duration: 240; easing.type: Easing.BezierSpline; easing.bezierCurve: meter.fadeCurve }
         SequentialAnimation {
@@ -95,9 +95,7 @@ Item {
 
     Rectangle {
         id: panel
-        anchors.bottom: parent.bottom
-        width: parent.width
-        height: 42
+        anchors.fill: parent
         radius: 11
         color: "#050A1D"
         clip: true
