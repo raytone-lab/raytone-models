@@ -69,7 +69,7 @@ Rectangle {
         }
         return {
             page: ["recipes","models","discover","running","chat","agents","engines"][current],
-            scenePreview: recipesView.showCatalog ? null : recipesView.item?.selection?.id || null,
+            scenePreview: recipesView.item?.selection?.id || null,
             sceneLoad: backend.pendingProfile ? {id:backend.pendingProfile.id, progress:backend.profileProgress,
                 elapsed:backend.elapsedSeconds, stop:sceneStopping, stopping:sceneStopping} : null,
             listMode: mobileModels.listMode,
@@ -78,7 +78,6 @@ Rectangle {
     }
 
     function openRecipes() {
-        recipesView.showCatalog = false
         view.current = 0
     }
     readonly property bool compact: railWidth < 188
@@ -287,19 +286,17 @@ Rectangle {
             }
             Loader {
                 id: recipesView
-                property bool showCatalog: false
-                sourceComponent: !showCatalog && view.backend?.sceneProfiles?.length ? scenePage : signedPage
+                sourceComponent: view.backend?.sceneProfiles?.length ? scenePage : signedPage
                 Component {
                     id: scenePage
                     SceneRecipesPage {
                         backend: view.backend
                         stopping: view.sceneStopping
-                        onCatalogRequested: recipesView.showCatalog = true
                     }
                 }
                 Component {
                     id: signedPage
-                    RecipesPage { backend: view.backend; onScenesRequested: recipesView.showCatalog = false }
+                    RecipesPage { backend: view.backend }
                 }
             }
             ModelsPage { id: mobileModels; backend: view.backend; responses: chatPage.responseByModel; onDiscoverRequested: view.current = 2; onRecipesRequested: view.openRecipes() }
