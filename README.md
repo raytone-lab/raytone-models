@@ -16,12 +16,14 @@ through them in a desktop session is still to do.
 
 ## What it has
 
-- **The app** (`raytone-models-app`) has seven pages including Recipes, Local models, Discover,
+- **The app** (`raytone-models-app`) has seven pages including Quick start, Local models, Discover,
   Running, Chat, Agents and Engines. Switch between text and video in Chat. Settings offers
   light, dark and system appearance, and a choice of English, 简体中文 or العربية.
 - **Quick start** shows the local combinations and their memory estimates. Review the
   installed models before starting. Stop the current group before choosing another one.
-  **Recipes** keeps individual signed recipes available. The local presets are documented
+  **Benchmark** opens [model performance results](https://benchmark.ruidong.com/) in your
+  default browser. Devices without scene profiles show individual signed recipes in Quick start.
+  The local presets are documented
   in [the desktop handoff](RAYTONE-CHAT-HANDOFF.md). Spark devices can opt into the
   [five standard scenes](recipes/standard/README.md) using a persistent signed catalog.
 - **Agents** uses a switch for each connection. Click the name to open a connected agent.

@@ -59,7 +59,7 @@ function localPlan(m, recipes, instances) {
     if (live.length) {
         const group = recipes.find(r => r.running && r.components.length > 1 &&
             r.components.some(c => same(c) && c.served_name === live[0].served_name))
-        return group ? {reason:"Manage this group in Quick start → Recipes"} : {}
+        return group ? {reason:"Manage this group in Quick start"} : {}
     }
     if (m.role === "draft") return {reason:"Used for speculative decoding"}
     const singles = recipes.filter(r => r.components?.length === 1 && same(r.components[0]))
@@ -68,7 +68,7 @@ function localPlan(m, recipes, instances) {
         if (recipe.running || recipe.conflicts?.length) return {reason:"This name is already in use. Check the Running tab."}
         return {recipe}
     }
-    if (singles.length) return {reason:"Manage this group in Quick start → Recipes"}
+    if (singles.length) return {reason:"Manage this group in Quick start"}
     if (modelState(m).kind !== "ready") return {reason:"Not downloaded completely"}
     if (m.format === "gguf" && !ggufFiles(m)) return {reason:"No GGUF model file in this download"}
     if (m.format !== "gguf" && m.format !== "safetensors" && !/^iic\/funasr/i.test(m.repo))

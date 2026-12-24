@@ -9,7 +9,6 @@ ColumnLayout {
     id: page
     required property var backend
     required property bool stopping
-    signal catalogRequested()
     readonly property bool preview: !!backend.previewEnabled
     property string selectedId: ""
     readonly property var selection: backend.sceneProfiles.find(p => p.id === selectedId) || profile
@@ -201,11 +200,7 @@ ColumnLayout {
     }
     PageHeader {
         title: I18n.tr("Quick start")
-        RButton {
-            objectName: "showRecipes"
-            text: I18n.tr("Recipes")
-            onClicked: page.catalogRequested()
-        }
+        BenchmarkButton { backend: page.backend }
     }
     Popup {
         id: confirmScene
