@@ -21,7 +21,7 @@ through them in a desktop session is still to do.
   light, dark and system appearance, and a choice of English, 简体中文 or العربية.
 - **Quick start** shows the local combinations and their memory estimates. Review the
   installed models before starting. Stop the current group before choosing another one.
-  **Benchmark** opens [model performance results](https://benchmark.ruidong.com/) in your
+  **Benchmark** opens [model performance results](https://benchmark.raytone.com/) in your
   default browser. Devices without scene profiles show individual signed recipes in Quick start.
   The local presets are documented
   in [the desktop handoff](RAYTONE-CHAT-HANDOFF.md). Spark devices can opt into the
