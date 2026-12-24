@@ -40,6 +40,13 @@ def check(view):
         command.update(fields)
         return main.mobileRequest({'op': 'chat', 'command': command}).toVariant().get('error')
 
+    def wait_until(condition, timeout=500):
+        for _ in range(timeout // 25):
+            QTest.qWait(25)
+            if evaluate(condition):
+                return
+        raise AssertionError(condition)
+
     evaluate('autosave.stop(); page.restoring = true; input.forceActiveFocus()')
     for number in (0, 10):
         evaluate('page.videoMode = ' + ('true' if number else 'false'))
@@ -66,6 +73,30 @@ def check(view):
     assert field.property('text') == '本地'
     QCoreApplication.sendEvent(field, QInputMethodEvent('', []))
     assert field.hasActiveFocus()
+
+    evaluate('page.videoMode = false; input.clear(); page.restoring = false')
+    assert not action(21, op='send', content='测试长回复')
+    evaluate('page.backend.chatDelta("逐行生成的长回复。\\n".repeat(65))')
+    QTest.qWait(500)
+    assert evaluate('list.contentHeight > list.height && list.atYEnd')
+    for _ in range(3):
+        evaluate('page.backend.chatDelta("新的回复行。\\n".repeat(4))')
+        QTest.qWait(50)
+        wait_until('list.atYEnd')
+        assert evaluate('list.itemAtIndex(list.count - 1).y + list.itemAtIndex(list.count - 1).height <= '
+                        'list.contentY + list.height + 1')
+    evaluate('page.backend.stopChat()')
+    QTest.qWait(220)
+    assert evaluate('list.atYEnd'), 'Final message actions fell below the viewport'
+    evaluate('list.flick(0, 1400)')
+    QTest.qWait(120)
+    wait_until('!list.moving', 1500)
+    assert evaluate('!list.atYEnd && !list.following')
+    evaluate('list.positionViewAtBeginning()')
+    assert not action(22, op='send', content='继续回答')
+    QTest.qWait(250)
+    assert evaluate('list.atYEnd'), 'A mobile send must bring the latest turn into view'
+    evaluate('page.backend.stopChat(); page.restoring = true; messages.clear()')
 
     with tempfile.TemporaryDirectory() as folder:
         folder = str(Path(folder).resolve())

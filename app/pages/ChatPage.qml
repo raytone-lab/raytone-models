@@ -118,7 +118,7 @@ ColumnLayout {
                 position_ms:command.position_ms, writer:command.writer, request_id:command.request_id, at_ms:Date.now()}
             const event = nativePlayback
             Qt.callLater(function() {
-                if (page.nativePlayback === event) list.positionViewAtIndex(index, ListView.Contain)
+                if (page.nativePlayback === event) list.showVideo(index)
             })
             return ""
         }
@@ -185,7 +185,7 @@ ColumnLayout {
     function applyShared(state) {
         const session = state.current
         const changed = activeKey !== session.id
-        const follow = changed || list.atYEnd
+        const newTurn = changed || session.messages.length > messages.count
         restoring = true
         if (changed) {
             editor.close()
@@ -218,8 +218,8 @@ ColumnLayout {
         if (event && playbackEvent !== event.request_id && event.writer !== link.writer) {
             playbackEvent = event.request_id
             const index = session.messages.findIndex(row => row.artifact_id === event.artifact_id)
-            if (index >= 0) Qt.callLater(() => list.positionViewAtIndex(index, ListView.Contain))
-        } else if (follow) Qt.callLater(list.positionViewAtEnd)
+            if (index >= 0) Qt.callLater(() => list.showVideo(index))
+        } else if (newTurn) list.resumeFollowing()
     }
     property bool restoring: false
     property bool dirty: false
@@ -266,13 +266,14 @@ ColumnLayout {
     function navigate(toVideo, key) {
         if (shared) return key ? link.submit("select", {session_id:key}) : link.submit("new", {mode:toVideo ? "video" : "text"})
         if (busy || !persist()) return false
-        if (activeKey) offsets[activeKey] = list.atYEnd ? -1 : list.contentY - list.originY
+        if (activeKey) offsets[activeKey] = list.following ? -1 : list.contentY - list.originY
         const saved = key ? archive.read(key) : null
         if (key && !saved) return false
         restoring = true
         resetChat()
         videoMode = toVideo
         setKey(key)
+        list.following = !(key && offsets[key] >= 0)
         if (saved) {
             if (saved.unfinished && saved.rows.length) {
                 const last = saved.rows[saved.rows.length - 1]
@@ -318,8 +319,8 @@ ColumnLayout {
             archive.refresh()
         }
     }
-    onStreamingChanged: if (!streaming && list.atYEnd && !list.moving) Qt.callLater(list.positionViewAtEnd)
     function resetChat() {
+        list.resumeFollowing()
         videoIndex = -1
         textTurns = 0
         messages.clear()
@@ -365,6 +366,7 @@ ColumnLayout {
             return
         }
         if (!text || streaming || !page.ready[model.currentIndex]) return
+        list.resumeFollowing()
         messages.append({ role: "user", content: text, edited: false, author: "", filePath: "" })
         var history = []
         for (let index = 0; index < messages.count; index++) {
@@ -390,7 +392,6 @@ ColumnLayout {
             var last = messages.count - 1
             if (last < 0) return
             messages.setProperty(last, "content", messages.get(last).content + text)
-            if (!list.moving && list.atYEnd) Qt.callLater(list.positionViewAtEnd)
         }
         function onChatDone(summary) {
             if (!page.streaming) return
@@ -618,13 +619,59 @@ ColumnLayout {
             anchors.horizontalCenter: parent.horizontalCenter
             height: Math.max(0, (launch.visible ? launch.y : composer.y) - 16)
             opacity: stage.progress
-            onCountChanged: if (count && !page.restoring) Qt.callLater(positionViewAtEnd)
+            property bool following: true
+            function resumeFollowing() {
+                tailSlide.stop()
+                cancelFlick()
+                following = true
+                Qt.callLater(followTail)
+            }
+            function showVideo(index) {
+                tailSlide.stop()
+                following = index === count - 1
+                positionViewAtIndex(index, ListView.Contain)
+            }
+            function followTail() {
+                if (!following || !visible || !count || moving || scrollHandle.pressed || page.restoring || height <= 0) return
+                forceLayout()
+                const last = itemAtIndex(count - 1)
+                const target = last ? last.y + last.height - height : 0
+                const distance = target - contentY
+                if (last && distance > 1 && distance < height / 2) {
+                    if (tailSlide.running && tailSlide.to === target) return
+                    tailSlide.to = target
+                    tailSlide.restart()
+                } else {
+                    tailSlide.stop()
+                    if (!atYEnd) positionViewAtEnd()
+                }
+            }
+            NumberAnimation {
+                id: tailSlide
+                target: list
+                property: "contentY"
+                duration: 110
+                easing.type: Easing.OutCubic
+            }
+            onMovementStarted: { tailSlide.stop(); following = false }
+            onMovementEnded: following = atYEnd
+            onContentHeightChanged: if (following) Qt.callLater(followTail)
+            onHeightChanged: if (following) Qt.callLater(followTail)
+            onVisibleChanged: if (visible && following) Qt.callLater(followTail)
+            onCountChanged: if (count && following) Qt.callLater(followTail)
             clip: true
             spacing: 22
             model: messages
-            ScrollBar.vertical: RScrollBar {}
+            ScrollBar.vertical: RScrollBar {
+                id: scrollHandle
+                onPressedChanged: {
+                    if (pressed) tailSlide.stop()
+                    list.following = !pressed && list.atYEnd
+                }
+            }
             delegate: Item {
                 id: msg
+                onHeightChanged: if (list.following && index === list.count - 1) Qt.callLater(list.followTail)
                 required property string role
                 required property int index
                 readonly property var stats: page.replyStats[index]
@@ -880,6 +927,7 @@ ColumnLayout {
                     page.persist()
                 }
                 onSubmitted: (prompt, summary) => {
+                    list.resumeFollowing()
                     messages.append({role: "prompt", content: prompt, edited: false, author: "", filePath: ""})
                     page.videoIndex = messages.count
                     messages.append({role: "video", content: I18n.tr("Queued"), edited: false, author: summary, filePath: ""})
