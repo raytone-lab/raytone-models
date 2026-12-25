@@ -1,6 +1,6 @@
 import {begin,handoff,validNetwork} from './handoff.mjs';
 import {desktopWake} from './wake.mjs';
-import {deviceEntry} from './device-entry.mjs';
+import {gatewayEntry} from './device-entry.mjs';
 import {pairingPanel} from './pairing-panel.mjs';
 import {networkInterfaces} from 'node:os';
 import {bluetooth} from './bluetooth.mjs';
@@ -34,7 +34,7 @@ const first=await call(null);
 const key=()=>randomBytes(24).toString('base64url');
 const saved=direct?await readFile('entry.txt','utf8').catch(()=>null):null;
 const entry=saved?.startsWith(ipOrigin+'/join/')?new URL(saved).pathname:'/join/'+key(),cookie=`rt${port}=${key()}`;
-const device=canWake ? await deviceEntry(port) : null;
+const device=canWake ? await gatewayEntry(port) : null;
 let panel;
 const entries=new Map([[host,entry]]);
 if(device)entries.set(device.host,device.path);

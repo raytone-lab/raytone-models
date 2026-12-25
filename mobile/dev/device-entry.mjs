@@ -22,6 +22,15 @@ export async function deviceEntry(port,{create=false,root=directory,name=hostnam
   return {host:`${label}.local:${port}`,path:`/join/${key}`};
 }
 
+export async function gatewayEntry(port,options={}){
+  try{
+    return await deviceEntry(port,{...options,create:port==='4197'});
+  }catch(error){
+    console.warn('Device pairing unavailable; using IP pairing',error.code ?? 'invalid configuration');
+    return null;
+  }
+}
+
 if(process.argv[1] && import.meta.url===pathToFileURL(process.argv[1]).href){
   const port=process.argv[2] || '4197';
   if(!/^\d{1,5}$/.test(port) || Number(port)<1 || Number(port)>65535)throw Error('Invalid port');
