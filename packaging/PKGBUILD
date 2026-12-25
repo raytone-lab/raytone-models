@@ -2,11 +2,13 @@
 pkgname=raytone-models
 pkgver=0.1.1rc3
 pkgrel=1
+install=raytone-models.install
 pkgdesc='Raytone Models: local model engines, Hugging Face models, agents and recipes for Omarchy'
 arch=(any)
 url='https://github.com/raytone-lab/raytone-models'
 license=(MIT)
-depends=(python curl docker polkit quickshell qt6-imageformats qt6-multimedia-ffmpeg wl-clipboard foot sudo)
+# NetworkManager's shared mode needs its optional DHCP and NAT backends on Arch.
+depends=(python curl docker polkit quickshell qt6-imageformats qt6-multimedia-ffmpeg wl-clipboard foot sudo networkmanager dnsmasq nftables)
 backup=(etc/raytone-models/helper.json)
 optdepends=('nodejs>=22: live ComfyUI sampling steps in the inference monitor'
             'python-huggingface-hub: downloads from Hugging Face'
@@ -15,6 +17,10 @@ optdepends=('nodejs>=22: live ComfyUI sampling steps in the inference monitor'
 
 package() {
   local src="$startdir/.." lib="$pkgdir/usr/lib/raytone-models"
+  # Boot dependency only. Installing an update must not switch the live Wi-Fi connection.
+  local units="$pkgdir/usr/lib/systemd/system" ap=raytone-hotspot.service
+  install -Dm0755 "$src/hotspot/raytone-hotspot" "$lib/raytone-hotspot"
+  install -Dm0644 "$src/systemd/$ap" "$units/$ap"
   install -d "$lib/core"
   install -m 0644 "$src"/core/*.py "$lib/core/"
   [[ -f $src/core/engines.json ]] && install -m 0644 "$src/core/engines.json" "$lib/core/"

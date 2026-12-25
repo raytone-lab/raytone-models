@@ -110,6 +110,10 @@ through them in a desktop session is still to do.
 
 ## Install (Arch / Omarchy)
 
+The package enables an [open Wi-Fi hotspot](hotspot/README.md) named after the device at
+the next boot. Installation leaves the current network connected. You can turn off the
+hotspot or join another network in the system Wi-Fi menu until the next reboot.
+
 ```
 sudo pacman -S --needed python-huggingface-hub python-hf-xet    # hf, which downloads the models
 cd packaging && makepkg -si

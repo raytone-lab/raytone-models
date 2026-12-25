@@ -1,0 +1,20 @@
+#!/bin/sh
+# Activate one in-memory profile. NetworkManager owns it after this process exits.
+set -eu
+export LC_ALL=C
+
+ssid=$(hostnamectl --static)
+if [ -z "$ssid" ] || [ "${#ssid}" -gt 32 ]; then
+    echo "The static hostname must be a Wi-Fi SSID of 1 to 32 bytes." >&2
+    exit 1
+fi
+
+nmcli radio wifi on
+# Wait for NetworkManager's initial device discovery, not Internet connectivity.
+nm-online -s -q -t 30
+
+uuid=$(uuidgen)
+nmcli connection add save no type wifi ifname '*' con-name "$ssid" \
+    connection.uuid "$uuid" autoconnect no ssid "$ssid" mode ap \
+    wifi.ap-isolation yes ipv4.method shared ipv6.method disabled
+exec nmcli --wait 30 connection up uuid "$uuid"
