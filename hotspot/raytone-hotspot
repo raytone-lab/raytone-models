@@ -10,8 +10,6 @@ if [ -z "$ssid" ] || [ "${#ssid}" -gt 32 ]; then
 fi
 
 nmcli radio wifi on
-# Wait for NetworkManager's initial device discovery, not Internet connectivity.
-nm-online -s -q -t 30
 
 uuid=$(uuidgen)
 nmcli connection add save no type wifi ifname '*' con-name "$ssid" \

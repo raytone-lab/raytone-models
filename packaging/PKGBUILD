@@ -20,7 +20,9 @@ package() {
   # Boot dependency only. Installing an update must not switch the live Wi-Fi connection.
   local units="$pkgdir/usr/lib/systemd/system" ap=raytone-hotspot.service
   install -Dm0755 "$src/hotspot/raytone-hotspot" "$lib/raytone-hotspot"
+  install -Dm0755 "$src/hotspot/boot.py" "$lib/raytone-hotspot-boot"
   install -Dm0644 "$src/systemd/$ap" "$units/$ap"
+  install -Dm0644 "$src/systemd/raytone-hotspot-boot.service" "$units/raytone-hotspot-boot.service"
   install -d "$lib/core"
   install -m 0644 "$src"/core/*.py "$lib/core/"
   [[ -f $src/core/engines.json ]] && install -m 0644 "$src/core/engines.json" "$lib/core/"
