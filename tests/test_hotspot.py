@@ -81,7 +81,7 @@ if cmd == 'uuidgen':
         with tempfile.TemporaryDirectory() as directory:
             root = Path(directory)
             # Redirect all legacy paths, including destructive cleanup, to the fixture.
-            for prefix in ['/etc/', '/usr/local/', '/var/lib/']:
+            for prefix in ['/etc/', '/usr/local/', '/usr/lib/raytone-models/', '/var/lib/']:
                 hooks = hooks.replace(prefix, directory + prefix)
             unit = root / 'etc/systemd/system/raytone-hotspot.service'
             unit.parent.mkdir(parents=True)

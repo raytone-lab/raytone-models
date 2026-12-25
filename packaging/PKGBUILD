@@ -50,6 +50,8 @@ package() {
   install -m 0644 "$src/app/brand/workspace.webp" "$app/brand/"
   install -m 0644 "$src"/app/icons/*.svg "$app/icons/"
   install -m 0755 "$src/bin/raytone-models-app" "$pkgdir/usr/bin/raytone-models-app"
+  install -Dm0755 "$startdir/omarchy-menu-logo.py" "$lib/omarchy-menu-logo"
+  install -Dm0644 "$startdir/95-raytone-models-menu.hook" "$pkgdir/usr/share/libalpm/hooks/95-raytone-models-menu.hook"
   install -Dm0644 "$startdir/raytone-models.desktop" "$pkgdir/usr/share/applications/raytone-models.desktop"
   install -Dm0644 "$src/app/brand/raytone-symbol-color.svg" "$pkgdir/usr/share/icons/hicolor/scalable/apps/raytone-models.svg"
   install -Dm0644 "$startdir/allowed_signers" "$pkgdir/usr/share/raytone-models/allowed_signers"

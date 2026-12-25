@@ -1,6 +1,9 @@
 """The files installed outside the package: the helper launcher, the engine unit and polkit."""
+import os
 import pathlib
 import re
+import subprocess
+import tempfile
 import unittest
 
 ROOT = pathlib.Path(__file__).resolve().parents[1]
@@ -31,6 +34,20 @@ class SystemFilesTests(unittest.TestCase):
         desktop = (ROOT / "packaging/raytone-models.desktop").read_text()
         self.assertIn("Exec=raytone-models-app", desktop)
         self.assertIn("Icon=raytone-models", desktop)
+
+    def test_desktop_monitor_default_and_override(self):
+        with tempfile.TemporaryDirectory() as directory:
+            for name, command in (("pgrep", "exit 1"), ("qs", 'echo "$RAYTONE_MONITOR_OPEN"')):
+                tool = pathlib.Path(directory) / name
+                tool.write_text("#!/bin/sh\n" + command + "\n")
+                tool.chmod(0o755)
+            for override, expected in [(None, "1"), ("0", "0"), ("1", "1")]:
+                env = {"PATH": directory + os.pathsep + os.defpath}
+                if override is not None:
+                    env["RAYTONE_MONITOR_OPEN"] = override
+                result = subprocess.check_output(["bash", ROOT / "bin/raytone-models-app"],
+                                                 env=env, text=True)
+                self.assertEqual(result.strip(), expected)
 
     def test_the_window_declares_the_platform_close_shortcut(self):
         """Seen on the Thor: SUPER + W did nothing on this window while SUPER + Q closed it.

@@ -1,0 +1,10 @@
+[Trigger]
+Operation = Install
+Operation = Upgrade
+Type = Path
+Target = usr/share/omarchy/shell/plugins/menu/Menu.qml
+
+[Action]
+Description = Apply the Raytone Models menu icon on supported Omarchy versions
+When = PostTransaction
+Exec = /usr/lib/raytone-models/omarchy-menu-logo
