@@ -1,0 +1,55 @@
+# Only retire exact copies from the old standalone installer. A local unit or
+# mask in /etc takes precedence over the packaged unit and may be intentional.
+_hotspot_matches() {
+  [ -f "$1" ] && [ ! -L "$1" ] && [ "$(sha256sum "$1" | cut -d' ' -f1)" = "$2" ]
+}
+
+_hotspot_migrate() {
+  local unit=/etc/systemd/system/raytone-hotspot.service
+  local link=/etc/systemd/system/multi-user.target.wants/raytone-hotspot.service
+  local helper=/usr/local/bin/raytone-hotspot
+  local override=$unit.d/50-open-wifi.conf
+
+  if [ -e "$unit" ] || [ -L "$unit" ]; then
+    if ! _hotspot_matches "$unit" 7290a198aa039e57c5e8661fcaa8d8f889f40f0d7fbd6e869f196e0e5ea1519f; then
+      echo "Keeping local override $unit. Review it before enabling the packaged hotspot." >&2
+      return 1
+    fi
+    if [ "$(readlink "$link")" = "$unit" ]; then unlink "$link"; fi
+    unlink "$unit"
+    if [ ! -L /var/lib/raytone-hotspot ]; then
+      rm -f /var/lib/raytone-hotspot/psk /var/lib/raytone-hotspot/leases
+      rmdir /var/lib/raytone-hotspot 2>/dev/null || :
+    fi
+  fi
+  if _hotspot_matches "$override" 01af25c0de5c2ed35de1d7974f020664ab8e07a3b846099251bb23e2e9ab1897; then
+    unlink "$override"
+    rmdir "$unit.d" 2>/dev/null || :
+  fi
+  if _hotspot_matches "$helper" 932b5d57cb7047242d7b689fea644a6362ec0353c10e73587d74ba963964bbac ||
+     _hotspot_matches "$helper" a2d589747836845e639fb968840b104f52277659976560712a66db122487a2be; then
+    unlink "$helper"
+  fi
+}
+
+# Change boot links only. Leave the current network alone until reboot.
+post_install() {
+  _hotspot_migrate || return 0
+  systemctl --root=/ enable raytone-hotspot.service
+}
+
+post_upgrade() {
+  # Respect an explicit systemctl disable since the first bundled hotspot.
+  if [ "$(vercmp "$2" 0.2.0beta4-1)" -lt 0 ] ||
+     [ -L /etc/systemd/system/multi-user.target.wants/raytone-hotspot.service ]; then
+    post_install
+  else
+    _hotspot_migrate || return 0
+  fi
+}
+
+pre_remove() {
+  if [ ! -e /etc/systemd/system/raytone-hotspot.service ]; then
+    systemctl --root=/ disable raytone-hotspot.service
+  fi
+}

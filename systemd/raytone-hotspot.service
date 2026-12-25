@@ -1,0 +1,13 @@
+[Unit]
+Description=Start the Raytone Wi-Fi hotspot once at boot
+Wants=NetworkManager.service
+After=NetworkManager.service
+
+[Service]
+Type=oneshot
+ExecStart=/usr/lib/raytone-models/raytone-hotspot
+RemainAfterExit=yes
+Restart=no
+
+[Install]
+WantedBy=multi-user.target
