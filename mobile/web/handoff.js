@@ -38,13 +38,13 @@ export function waitForBox(ssid, {alias,proof,ticket,port}) {
     const next=left<=0?'timeout':left<=117?'wait':'start';
     if(next!==phase){
       phase=next;
-      if(phase==='wait')show('wait','请切换手机 Wi-Fi','在手机设置中连接下方网络，返回此页后将自动检测盒子。');
+      if(phase==='wait')show('wait','请确认手机 Wi-Fi','如果手机尚未连接下方网络，请在系统设置中连接。返回此页后将自动检测盒子。');
       else {
-        show('timeout','尚未确认连接','请让手机重新加入原 Wi-Fi 或盒子热点，再检测连接。仍找不到时，请重新打开盒子的设备入口。');
+        show('timeout','暂未找到盒子','请查看盒子的网络状态。若已连接下方网络，请用手机加入同一网络，重新扫描设备配对码。若连接失败，请重新加入原网络或盒子热点。');
         action.textContent='重新检测';
       }
     }
-    hint.textContent=left>0 ? `${left} 秒内未确认，盒子将尝试恢复原连接` : '未能确认目标网络';
+    hint.textContent=left>0 ? '正在检测盒子，手机回连不影响盒子保存网络' : '本次检测超时不会断开盒子网络';
   }
   const clock=setInterval(update,1000);
   async function lookup(origin){

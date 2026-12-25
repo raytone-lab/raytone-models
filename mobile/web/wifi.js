@@ -82,7 +82,7 @@ $('wifi-form').onsubmit = handle(async (e) => {
   $('save-wifi').disabled = $('connect-wifi').disabled = true;
   try {
     if(transfer){
-      if(!await askConfirmation(`让盒子连接「${ssid}」？连接会暂时中断，请在两分钟内将手机切换至同一 Wi-Fi 并返回此页。`))return;
+      if(!await askConfirmation(`让盒子连接「${ssid}」？此操作只设置盒子。连接成功后盒子会自动保存网络，请自行确认手机已连接同一 Wi-Fi。`))return;
       const security=$('security').value;
       const session=await api('/api/network/join',{ssid,security,password:security==='open'?'':$('password').value});
       $('password').value='';

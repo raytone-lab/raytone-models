@@ -1,9 +1,8 @@
 import {spawn} from 'node:child_process';
 import {randomBytes} from 'node:crypto';
-import {readFile, writeFile, rename} from 'node:fs/promises';
+import {readFile, rename} from 'node:fs/promises';
 import {networkInterfaces} from 'node:os';
 import {createInterface} from 'node:readline';
-import {setTimeout as delay} from 'node:timers/promises';
 
 const root = `${process.env.XDG_RUNTIME_DIR}/raytone-wifi`;
 const token = () => randomBytes(24).toString('hex');
@@ -67,16 +66,7 @@ export function handoff(lan, port, cookie) {
       if(req.method!=='POST'||req.url!=='/wifi/return'||(!originalPortal && req.headers.host!==host) || !['ready','restored'].includes(state.phase))throw Error();
       let body=''; for await(const chunk of req){body+=chunk;if(body.length>128)throw Error()}
       if(new URLSearchParams(body).get('ticket')!==state.ticket)throw Error();
-      if(!restored){
-        await writeFile(`${root}/${state.ticket}`,'',{flag:'wx'});
-        for(let n=0;n<50;n++){
-          await delay(150);
-          const next=await pending();
-          if(next.ticket!==state.ticket)throw Error();
-          if(next.phase==='saved')break;
-          if(n===49)throw Error();
-        }
-      }
+      if((await pending()).ticket!==state.ticket)throw Error();
       await rename(root+'/state',root+'/finished');
       if(originalPortal)return res.writeHead(303,{Location:'/remote#wifi-restored'}).end();
       return res.writeHead(303,{'Set-Cookie':cookie+'; HttpOnly; SameSite=Lax; Path=/; Max-Age=28800',Location:restored?'/remote#wifi-restored':'/remote#wifi-joined'}).end();

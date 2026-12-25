@@ -1,5 +1,6 @@
 """Run in an independent user unit: changing IP restarts the HTTP gateway."""
 import fcntl
+import ipaddress
 import json
 import os
 from pathlib import Path
@@ -14,6 +15,23 @@ from gi.repository import GLib, NM
 from box_wifi import nm
 
 ROOT = Path(os.environ['XDG_RUNTIME_DIR']) / 'raytone-wifi'
+LAN = tuple(map(ipaddress.ip_network, ('10.0.0.0/8', '172.16.0.0/12', '192.168.0.0/16')))
+
+
+def managed_hotspot(previous):
+    return (Path('/run/raytone-hotspot').is_dir() and
+            nm('-g', '802-11-wireless.mode', 'connection', 'show', 'uuid', previous) == ['ap'] and
+            subprocess.run(['systemctl', 'is-active', '--quiet', 'raytone-hotspot.service']).returncode == 0)
+
+
+def hotspot_service(action):
+    subprocess.run(['/usr/bin/sudo', '-n', '/usr/bin/systemctl', action, 'raytone-hotspot.service'],
+                   check=True, timeout=60)
+
+
+def lan_ready(device):
+    addresses = nm('-g', 'IP4.ADDRESS', 'device', 'show', device)
+    return any(ipaddress.ip_interface(value).ip in network for value in addresses if value for network in LAN)
 
 
 def write(state, phase):
@@ -73,6 +91,7 @@ def switch(data):
     previous = current(device)
     if not previous:
         raise RuntimeError('no fallback')
+    managed = managed_hotspot(previous)
     config = profile(data)
     client = NM.Client.new(None)
     connection = add_profile(client, config)
@@ -84,31 +103,30 @@ def switch(data):
         write(state, 'starting')
         print(json.dumps(state), flush=True)
         time.sleep(2)  # allow delivery before changing networks
+        if managed:
+            hotspot_service('stop')
         activate(device, uid)
+        if not lan_ready(device) or current(device) != uid:
+            raise RuntimeError('no local IPv4 connection')
+        config.get_setting_connection().props.autoconnect = True
+        connection.replace_settings_from_connection(config)
+        if not connection.commit_changes(True, None):
+            raise RuntimeError('could not save Wi-Fi')
+        saved = True
+        state['until'] = int(time.time()) + 120
         write(state, 'ready')
-        deadline = time.monotonic() + max(0, state['until'] - time.time())
-        while time.monotonic() < deadline:
-            if (ROOT / state['ticket']).exists():
-                if current(device) != uid:
-                    break
-                # RemoteConnection snapshots omit secrets; restore the original
-                # settings before persisting so a reboot can reconnect.
-                config.get_setting_connection().props.autoconnect = True
-                connection.replace_settings_from_connection(config)
-                if not connection.commit_changes(True, None):
-                    break
-                saved = True
-                write(state, 'saved')
-                return
-            time.sleep(.25)
     finally:
-        (ROOT / state['ticket']).unlink(missing_ok=True)
         if not saved:
             write(state, 'restoring')
             try:
                 connection.delete(None)
             finally:
-                if current(device) != previous:
+                if managed:
+                    hotspot_service('start')
+                    previous = current(device)
+                    if not previous or not managed_hotspot(previous):
+                        raise RuntimeError('hotspot not restored')
+                elif current(device) != previous:
                     activate(device, previous)
                 state.update(until=int(time.time())+120, target=previous)
                 write(state, 'restored')

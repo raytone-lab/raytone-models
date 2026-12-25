@@ -37,6 +37,11 @@ test('only the original page can retrieve proof and redeem a return once',async 
   assert.equal(ok.status,303);
   assert.equal(ok.headers.get('location'),'/remote#wifi-restored');
   assert.equal((await redeem('once')).status,409);
+  await writeFile(runtime+'/raytone-wifi/state',JSON.stringify({device:process.env.RAYTONE_INTERFACE,until:Date.now()/1000+120,phase:'ready',proof:'match',ticket:'joined',origin}));
+  const joined=await redeem('joined');
+  assert.equal(joined.status,303);
+  assert.equal(joined.headers.get('location'),'/remote#wifi-joined');
+  assert.equal((await redeem('joined')).status,409);
   const portal='http://box.local';
   await writeFile(runtime+'/raytone-wifi/state',JSON.stringify({device:process.env.RAYTONE_INTERFACE,until:Date.now()/1000+120,phase:'restored',proof:'match',ticket:'retry',origin:portal}));
   function relay(method,path,host){
