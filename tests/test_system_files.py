@@ -77,7 +77,8 @@ class SystemFilesTests(unittest.TestCase):
     def test_the_package_installs_the_app(self):
         pkg = (ROOT / "packaging/PKGBUILD").read_text()
         for needle in ("usr/share/raytone-models/app", "raytone-models-app", "applications/raytone-models.desktop",
-                       "icons/hicolor/scalable/apps/raytone-models.svg", "quickshell", "wl-clipboard"):
+                       '"$src/app/brand/raytone-symbol-reverse.svg" "$pkgdir/usr/share/icons/hicolor/scalable/apps/raytone-models.svg"',
+                       "quickshell", "wl-clipboard"):
             self.assertIn(needle, pkg)
         self.assertNotIn("plugin/raytone.models", pkg)
 
