@@ -19,6 +19,7 @@ import pathlib
 import re
 import signal
 import subprocess
+import sys
 
 STATE = pathlib.Path(os.environ.get("XDG_STATE_HOME", pathlib.Path.home() / ".local/state")) / "raytone-models/downloads"
 
@@ -72,10 +73,19 @@ def _write(path, d):
     os.replace(tmp, path)
 
 
+def download_argv(argv, env):
+    """Keep both hf attempts in the same process group so cancellation stops either one."""
+    from . import hf
+
+    if argv[:2] == ["hf", "download"] and env.get("HF_ENDPOINT", "").rstrip("/") == hf.DEFAULT_ENDPOINT:
+        return [sys.executable, "-I", __file__, hf.OFFICIAL_ENDPOINT, *argv]
+    return argv
+
+
 def _spawn(argv, env, log):
     with open(log, "ab") as out:
-        return subprocess.Popen(argv, env=env, stdout=out, stderr=subprocess.STDOUT, stdin=subprocess.DEVNULL,
-                                start_new_session=True)
+        return subprocess.Popen(download_argv(argv, env), env=env, stdout=out, stderr=subprocess.STDOUT,
+                                stdin=subprocess.DEVNULL, start_new_session=True)
 
 
 def _kill(pid):
@@ -86,7 +96,7 @@ def _kill(pid):
 
 
 def start(repo, revision, files, *, include=(), hf_home, token=None, state_dir=STATE, spawn=_spawn, alive=_alive,
-          identity=_identity):
+          identity=_identity, endpoint=None):
     include = list(include)
     wanted = [f for f in files if not include or _matches(f["path"], include)]
     if include and not wanted:
@@ -94,10 +104,10 @@ def start(repo, revision, files, *, include=(), hf_home, token=None, state_dir=S
     did = download_id(repo, revision, include)
     state_dir = pathlib.Path(state_dir)
     with _locked(state_dir):
-        return _start(repo, revision, include, wanted, did, hf_home, token, state_dir, spawn, alive, identity)
+        return _start(repo, revision, include, wanted, did, hf_home, token, state_dir, spawn, alive, identity, endpoint)
 
 
-def _start(repo, revision, include, wanted, did, hf_home, token, state_dir, spawn, alive, identity):
+def _start(repo, revision, include, wanted, did, hf_home, token, state_dir, spawn, alive, identity, endpoint):
     path = state_dir / f"{did}.json"
     if path.exists():
         old = json.loads(path.read_text())
@@ -107,6 +117,8 @@ def _start(repo, revision, include, wanted, did, hf_home, token, state_dir, spaw
     for p in include:
         argv += ["--include", p]
     env = dict(os.environ, HF_HOME=str(hf_home), HF_HUB_DISABLE_TELEMETRY="1")
+    if endpoint:
+        env["HF_ENDPOINT"] = endpoint
     env.pop("HF_TOKEN", None)
     if token:
         env["HF_TOKEN"] = token
@@ -170,3 +182,32 @@ def cancel(did, *, hf_home, state_dir=STATE, kill=_kill, alive=_alive, **_):
             kill(d["pid"])
         d["state"] = "cancelled"
         _write(path, d)
+
+
+# The external hf client exposes an exit status and diagnostics, not structured exceptions.
+_TRANSIENT = re.compile(
+    rb"too many requests|rate[ _-]?limit|timed? ?out|temporary failure in name resolution|"
+    rb"name or service not known|nodename nor servname|connection (?:refused|reset|aborted)|"
+    rb"network is unreachable|connecterror|(?:http(?:/\d(?:\.\d)?)?|status(?: code)?)[ :']+(?:408|429|5\d\d)\b|"
+    rb"\b(?:408|429|5\d\d) (?:client error|server error|bad gateway|service unavailable)",
+    re.I,
+)
+
+
+def _download(fallback, argv):
+    # Keep a bounded tail so a multi-hour progress stream cannot fill memory. Do not
+    # surface the first error to the desktop if the second attempt succeeds.
+    tail = b""
+    with subprocess.Popen(argv, stdout=subprocess.PIPE, stderr=subprocess.STDOUT) as proc:
+        for chunk in iter(lambda: proc.stdout.read(8192), b""):
+            tail = (tail + chunk)[-16384:]
+    if proc.returncode > 0 and _TRANSIENT.search(tail):
+        os.environ["HF_ENDPOINT"] = fallback
+        os.execvp(argv[0], argv)
+    if proc.returncode:
+        sys.stderr.buffer.write(tail)
+    return proc.returncode
+
+
+if __name__ == "__main__":
+    sys.exit(_download(sys.argv[1], sys.argv[2:]))

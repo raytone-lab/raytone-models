@@ -3,10 +3,11 @@ store (finished files plus the partial blobs being written) against the Hub's fi
 import json
 import os
 import pathlib
+import subprocess
 import tempfile
 import unittest
 
-from core import downloads
+from core import downloads, hf
 from tests.test_store import put
 
 SHA = "b" * 40
@@ -34,6 +35,37 @@ class DownloadTests(unittest.TestCase):
 
     def start(self, token=None):
         return downloads.start(REPO, SHA, FILES, include=[f["path"] for f in FILES], token=token, **self.kw)
+
+    def test_transfer_retries_only_network_errors_with_the_same_arguments(self):
+        folder = pathlib.Path(self.tmp.name)
+        client = folder / "hf"
+        client.write_text("""#!/bin/sh
+echo "$HF_ENDPOINT $*" >> "$TRACE"
+if [ "$HF_ENDPOINT" = https://hf-mirror.com ]; then
+    echo "$FAILURE" >&2
+    exit 1
+fi
+""")
+        client.chmod(0o755)
+        trace = folder / "calls"
+        args = ["hf", "download", REPO, "--revision", SHA, "--include", "*.gguf"]
+        env = dict(os.environ, PATH=str(folder) + os.pathsep + os.defpath,
+                   HF_ENDPOINT=hf.DEFAULT_ENDPOINT, TRACE=str(trace))
+        for failure, retry in [("HTTP 429", True), ("httpx.ReadTimeout", True),
+                               ("503 Server Error", True), ("401 Client Error", False),
+                               ("404 Client Error", False), ("No space left on device", False)]:
+            with self.subTest(failure=failure):
+                trace.write_text("")
+                env["FAILURE"] = failure
+                proc = subprocess.run(downloads.download_argv(args, env), env=env, capture_output=True)
+                self.assertEqual(proc.returncode, 0 if retry else 1)
+                sources = [hf.DEFAULT_ENDPOINT] + ([hf.OFFICIAL_ENDPOINT] if retry else [])
+                self.assertEqual(trace.read_text().splitlines(),
+                                 [" ".join([url, *args[1:]]) for url in sources])
+                if retry:
+                    self.assertEqual(proc.stderr, b"")
+        for override in (hf.OFFICIAL_ENDPOINT, "https://private.example"):
+            self.assertEqual(downloads.download_argv(args, {"HF_ENDPOINT": override}), args)
 
     def test_start_runs_hf_pinned_to_the_commit(self):
         d = self.start()

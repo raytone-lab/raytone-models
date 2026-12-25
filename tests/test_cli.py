@@ -28,6 +28,7 @@ class CliTests(unittest.TestCase):
         self.helper_calls = []
         self.current = t / "current"
         self.env = cli.Env(hf_home=self.hf, registry=self.reg, state=t / "state", home=t / "home", current=self.current,
+                           recipe_dirs=[t / "recipes"],  # never load the host's provisioned catalog
                            engines={"vllm": {"image": f"vllm/vllm-openai@{DIGEST}"}},
                            helper=lambda args, stdin=None: self.helper_calls.append((args, stdin)) or {"ok": True},
                            probe=lambda url: url.endswith(":18000/v1/models"),
@@ -600,10 +601,11 @@ class CliTests(unittest.TestCase):
     def test_recipe_fetch_downloads_into_the_store(self):
         self.signed_recipe()
         ran = []
-        self.env.run = lambda argv, env: ran.append((argv, env["HF_HOME"])) or 0
+        self.env.run = lambda argv, env: ran.append((argv, env["HF_HOME"], env["HF_ENDPOINT"])) or 0
         rc, _ = self.run_cli("recipe", "fetch", "qwen38-27b-coder")
         self.assertEqual(rc, 0)
-        [(argv, hf_home)] = ran
+        [(argv, hf_home, endpoint)] = ran
+        self.assertEqual(endpoint, self.env.hf_endpoint)
         self.assertEqual(argv[:3], ["hf", "download", "RadixArk/Qwen3.8-27B-NVFP4-BF16-LMHead"])
         self.assertEqual(hf_home, str(self.hf))
 
@@ -630,11 +632,28 @@ class CliTests(unittest.TestCase):
         self.assertEqual(d["revision"], "a" * 40)
         self.assertEqual([v["name"] for v in d["variants"]], ["Q4_K_M", "Q8_0"])
 
+    def test_download_uses_the_source_that_resolved_the_commit(self):
+        from tests.test_hf import FakeHub
+        self.hub()
+        self.fake.failure = ("/api/models", 429)
+        other = FakeHub()
+        self.addCleanup(other.server_close)
+        self.addCleanup(other.shutdown)
+        official = f"http://127.0.0.1:{other.server_address[1]}"
+        with patch.multiple(cli.hf, DEFAULT_ENDPOINT=self.env.hf_endpoint, OFFICIAL_ENDPOINT=official):
+            rc, out = self.run_cli("download", "big/GGUF", "--json")
+        self.assertEqual(rc, 0, out)
+        [(argv, env)] = self.spawned
+        self.assertEqual(env["HF_ENDPOINT"], official)
+        self.assertEqual(argv[argv.index("--revision") + 1], "a" * 40)
+        self.assertEqual(len(self.fake.seen), 1)
+
     def test_download_a_variant_pins_the_commit(self):
         self.hub()
         rc, out = self.run_cli("download", "unsloth/Qwen3.8-27B-GGUF", "--variant", "Q4_K_M", "--json")
         self.assertEqual(rc, 0, out)
         [(argv, env)] = self.spawned
+        self.assertEqual(env["HF_ENDPOINT"], self.env.hf_endpoint)
         self.assertEqual(argv, ["hf", "download", "unsloth/Qwen3.8-27B-GGUF", "--revision", "a" * 40,
                                 "--include", "Qwen3.8-27B-Q4_K_M.gguf", "--include", "mmproj-F16.gguf"])
         rc, out = self.run_cli("downloads", "--json")
