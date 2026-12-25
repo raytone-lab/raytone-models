@@ -50,7 +50,7 @@ USER_RECIPES = pathlib.Path(os.environ.get("XDG_DATA_HOME", pathlib.Path.home() 
 
 
 def _run(argv, env):
-    return subprocess.call(argv, env=env)
+    return subprocess.call(downloads.download_argv(argv, env), env=env)
 
 
 def elevate_argv(environ):
@@ -420,7 +420,8 @@ def cmd_recipe(a, env):
         # only the instances that run as this recipe; another instance with the same name stays
         matching, _ = _matching(r, env)
         return [env.helper(["stop", iid]) for iid in matching.values()]
-    hf_env = dict(os.environ, HF_HOME=str(env.hf_home), HF_HUB_DISABLE_TELEMETRY="1")
+    hf_env = dict(os.environ, HF_HOME=str(env.hf_home), HF_HUB_DISABLE_TELEMETRY="1",
+                  HF_ENDPOINT=env.hf_endpoint)
     for cmd in recipes.fetch_commands(r):
         if env.run(cmd, hf_env):
             raise SystemExit(f"download failed: {' '.join(cmd[:3])}")
@@ -440,7 +441,8 @@ def cmd_hub(a, env):
 def cmd_download(a, env):
     repo, _, rev = a.repo.partition("@")
     try:
-        sha, files = env.hub().files(repo, rev or None)
+        hub = env.hub()
+        sha, files = hub.files(repo, rev or None)
     except hf.HubError as e:
         raise SystemExit(str(e)) from None
     include = list(a.include or [])
@@ -451,7 +453,7 @@ def cmd_download(a, env):
         include = v["include"]
     try:
         return downloads.start(repo, sha, files, include=include, hf_home=env.hf_home, token=env.token(),
-                               state_dir=env.downloads_dir, spawn=env.spawn)
+                               state_dir=env.downloads_dir, spawn=env.spawn, endpoint=hub.endpoint)
     except downloads.DownloadError as e:
         raise SystemExit(str(e)) from None
 

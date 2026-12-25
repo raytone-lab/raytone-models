@@ -142,6 +142,14 @@ Models live in `/var/lib/raytone-models/hf`, a Hugging Face cache. Engines start
 privileged helper (polkit: local, active, wheel) that runs only what its checks accept. Over SSH,
 where polkit does not let a remote session in, use `RAYTONE_MODELS_ELEVATE=sudo raytone-models ...`.
 
+Hub searches, file listings and downloads use `https://hf-mirror.com` first. On a timeout,
+connection failure, HTTP 408, 429 or 5xx, Raytone retries once on `https://huggingface.co`.
+The transfer uses the same commit and file selection. The external `hf` client must report
+a recognizable network or HTTP error for a transfer to switch. Authentication errors and
+missing repositories do not trigger a retry. Set `HF_ENDPOINT=https://huggingface.co` to
+use only the official Hub, or choose a custom endpoint to stay on that server. A configured
+Hugging Face token can be sent to both hosts when using the default pair.
+
 For the Spark N1x offline kit, import its weight snapshots and trees, verify the image archives
 against their SHA-256 manifests, then load them with `docker load`. Record each local image's
 actual ID in `/etc/raytone-models/engines.json` (for example, the `funasr` entry's `image`

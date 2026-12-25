@@ -5,6 +5,7 @@ import json
 import threading
 import unittest
 import urllib.parse
+from unittest import mock
 
 from core import hf
 
@@ -14,6 +15,7 @@ SHA = "a" * 40
 class FakeHub(http.server.ThreadingHTTPServer):
     def __init__(self):
         self.seen = []
+        self.failure = None
         self.redirect_to = None     # an absolute URL /api/models/moved/away redirects to
         self.next_link = None       # overrides the tree's next-page link
         outer = self
@@ -24,6 +26,9 @@ class FakeHub(http.server.ThreadingHTTPServer):
 
             def do_GET(self):
                 outer.seen.append((self.path, self.headers.get("Authorization")))
+                if outer.failure and outer.failure[0] in self.path:
+                    self.send_error(outer.failure[1])
+                    return
                 u = urllib.parse.urlsplit(self.path)
                 q = urllib.parse.parse_qs(u.query)
                 origin = f"http://127.0.0.1:{outer.server_address[1]}"
@@ -95,6 +100,52 @@ class HubTests(unittest.TestCase):
     def tearDown(self):
         self.hub.shutdown()
         self.hub.server_close()
+
+    def sources(self):
+        other = FakeHub()
+        self.addCleanup(other.server_close)
+        self.addCleanup(other.shutdown)
+        official = f"http://127.0.0.1:{other.server_address[1]}"
+        patch = mock.patch.multiple(hf, DEFAULT_ENDPOINT=self.c.endpoint, OFFICIAL_ENDPOINT=official)
+        patch.start()
+        self.addCleanup(patch.stop)
+        return other
+
+    def test_only_transient_failures_switch_to_official(self):
+        other = self.sources()
+        self.assertTrue(self.c.search("ok"))
+        for code in (401, 403, 404):
+            self.hub.failure = ("/api/models", code)
+            with self.assertRaises(hf.HubError):
+                self.c.search("private")
+        self.assertEqual(other.seen, [])
+        self.hub.failure = ("/api/models", 429)
+        self.assertTrue(self.c.search("limited"))
+        self.assertEqual(self.hub.seen[-1][0], other.seen[0][0])
+        self.assertEqual(self.c.endpoint, hf.OFFICIAL_ENDPOINT)
+
+    def test_timeout_switches_once_and_all_errors_are_reported(self):
+        other = self.sources()
+        other.failure = ("/api/models", 503)
+        with mock.patch.object(self.c.opener, "open", side_effect=TimeoutError("timed out")):
+            with self.assertRaisesRegex(hf.HubError, "timed out.*503"):
+                self.c.search("qwen")
+        self.assertEqual(len(other.seen), 1)
+
+    def test_failure_on_second_page_restarts_the_same_pinned_tree(self):
+        other = self.sources()
+        self.hub.failure = ("cursor=2", 502)
+        sha, files = self.c.files("big/GGUF")
+        self.assertEqual((sha, len(files)), (SHA, 2))
+        self.assertEqual(len(other.seen), 2)
+        self.assertEqual(other.seen[0][0], f"/api/models/big/GGUF/tree/{SHA}?recursive=1")
+
+    def test_custom_endpoint_has_no_fallback(self):
+        self.hub.failure = ("/api/models", 429)
+        with mock.patch.object(hf.Hub, "_select") as select:
+            with self.assertRaisesRegex(hf.HubError, "429"):
+                self.c.search("internal")
+            select.assert_not_called()
 
     def test_search_returns_rows_and_marks_gated_repos(self):
         rows = self.c.search("qwen3.8")

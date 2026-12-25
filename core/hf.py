@@ -3,9 +3,10 @@ variants a user can pick. Downloads themselves go through the official `hf` CLI.
 
 The token, when there is one, travels in the Authorization header only (never in a URL or a log).
 A mirror (HF_ENDPOINT, e.g. https://hf-mirror.com) must be HTTPS unless it is on loopback, and
-every request stays on its origin: redirects and next-page links elsewhere are refused, so the
-token never reaches another host.
+redirects and pagination must stay on their original host. Only the packaged mirror has
+a fallback, always to the official Hub and never to a URL supplied in a response.
 """
+import http.client
 import ipaddress
 import json
 import re
@@ -13,7 +14,8 @@ import urllib.error
 import urllib.parse
 import urllib.request
 
-DEFAULT_ENDPOINT = "https://huggingface.co"
+DEFAULT_ENDPOINT = "https://hf-mirror.com"
+OFFICIAL_ENDPOINT = "https://huggingface.co"
 KINDS = {"video": "text-to-video", "image": "text-to-image", "speech": "automatic-speech-recognition"}
 SHA_RE = re.compile(r"^[0-9a-f]{40}$")
 LINK_NEXT_RE = re.compile(r'<([^>]+)>\s*;\s*rel="?next"?')
@@ -22,6 +24,10 @@ QUANT_RE = re.compile(r"(?i)(UD-[A-Z0-9_]+|IQ\d_[A-Z0-9_]+|Q\d_K_(?:XL|[SML])|Q\
 
 class HubError(RuntimeError):
     pass
+
+
+class _Unavailable(HubError):
+    """Transient connection or service failure."""
 
 
 def _loopback(host):
@@ -48,23 +54,41 @@ class _SameOrigin(urllib.request.HTTPRedirectHandler):
 
 class Hub:
     def __init__(self, endpoint=DEFAULT_ENDPOINT, token=None, timeout=20):
+        self.token, self.timeout = token, timeout
+        self._select(endpoint)
+
+    def _select(self, endpoint):
         u = urllib.parse.urlsplit(endpoint)
         if u.scheme != "https" and not (u.scheme == "http" and _loopback(u.hostname or "")):
             raise HubError(f"{endpoint}: a Hub endpoint must be https")
-        self.endpoint, self.token, self.timeout = endpoint.rstrip("/"), token, timeout
+        self.endpoint = endpoint.rstrip("/")
         self.origin = _origin(self.endpoint)
         self.opener = urllib.request.build_opener(_SameOrigin(self.origin))
 
-    def _get(self, path, params=None):
-        url = self.endpoint + urllib.parse.quote(path) + ("?" + urllib.parse.urlencode(params, doseq=True) if params else "")
-        return self._fetch(url, path)[0]
+    def _get(self, path, params=None, *, paged=False):
+        suffix = urllib.parse.quote(path) + ("?" + urllib.parse.urlencode(params, doseq=True) if params else "")
+        try:
+            return self._read(path, suffix, paged)
+        except _Unavailable as primary:
+            if self.endpoint != DEFAULT_ENDPOINT:
+                raise
+            # Start again at page one of the pinned tree, never reuse the mirror's cursor.
+            self._select(OFFICIAL_ENDPOINT)
+            try:
+                return self._read(path, suffix, paged)
+            except HubError as secondary:
+                detail = str(secondary)
+                if OFFICIAL_ENDPOINT not in detail:
+                    detail = f"{OFFICIAL_ENDPOINT}: {detail}"
+                raise HubError(f"{primary} | {detail}") from None
 
-    def _get_all(self, path, params=None):
-        """A listing the Hub pages with Link: <next>; rel="next"."""
-        url = self.endpoint + urllib.parse.quote(path) + ("?" + urllib.parse.urlencode(params, doseq=True) if params else "")
+    def _read(self, path, suffix, paged):
+        url = self.endpoint + suffix
         out = []
         while url:
             rows, link = self._fetch(url, path)
+            if not paged:
+                return rows
             out += rows
             m = LINK_NEXT_RE.search(link or "")
             url = m.group(1) if m else None
@@ -80,12 +104,17 @@ class Hub:
             with self.opener.open(urllib.request.Request(url, headers=headers), timeout=self.timeout) as r:
                 return json.load(r), r.headers.get("Link")
         except urllib.error.HTTPError as e:
+            e.close()
+            if e.code in (408, 429) or 500 <= e.code < 600:
+                raise _Unavailable(f"{self.endpoint}{path}: HTTP {e.code}") from None
             if e.code in (401, 403):
                 raise HubError(f"{path}: needs a Hugging Face token with access (gated or private)") from None
             if e.code == 404:
                 raise HubError(f"{path}: not found") from None
             raise HubError(f"{path}: the Hub answered {e.code}") from None
-        except (OSError, ValueError) as e:
+        except (OSError, http.client.IncompleteRead) as e:
+            raise _Unavailable(f"cannot reach {self.endpoint}: {e}") from None
+        except ValueError as e:
             raise HubError(f"cannot reach {self.endpoint}: {e}") from None
 
     def search(self, query, kind=None, limit=30):
@@ -106,7 +135,7 @@ class Hub:
         if not isinstance(sha, str) or not SHA_RE.fullmatch(sha):
             raise HubError(f"{repo}: the Hub did not name a full commit for {revision or 'the main branch'}")
         repo = info.get("id") or repo     # a renamed repo answers under its new name
-        tree = self._get_all(f"/api/models/{repo}/tree/{sha}", {"recursive": "1"})
+        tree = self._get(f"/api/models/{repo}/tree/{sha}", {"recursive": "1"}, paged=True)
         files = [{"path": f["path"], "size": int(f.get("size", 0)), "sha256": (f.get("lfs") or {}).get("oid")}
                  for f in tree if f.get("type") == "file"]
         return sha, files
