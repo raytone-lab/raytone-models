@@ -336,6 +336,48 @@ class AppLogicTests(unittest.TestCase):
         self.assertIsNone(call("launchArgs", "codesphere"))
         self.assertIsNone(call("agentCommand", "codesphere"))
 
+    def test_local_name_tracks_the_selected_model_when_running(self):
+        model = {"repo": "RapidAI/RapidOCR", "snapshot": "pp6"}
+        recipe = {"state": "ready", "running": True, "title": "PP-OCRv6",
+                  "components": [{"engine": "ppocr", "snapshot": "pp6"}]}
+        self.assertEqual(call("localModelName", model, [recipe]), "PP-OCRv6")
+        self.assertEqual(call("localModelName", dict(model, snapshot="other"), [recipe]), "RapidOCR")
+        self.assertEqual(call("localModelName", {"name": "gemma:latest"}, []), "gemma:latest")
+
+    def test_local_color_marks_are_bundled(self):
+        expected = {
+            "RadixArk/Qwen4-35B-A3B": "qwen-color.svg",
+            "iic/SenseVoiceSmall": "qwenaudio.png",
+            "SenseVoice-Small": "qwenaudio.png",
+            "mistralai/NemoChonk-Nano": "mistral-color.svg",
+            "MiniMax-H3": "minimax-color.svg",
+            "google/embeddinggemma-2": "gemma-color.svg",
+            "Muse-Glimmer": "muse-color.svg",
+            "ACE-Step1.5": "acemusic.png",
+            "custom/unknown": "",
+        }
+        for name, asset in expected.items():
+            brand = call("modelBrand", name)
+            self.assertEqual(call("modelColorAsset", name, brand), asset, name)
+            if asset:
+                self.assertTrue((JS.parent / "brand" / asset).is_file())
+
+    def test_model_marks_use_the_model_family_or_specific_recipe_title(self):
+        families = {
+            "zimage": ["Comfy-Org/Z-Image-Turbo", "z_image_turbo", "z-image-turbo"],
+            "paddle": ["PP-OCRv6", "pp-ocrv6", "PP_OCRv6_det_small"],
+            "hexgrad": ["hexgrad/Kokoro-82M-v1.1-zh", "Kokoro-82M"],
+            "qwen": ["iic/SenseVoiceSmall", "SenseVoice-Small", "RadixArk/Qwen4-35B-A3B-NVFP4"],
+            "mistral": ["mistralai/NemoChonk-Nano-95B-A7B-Preview", "mixtral:8x7b"],
+            "gemma": ["google/embeddinggemma-2"],
+            "": ["RapidAI/RapidOCR", "custom/unknown", "custom/kokorobot", ""],
+        }
+        for brand, names in families.items():
+            if brand:
+                self.assertTrue((JS.parent / "brand" / (brand + ".svg")).is_file())
+            for name in names:
+                self.assertEqual(call("modelBrand", name), brand, name)
+
     def test_a_name_is_shown_as_its_publisher_wrote_it(self):
         """A repo id is not a display name. Casing it by rule invents names: gpt-oss is styled
         lowercase on purpose and bge-m3 is written BGE-M3, so "no capital" says nothing about

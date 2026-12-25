@@ -1,8 +1,19 @@
 Raytone model marks
 
+Z-Image: custom lightning pictogram inspired by the project heading.
+https://github.com/Tongyi-MAI/Z-Image
+PP-OCR: vector adaptation of the PaddlePaddle organization mark.
+https://github.com/PaddlePaddle
+Kokoro: monochrome adaptation of the Hexgrad publisher mark.
+https://github.com/hexgrad
+SenseVoice: QwenAudio organization avatar (https://avatars.githubusercontent.com/QwenAudio?s=128).
+https://github.com/QwenAudio/SenseVoice
+NemoChonk uses the existing Mistral mark.
+https://huggingface.co/mistralai/NemoChonk-Nano-95B-A7B-Preview
+
 OpenAI, BAAI, Liquid, Zhipu and ModelScope (FunASR publisher): Lobe Icons.
-ACE Music: https://acemusic.ai/public/assets/favicon-192.png
-OpenMOSS: https://github.com/OpenMOSS.png?size=96
+ACE Music (including a grayscale variant): https://acemusic.ai/public/assets/favicon-192.png
+OpenMOSS (including a grayscale variant): https://github.com/OpenMOSS.png?size=96
 
 Agent and engine marks (local display only):
 OpenCode, Claude Code, Codex, Pi, Hermes Agent, OpenClaw, GitHub Copilot,
@@ -21,7 +32,10 @@ MiniCPM: symbol from ModelBest's MiniCPM lockup.
 https://www.modelbest.cn/modelbest/minicpm.DEfaiJSo.svg
 
 Muse (Meta), MiniMax, NVIDIA, Qwen, Gemma, DeepSeek, Mistral and Meta:
-monochrome SVGs from @lobehub/icons-static-svg 1.107.0, with explicit fill and dimensions for Qt.
+SVGs from @lobehub/icons-static-svg 1.107.0, with explicit fill and dimensions for Qt.
+The full-color variants of these marks, Zhipu and ModelScope are also from that package.
+PaddlePaddle and BAAI colors follow their organization marks. The Z-Image
+lightning is a project pictogram, not an official standalone logo.
 https://github.com/lobehub/lobe-icons
 
 Trademarks belong to their respective owners. The following license applies to the LobeHub assets.

@@ -1,5 +1,6 @@
 import QtQuick
 import QtQuick.Controls
+import QtQuick.Effects
 import QtQuick.Layouts
 import ".."
 import "../components"
@@ -20,10 +21,41 @@ ColumnLayout {
             }))
         return matches.map(recipe => recipe.id === "raytone-studio" ? I18n.tr("Raytone Text & Video") : I18n.tr(recipe.title || recipe.id))
     }
-    property bool listMode: false
+    property bool listMode: true
     readonly property int actionWidth: Math.max(76, Math.ceil(actionMetrics.advanceWidth(I18n.tr("Details"))) + 16)
     FontMetrics { id: actionMetrics; font.family: Theme.font; font.pixelSize: Theme.sizeControl; font.weight: Font.DemiBold }
     onListModeChanged: scroll.contentY = 0
+    // Keep the name column fixed even for unknown models or a missing asset.
+    component LocalModelLogo: Rectangle {
+        required property string modelName
+        implicitWidth: 40
+        implicitHeight: 40
+        color: Theme.raised
+        radius: Theme.radiusCallout
+        ModelLogo {
+            originalColors: true
+            id: mark
+            anchors.centerIn: parent
+            modelName: parent.modelName
+            // Compensate for whitespace in the Paddle and Gemma artwork.
+            extent: (Theme.dark ? 24 : 26) + (brand === "paddle" ? 4 : brand === "gemma" ? 3 : 0)
+            layer.enabled: Theme.dark && colorAsset !== "" && GraphicsInfo.api !== GraphicsInfo.Software
+            layer.effect: MultiEffect {
+                saturation: -0.28
+                brightness: mark.colorAsset === "qwen-color.svg" ? 0.42 : 0.16
+            }
+        }
+        Image {
+            anchors.centerIn: parent
+            width: mark.extent
+            height: width
+            visible: !mark.brand || mark.status === Image.Error
+            source: visible ? Theme.icon("cubes") : ""
+            sourceSize: Qt.size(52, 52)
+            Accessible.ignored: true
+        }
+    }
+
     StopDialog {
         id: stopDialog
         onConfirmed: (name, key) => {
@@ -65,7 +97,12 @@ ColumnLayout {
 
     property var responses: ({})
     readonly property var library: backend.models.concat(backend.ollamaModels)
-    readonly property var filtered: library.filter(entry => [entry.repo, entry.name, entry.role, entry.format, entry.quant, I18n.tr(entry.role || "")].join(" ").toLowerCase().includes(filterField.text.trim().toLowerCase()))
+    readonly property var filtered: {
+        const query = filterField.text.trim().toLowerCase()
+        if (!query) return library
+        return library.filter(entry => [entry.repo, Logic.localModelName(entry, backend.recipes),
+            entry.role, entry.format, entry.quant, I18n.tr(entry.role || "")].join(" ").toLowerCase().includes(query))
+    }
     readonly property real diskBytes: library.reduce((sum, entry) => sum + (entry.size || 0), 0)
 
     component Metric: ColumnLayout {
@@ -185,13 +222,7 @@ ColumnLayout {
                     readonly property string role: instance?.role || signedPart?.role || modelData.role || ""
                     readonly property bool chatCapable: !["embedding", "asr", "tts", "image", "video", "music", "ocr", "rerank"].includes(role)
                         && !draft && modelData.chat !== false && instance?.chat !== false && modelData.format !== "diffusion" && !/^(iic\/funasr|Qwen\/Qwen3-TTS|AceStep\/Ace-Step)/i.test(modelData.repo || "")
-                    readonly property string name: {
-                        if (ollama) return modelData.name
-                        // A repository such as RapidOCR holds several models. Use the exact signed subset.
-                        if (["sensevoice", "kokoro", "ppocr", "bge-reranker"].includes(instance?.engine || signedPart?.engine))
-                            return Logic.modelRecipe(page.backend.recipes, key)?.title || Logic.modelName(modelData.repo)
-                        return Logic.modelName(modelData.repo)
-                    }
+                    readonly property string name: Logic.localModelName(modelData, page.backend.recipes)
                     readonly property string fileFormat: {
                         if (modelData.format !== "unknown") return modelData.format || "—"
                         if (modelData.files?.some(f => f.endsWith(".onnx"))) return "ONNX"
@@ -199,6 +230,7 @@ ColumnLayout {
                         return modelData.format
                     }
                     readonly property var linked: page.linkedRecipes(modelData)
+                        .filter(title => title.toLowerCase() !== row.name.toLowerCase())
                     readonly property string stateText: draft ? I18n.tr("draft") : storeState.percent === undefined ? I18n.tr(storeState.kind)
                         : storeState.kind === "downloading" ? I18n.tr("downloading %1%", storeState.percent) : I18n.tr("incomplete %1%", storeState.percent)
                     Layout.fillWidth: true
@@ -220,14 +252,7 @@ ColumnLayout {
                             Layout.fillWidth: true
                             Layout.preferredWidth: details.inlineSpecs ? 3 : 1
                             spacing: 9
-                            Rectangle {
-                                implicitWidth: 40
-                                implicitHeight: 40
-                                color: Theme.raised
-                                radius: Theme.radiusCallout
-                                visible: logo.brand !== ""
-                                ModelLogo { id: logo; anchors.centerIn: parent; modelName: row.name; extent: 26 }
-                            }
+                            LocalModelLogo { modelName: row.name }
                             ColumnLayout {
                                 Layout.fillWidth: true
                                 Layout.minimumWidth: 0
@@ -373,6 +398,7 @@ ColumnLayout {
     Popup {
         id: inspector
         property var entry: ({})
+        readonly property string displayName: Logic.localModelName(entry, page.backend.recipes)
         readonly property var linked: page.linkedRecipes(entry)
         parent: Overlay.overlay
         anchors.centerIn: parent
@@ -389,11 +415,11 @@ ColumnLayout {
             spacing: 18
             RowLayout {
                 spacing: 12
-                ModelLogo { modelName: inspector.entry.repo || inspector.entry.name || ""; extent: 32; visible: brand !== "" }
+                LocalModelLogo { modelName: inspector.displayName }
                 ColumnLayout {
                     spacing: 3
                     DialogText { text: I18n.tr("Model details"); font.pixelSize: Theme.sizeCaption }
-                    DialogText { heading: true; font.pixelSize: Theme.sizeFeatured; maximumLineCount: 2; elide: Text.ElideMiddle; text: inspector.entry.repo ? Logic.modelName(inspector.entry.repo) : inspector.entry.name || "" }
+                    DialogText { heading: true; font.pixelSize: Theme.sizeFeatured; maximumLineCount: 2; elide: Text.ElideMiddle; text: inspector.displayName }
                 }
             }
             Flickable {
