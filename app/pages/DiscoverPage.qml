@@ -1,9 +1,11 @@
 import QtQuick
 import QtQuick.Controls
 import QtQuick.Layouts
+import Quickshell.Io
 import ".."
 import "../components"
 import "../logic.js" as Logic
+import "../benchmark.js" as Benchmark
 
 ColumnLayout {
     id: page
@@ -12,6 +14,22 @@ ColumnLayout {
     property string selectedRepo: ""
     property string selectedVariant: ""
     property bool searched: false
+    property string benchmarkId: ""
+    readonly property var picks: searched ? Benchmark.featured(benchmarks, query.text.trim(), kind) : []
+    readonly property var picked: picks.find(row => row.id === benchmarkId) || null
+    readonly property bool empty: !visibleResults.length && !picks.length && !selectedRepo
+
+    function openBenchmark(suffix) {
+        const url = "https://benchmark.raytone.com/" + suffix
+        if (!Qt.openUrlExternally(url))
+            backend.lastError = I18n.tr("Could not open the browser. Visit %1 manually.", url)
+    }
+
+    function showBenchmark(key) {
+        selectedRepo = ""
+        selectedVariant = ""
+        benchmarkId = key
+    }
     readonly property real total: page.backend.stats ? page.backend.stats.memory.total : 0
     readonly property var visibleResults: !searched || !query.text.trim() ? [] : page.backend.searchResults.filter(function (r) {
         if (page.kind === "llm") return /text-generation|image-text-to-text/.test(r.pipeline) || r.gguf
@@ -23,7 +41,25 @@ ColumnLayout {
         query.deselect()
         query.focus = false
     }
-    onVisibleChanged: if (!visible) blurSearch()
+    property var benchmarks: null
+    property double nextCheck: 0
+    function loadBenchmarks() {
+        if (!visible || benchmarkFeed.running || Date.now() < nextCheck) return
+        nextCheck = Date.now() + 3600000
+        benchmarkFeed.running = true
+    }
+    Component.onCompleted: loadBenchmarks()
+    onVisibleChanged: visible ? loadBenchmarks() : blurSearch()
+    Process {
+        id: benchmarkFeed
+        command: ["python3", "-I", decodeURIComponent(Qt.resolvedUrl("../benchmark.py").toString().replace(/^file:\/\//, ""))]
+        stdout: SplitParser {
+            onRead: line => {
+                const feed = JSON.parse(line)
+                if (Array.isArray(feed.rows)) page.benchmarks = feed
+            }
+        }
+    }
     PointHandler {
         onActiveChanged: if (active && query.activeFocus && !query.contains(query.mapFromItem(page, point.position))) page.blurSearch()
     }
@@ -31,6 +67,8 @@ ColumnLayout {
         blurSearch()
         if (query.text.trim() === "") return
         page.searched = true
+        page.benchmarkId = ""
+        Qt.callLater(results.positionViewAtBeginning)
         page.selectedRepo = ""
         page.selectedVariant = ""
         page.backend.search(query.text.trim(), page.kind === "video" ? "video" : "")
@@ -121,7 +159,7 @@ ColumnLayout {
     RowLayout {
         Layout.fillWidth: true
         Layout.fillHeight: true
-        Layout.maximumHeight: page.visibleResults.length === 0 && !page.selectedRepo
+        Layout.maximumHeight: page.empty
             ? Math.min(320, Math.max(240, Math.round(page.height * 0.4))) : Infinity
         spacing: 16
 
@@ -133,7 +171,7 @@ ColumnLayout {
                 id: searchGuide
                 anchors.centerIn: parent
                 width: Math.min(parent.width - 32, 720)
-                visible: page.visibleResults.length === 0
+                visible: page.empty
                 spacing: parent.height >= 270 ? 32 : 24
                 RowLayout {
                     Layout.alignment: Qt.AlignHCenter
@@ -176,12 +214,34 @@ ColumnLayout {
             }
             ListView {
                 id: results
-                visible: count > 0
+                visible: count > 0 || page.picks.length > 0
                 anchors.fill: parent
                 anchors.margins: 8
                 spacing: 4
                 clip: true
                 model: page.visibleResults
+                header: Column {
+                    width: results.width
+                    visible: page.picks.length > 0
+                    height: visible ? implicitHeight : 0
+                    BenchmarkResults {
+                        width: parent.width
+                        rows: page.picks
+                        selectedId: page.benchmarkId
+                        onPicked: key => page.showBenchmark(key)
+                        onViewAll: page.openBenchmark("?q=" + encodeURIComponent(query.text.trim())
+                            + (page.kind === "all" ? "" : "&task=" + page.kind))
+                    }
+                    Text {
+                        width: parent.width
+                        height: visible ? 48 : 0
+                        visible: !results.count
+                        text: page.backend.searching ? I18n.tr("Searching…") : I18n.tr("No models match these filters.")
+                        font.family: Theme.font; font.pixelSize: Theme.sizeBody; color: Theme.muted
+                        horizontalAlignment: Text.AlignHCenter; verticalAlignment: Text.AlignVCenter
+                    }
+                }
+                onCountChanged: if (count) Qt.callLater(positionViewAtBeginning)
                 ScrollBar.vertical: RScrollBar {}
                 HoverHighlight {
                     id: resultHighlight
@@ -195,6 +255,7 @@ ColumnLayout {
                     id: r
                     required property var modelData
                     readonly property bool current: page.selectedRepo === modelData.id
+                    readonly property var report: Benchmark.match(page.benchmarks, modelData.id, "")
                     readonly property bool hovered: repoHover.hovered
                     onHoveredChanged: resultHighlight.track(r)
                     width: results.width
@@ -220,6 +281,7 @@ ColumnLayout {
                         kind: r.modelData.gated ? "pending" : "neutral"
                     }
                     ColumnLayout {
+                        id: repoColumn
                         anchors.left: parent.left
                         anchors.right: accessStatus.left
                         anchors.verticalCenter: parent.verticalCenter
@@ -242,14 +304,26 @@ ColumnLayout {
                             Layout.fillWidth: true
                             spacing: 10
                             Text { text: "↓ " + Number(r.modelData.downloads).toLocaleString(I18n.locale, "f", 0); color: Theme.muted; font.family: Theme.font; font.pixelSize: Theme.sizeCaption }
-                            Text { text: r.modelData.gguf ? "GGUF" : (r.modelData.library || I18n.tr("Library not specified")); color: Theme.muted; font.family: Theme.font; font.pixelSize: Theme.sizeCaption; elide: Text.ElideRight }
-                            Item { Layout.fillWidth: true }
+                            Text {
+                                text: r.modelData.gguf ? "GGUF" : (r.modelData.library || I18n.tr("Library not specified"))
+                                visible: !r.report || repoColumn.width >= (r.modelData.gguf ? 205 : 260)
+                                Layout.maximumWidth: 110
+                                color: Theme.muted; font.family: Theme.font; font.pixelSize: Theme.sizeCaption; elide: Text.ElideRight
+                            }
+                            Text {
+                                Layout.fillWidth: true
+                                text: !r.report ? "" : repoColumn.width < 350 ? I18n.tr("Benchmark")
+                                    : I18n.tr("Benchmark") + " · " + (r.report.matched ? r.report.row.metric : r.report.hardware)
+                                color: Theme.availableText
+                                font.family: Theme.font; font.pixelSize: Theme.sizeCaption; font.weight: Font.Medium
+                                textFormat: Text.PlainText; elide: Text.ElideRight
+                            }
                         }
                     }
                     MouseArea {
                         anchors.fill: parent
                         cursorShape: Qt.PointingHandCursor
-                        onClicked: { page.selectedRepo = r.modelData.id; page.selectedVariant = ""; page.backend.openRepo(r.modelData.id) }
+                        onClicked: { page.benchmarkId = ""; page.selectedRepo = r.modelData.id; page.selectedVariant = ""; page.backend.openRepo(r.modelData.id) }
                     }
                 }
             }
@@ -257,24 +331,28 @@ ColumnLayout {
 
         GlassPanel {
             id: detailPane
-            visible: page.selectedRepo !== ""
+            visible: page.selectedRepo !== "" || !!page.picked
             Layout.preferredWidth: Math.min(410, page.width * 0.48)
             onVisibleChanged: if (visible) revealDetails.restart()
             NumberAnimation { id: revealDetails; target: detailPane; property: "opacity"; from: 0; to: 1; duration: 180 }
             Layout.fillHeight: true
             radius: Theme.radiusCard
-            readonly property var detail: page.backend.repoDetail
+            readonly property var detail: page.selectedRepo ? page.backend.repoDetail : null
             readonly property var variants: detail ? detail.variants : []
             readonly property string recommended: Logic.recommended(variants, page.total)
+            readonly property var report: page.picked ? { row: page.picked, matched: true }
+                : Benchmark.match(page.benchmarks, page.selectedRepo, page.selectedVariant)
+            onReportChanged: metrics.contentY = 0
             ColumnLayout {
                 anchors.fill: parent
                 anchors.margins: 16
                 spacing: 10
-                Text { text: I18n.tr("REPOSITORY DETAILS"); color: Theme.muted; font.family: Theme.font; font.pixelSize: Theme.sizeDense; font.letterSpacing: I18n.rightToLeft ? 0 : 1.4; font.weight: Font.Bold }
+                Text { visible: !page.picked; text: I18n.tr("REPOSITORY DETAILS"); color: Theme.muted; font.family: Theme.font; font.pixelSize: Theme.sizeDense; font.letterSpacing: I18n.rightToLeft ? 0 : 1.4; font.weight: Font.Bold }
                 Text {
-                    text: page.selectedRepo || I18n.tr("Pick a result to see its variants.")
-                    color: page.selectedRepo ? Theme.text : Theme.muted
-                    font.family: Theme.font; font.pixelSize: page.selectedRepo ? Theme.sizeCard : Theme.sizeBody; font.weight: Font.Bold
+                    text: page.picked?.name || page.selectedRepo
+                    textFormat: Text.PlainText
+                    color: Theme.text
+                    font.family: Theme.font; font.pixelSize: Theme.sizeCard; font.weight: Font.Bold
                     wrapMode: Text.WrapAnywhere; Layout.fillWidth: true
                 }
                 Text {
@@ -283,9 +361,10 @@ ColumnLayout {
                                                       I18n.plural(detailPane.variants.length, "%1 variant", "%1 variants")) : ""
                     color: Theme.muted; font.family: Theme.mono; font.pixelSize: Theme.sizeCaption
                 }
-                Text { visible: page.backend.loadingRepo; text: I18n.tr("Resolving files…"); color: Theme.muted; font.family: Theme.font; font.pixelSize: Theme.sizeBody }
+                Text { visible: !!page.selectedRepo && page.backend.loadingRepo; text: I18n.tr("Resolving files…"); color: Theme.muted; font.family: Theme.font; font.pixelSize: Theme.sizeBody }
                 ListView {
                     id: variantList
+                    visible: !!page.selectedRepo
                     Layout.fillWidth: true
                     Layout.fillHeight: true
                     clip: true
@@ -322,7 +401,31 @@ ColumnLayout {
                         }
                     }
                 }
+                Rectangle {
+                    visible: !!detailPane.report && !page.picked
+                    Layout.fillWidth: true; implicitHeight: 1; color: Theme.border
+                }
+                Flickable {
+                    id: metrics
+                    visible: !!detailPane.report
+                    Layout.fillWidth: true
+                    Layout.fillHeight: !!page.picked
+                    Layout.preferredHeight: Math.min(contentHeight, Math.max(90, detailPane.height - 260))
+                    contentWidth: width
+                    contentHeight: benchmarkDetail.implicitHeight
+                    clip: true
+                    boundsBehavior: Flickable.StopAtBounds
+                    ScrollBar.vertical: RScrollBar {}
+                    BenchmarkDetails {
+                        id: benchmarkDetail
+                        width: metrics.width - (metrics.contentHeight > metrics.height ? 12 : 0)
+                        row: detailPane.report?.row || ({})
+                        reference: !detailPane.report?.matched
+                        onOpenReport: page.openBenchmark("#r-" + encodeURIComponent(row.id))
+                    }
+                }
                 RButton {
+                    visible: !!page.selectedRepo
                     Layout.fillWidth: true
                     variant: "primary"
                     readonly property var chosen: (detailPane.variants || []).filter(function (x) { return x.name === page.selectedVariant })[0]
@@ -393,5 +496,5 @@ ColumnLayout {
             }
         }
     }
-    Item { Layout.fillHeight: true; visible: page.visibleResults.length === 0 && !page.selectedRepo }
+    Item { Layout.fillHeight: true; visible: page.empty }
 }
