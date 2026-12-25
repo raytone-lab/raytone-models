@@ -1,6 +1,6 @@
 import {begin,handoff,validNetwork} from './handoff.mjs';
 import {desktopWake} from './wake.mjs';
-import {gatewayEntry} from './device-entry.mjs';
+import {deviceHost,localPeers} from './device-entry.mjs';
 import {pairingPanel} from './pairing-panel.mjs';
 import {networkInterfaces} from 'node:os';
 import {bluetooth} from './bluetooth.mjs';
@@ -19,7 +19,7 @@ process.umask(0o077);
 const [box,lan,port='4196']=process.argv.slice(2);
 const privateIP=ip=>isIPv4(ip)&&/^(192\.168|10|172\.(1[6-9]|2\d|3[01]))\./.test(ip);
 if(![box,lan].every(privateIP)||!/^\d+$/.test(port))throw Error('指定盒子与本机局域网地址及端口');
-const host=`${lan}:${port}`, ipOrigin='http://'+host;
+const host=`${lan}:${port}`;
 const worker=await readFile(new URL('box_worker.py',import.meta.url),'base64');
 const direct=box===lan;
 const canWake=direct && process.env.RAYTONE_LAUNCH==='1';
@@ -31,15 +31,21 @@ function startWorker(){
 }
 const {call,dispatch}=boxBridge(box,startWorker,direct);
 const first=await call(null);
-const key=()=>randomBytes(24).toString('base64url');
-const saved=direct?await readFile('entry.txt','utf8').catch(()=>null):null;
-const entry=saved?.startsWith(ipOrigin+'/join/')?new URL(saved).pathname:'/join/'+key(),cookie=`rt${port}=${key()}`;
-const device=canWake ? await gatewayEntry(port) : null;
+// The installed Box is shared on its own LAN. Keep the development SSH bridge private.
+const shared=direct && port==='4197';
+const entryHost=shared ? deviceHost() || lan : host;
+const entryPath=shared ? '' : '/join/'+randomBytes(24).toString('base64url');
+const entryUrl='http://'+entryHost+entryPath;
+const cookie=shared ? null : `rt${port}=${randomBytes(24).toString('base64url')}`;
+const links=networkInterfaces();
+const local=shared && localPeers(lan,process.env.RAYTONE_INTERFACE ?
+  links[process.env.RAYTONE_INTERFACE] || [] : Object.values(links).flat());
+const validHost=req=>shared ? [entryHost,lan].includes(req.headers.host?.toLowerCase().replace(/:80$/,'')) : req.headers.host===host;
+const session=req=>shared || req.headers.cookie?.split('; ').includes(cookie);
+const trustedPeer=req=>!shared || local(req.socket.remoteAddress);
+const publicPort=shared ? '' : port;
+const transfer=canWake && process.env.RAYTONE_INTERFACE && process.env.XDG_RUNTIME_DIR ? handoff(lan,publicPort,cookie) : null;
 let panel;
-const entries=new Map([[host,entry]]);
-if(device)entries.set(device.host,device.path);
-const authorized=req=>entries.has(req.headers.host) && req.headers.cookie?.split('; ').includes(cookie);
-const transfer=canWake && process.env.RAYTONE_INTERFACE && process.env.XDG_RUNTIME_DIR ? handoff(lan,port,cookie) : null;
 const routes={};
 const history=[];
 let scanTask;
@@ -50,7 +56,8 @@ async function network(mode,...args){
 let busy=false,task,result={};
 function sync(d){
  if(d.device!==first.device)process.exit(1);
- Object.assign(routes,mapBox(d,host));Object.assign(routes["/api/state"],desktopData,{canWake});
+ panel?.network(d.ssid,d.hotspot);
+ Object.assign(routes,mapBox(d,entryHost));Object.assign(routes["/api/state"],desktopData,{canWake});
  Object.assign(routes['/api/state'],result,{busy});
 }
 const videos=new Map();
@@ -109,14 +116,24 @@ setInterval(async()=>{
 },direct?350:900);
 const server=createServer(async(req,res)=>{
  res.setHeader('Cache-Control','no-store');res.setHeader('Referrer-Policy','no-referrer');res.setHeader('X-Frame-Options','DENY');
- if(req.method==='GET' && entries.get(req.headers.host)===req.url){
-  panel?.joined(req.socket.remoteAddress);
-  return res.writeHead(303,{'Set-Cookie':cookie+'; HttpOnly; SameSite=Lax; Path=/; Max-Age=28800',Location:'/remote#connect-auto'}).end();
- }
+ if(!trustedPeer(req))return res.writeHead(403).end();
  if(transfer && req.url.startsWith('/wifi/'))return transfer(req,res);
- if(!authorized(req))return res.writeHead(403).end('请扫描设备二维码');
+ if(!validHost(req)){
+  if(shared && req.socket.remoteAddress==='127.0.0.1' && ['GET','HEAD'].includes(req.method)
+     && ['/hotspot-detect.html','/generate_204','/gen_204','/library/test/success.html'].includes(req.url.split('?')[0])){
+   return res.writeHead(302,{Location:entryUrl+'/'}).end();
+  }
+  return res.writeHead(421).end();
+ }
  const origin='http://'+req.headers.host;
  const path=req.url.split('?')[0];
+ if(req.headers.origin && req.headers.origin!==origin)return res.writeHead(403).end();
+ if(shared ? path==='/' && ['GET','HEAD'].includes(req.method) : req.method==='GET' && req.url===entryPath){
+  if(req.method==='GET')panel?.joined(req.socket.remoteAddress);
+  if(cookie)res.setHeader('Set-Cookie',cookie+'; HttpOnly; SameSite=Lax; Path=/; Max-Age=28800');
+  return res.writeHead(303,{Location:'/remote#recipes'}).end();
+ }
+ if(!session(req))return res.writeHead(403).end('请扫描设备二维码');
  if(canWake && path==='/api/desktop/wake'){
   if(req.method!=='POST'||req.headers.origin!==origin)return res.writeHead(403).end();
   if(busy)return res.writeHead(409).end('正在切换模型，请稍后重试');
@@ -151,7 +168,7 @@ const server=createServer(async(req,res)=>{
     const wifi=await network('status');
     if(!wifi.ssid||data.ssid===wifi.ssid||!validNetwork(data,wifi.networks,wifi.direct))return res.writeHead(400).end('请检查网络名称和 Wi-Fi 密码后重试');
     const {alias,proof,ticket}=await begin({ssid:data.ssid,security:data.security,password:data.password},origin);
-    return res.end(JSON.stringify({alias,proof,ticket,port}));
+    return res.end(JSON.stringify({alias,proof,ticket,port:publicPort}));
    }
    if(path.endsWith('/disconnect')){
     if(!post||busy||data.ssid!==routes['/api/network/status'].ssid)return res.writeHead(409).end('请检查当前网络和任务');
@@ -207,7 +224,8 @@ const server=createServer(async(req,res)=>{
  if(Object.hasOwn(routes,path)&&(req.method==='GET'||path==='/api/network/status'))return res.writeHead(200,{'Content-Type':'application/json'}).end(JSON.stringify(routes[path]));
  res.writeHead(403).end('当前固件暂不支持该操作');
 });
-const sockets=new WebSocketServer({server,path:'/ws/state',verifyClient:({origin,req})=>authorized(req)&&origin==='http://'+req.headers.host});
+const sockets=new WebSocketServer({server,path:'/ws/state',verifyClient:({origin,req})=>
+ trustedPeer(req) && validHost(req) && session(req) && origin==='http://'+req.headers.host});
 sockets.on('connection',(client,req)=>{
  panel?.connected(req.socket.remoteAddress,client);
  client.send(JSON.stringify(routes['/api/state']));
@@ -234,16 +252,19 @@ setInterval(()=>{if(!busy&&!task)task=call(null).then(d=>{sync(d);broadcast()}).
 const qr=(await import('qrcode')).default;
 if(canWake && process.env.XDG_RUNTIME_DIR){
  const online=()=>server.listening && Object.values(networkInterfaces()).flat().some(info=>info.address===lan);
- try{panel=await pairingPanel(process.env.XDG_RUNTIME_DIR,port,device,ipOrigin+entry,qr,online)}
+ try{
+  panel=await pairingPanel(process.env.XDG_RUNTIME_DIR,port,entryUrl,qr,online);
+  panel.network(first.ssid,first.hotspot);
+ }
  catch(error){console.warn('Desktop pairing panel unavailable:',error.code)}
 }
 server.listen(Number(port),lan,async()=>{
- if(direct)await writeFile("entry.txt",ipOrigin+entry,{mode:0o600});
- await qr.toFile(`raytone-${box}.png`,ipOrigin+entry,{width:440,margin:4});
+ if(direct)await writeFile("entry.txt",entryUrl,{mode:0o600});
+ await qr.toFile(`raytone-${box}.png`,entryUrl,{width:440,margin:4});
  console.log(first.device,first.ssid,first.instances.map(i=>i.id),routes['/api/state'].scenes.map(s=>[s.id,s.running]));
 });
 if(canWake){
- // Rebind after a DHCP address change. Keep the entry when the address stays put.
+ // systemd restarts the gateway on a new DHCP address.
  setInterval(()=>{
   const ips=networkInterfaces()[process.env.RAYTONE_INTERFACE] || [];
   if(ips.some(i=>privateIP(i.address)) && !ips.some(i=>i.address===lan))process.exit(1);

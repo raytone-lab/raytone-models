@@ -23,6 +23,7 @@ package() {
   install -Dm0755 "$src/hotspot/boot.py" "$lib/raytone-hotspot-boot"
   install -Dm0644 "$src/systemd/$ap" "$units/$ap"
   install -Dm0644 "$src/systemd/raytone-hotspot-boot.service" "$units/raytone-hotspot-boot.service"
+  install -Dm0644 "$src/systemd/raytone-mobile-http@.service" "$units/raytone-mobile-http@.service"
   install -d "$lib/core"
   install -m 0644 "$src"/core/*.py "$lib/core/"
   [[ -f $src/core/engines.json ]] && install -m 0644 "$src/core/engines.json" "$lib/core/"

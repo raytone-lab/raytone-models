@@ -11,11 +11,25 @@ def usage():
 def cli(*args):
     return json.loads(subprocess.check_output(['raytone-models',*args,'--json'],timeout=180))
 
+def active_wifi():
+    # The saved connection name can differ from the actual SSID.
+    def nm(*args):
+        return subprocess.run(['nmcli','-t','-e','no',*args], capture_output=True, text=True, timeout=4).stdout.splitlines()
+    interface = os.environ.get('RAYTONE_INTERFACE')
+    for line in nm('-f','TYPE,DEVICE,UUID','connection','show','--active'):
+        kind, dev, uid = line.split(':', 2)
+        if kind not in ('wifi','802-11-wireless') or (interface and dev != interface):
+            continue
+        fields = nm('-g','802-11-wireless.mode,802-11-wireless.ssid','connection','show','uuid',uid)
+        if len(fields) == 2:
+            return fields[1], fields[0] == 'ap'
+    return '', False
+
 def snapshot():
     mem={k:int(v.split()[0])/1048576 for k,v in (l.split(':',1) for l in open('/proc/meminfo')) if k in ('MemTotal','MemAvailable')}
-    wifi=subprocess.run(['nmcli','-t','-f','TYPE,NAME','connection','show','--active'],capture_output=True,text=True).stdout
+    ssid, hotspot = active_wifi()
     catalog=cli("recipes")
-    return dict(modelUsage=usage(),device=socket.gethostname(),address=sys.argv[1] if len(sys.argv)>1 else os.environ['SSH_CONNECTION'].split()[2],ssid=next((s.split(':',1)[1] for s in wifi.splitlines() if 'wireless:' in s or s.startswith('wifi:')),''),memory=dict(total=mem['MemTotal'],available=mem['MemAvailable']),models=cli('models'),recipes=catalog['recipes'],nativeScenes=catalog.get('scenes'),instances=cli('instances'))
+    return dict(modelUsage=usage(),device=socket.gethostname(),address=sys.argv[1] if len(sys.argv)>1 else os.environ['SSH_CONNECTION'].split()[2],ssid=ssid,hotspot=hotspot,memory=dict(total=mem['MemTotal'],available=mem['MemAvailable']),models=cli('models'),recipes=catalog['recipes'],nativeScenes=catalog.get('scenes'),instances=cli('instances'))
 
 def execute(q):
     if q and 'desktop' in q:

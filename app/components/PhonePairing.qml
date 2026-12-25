@@ -196,11 +196,20 @@ RButton {
                     wrapMode: Text.Wrap
                     lineHeight: 1.18
                     color: Theme.muted
-                    text: code.status === Image.Ready ? I18n.tr("Join the Box hotspot or the same Wi-Fi, then scan this code.") : I18n.tr("Check the Box network and mobile service.")
+                    text: code.status !== Image.Ready ? I18n.tr("Check the Box network and mobile service.")
+                          : entry.status.ssid ? (entry.status.hotspot ? I18n.tr("Join the Box hotspot, then scan.") : I18n.tr("Join this Wi-Fi, then scan."))
+                          : I18n.tr("Join the same network, then scan.")
+                }
+                LabelText {
+                    visible: entry.online && !!entry.status.ssid
+                    Layout.fillWidth: true
+                    wrapMode: Text.WrapAnywhere
+                    font.weight: Font.DemiBold
+                    text: entry.status.ssid || ""
                 }
                 RowLayout {
                     visible: entry.online
-                    Layout.topMargin: 12
+                    Layout.topMargin: 4
                     Layout.fillWidth: true
                     spacing: 7
                     LabelText {
@@ -244,7 +253,7 @@ RButton {
                     wrapMode: Text.Wrap
                     color: Theme.muted
                     font.pixelSize: Theme.sizeCaption
-                    text: I18n.tr("Keep this code private.")
+                    text: I18n.tr("Anyone on this network can control the Box.")
                 }
             }
         }

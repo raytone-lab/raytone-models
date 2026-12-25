@@ -17,6 +17,10 @@ _hotspot_migrate() {
     fi
     if [ "$(readlink "$link")" = "$unit" ]; then unlink "$link"; fi
     unlink "$unit"
+    # The old 4197 rule requires the old hotspot's nftables table.
+    if _hotspot_matches "$unit.d/70-pairing-4197.conf" 6d62c015358e910d78b1d1f31e8a90c9ae953090a36d302dbbaa2730064ffdec; then
+      unlink "$unit.d/70-pairing-4197.conf"
+    fi
     if [ ! -L /var/lib/raytone-hotspot ]; then
       rm -f /var/lib/raytone-hotspot/psk /var/lib/raytone-hotspot/leases
       rmdir /var/lib/raytone-hotspot 2>/dev/null || :
