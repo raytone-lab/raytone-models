@@ -196,7 +196,7 @@ RButton {
                     wrapMode: Text.Wrap
                     lineHeight: 1.18
                     color: Theme.muted
-                    text: code.status === Image.Ready ? I18n.tr("Use your phone camera on the same Wi-Fi to control this Box.") : I18n.tr("Check the Box network and mobile service.")
+                    text: code.status === Image.Ready ? I18n.tr("Join the Box hotspot or the same Wi-Fi, then scan this code.") : I18n.tr("Check the Box network and mobile service.")
                 }
                 RowLayout {
                     visible: entry.online

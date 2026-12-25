@@ -4,7 +4,19 @@ import {EventEmitter} from 'node:events';
 import {mkdtemp,readFile,rm,stat} from 'node:fs/promises';
 import {tmpdir} from 'node:os';
 import {join} from 'node:path';
-import {pairingPanel} from '../dev/pairing-panel.mjs';
+import {pairingPanel,panelEntry} from '../dev/pairing-panel.mjs';
+
+test('hotspot and LAN share one port-specific device entry, never a bare portal',async()=>{
+ const fixed={host:'box.local:4197',path:'/join/example'};
+ const portal={host:'box.local',path:'/'};
+ const lookup=async port=>port==='4197'?fixed:null;
+ const lan=await panelEntry('4197',fixed,'unused');
+ assert.equal(lan,'http://box.local:4197/join/example');
+ assert.equal(await panelEntry('4197',portal,'unused',lookup),lan);
+ await assert.rejects(panelEntry('4197',{...portal,host:'other.local'},'unused',lookup));
+ await assert.rejects(panelEntry('4196',portal,'unused',lookup));
+ assert.equal(await panelEntry('4197',null,'legacy'),'legacy');
+});
 
 test('pair only after a live connection, deduplicate tabs and keep QR data private',async context=>{
  const root=await mkdtemp(join(tmpdir(),'raytone-panel-'));

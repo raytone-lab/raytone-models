@@ -1,13 +1,26 @@
 import {mkdir,writeFile} from 'node:fs/promises';
 import {renameSync,writeFileSync} from 'node:fs';
 import {join} from 'node:path';
+import {deviceEntry} from './device-entry.mjs';
+
+export async function panelEntry(port, device, ipUrl, resolve=deviceEntry){
+ if(!device)return ipUrl;
+ if(device.path==='/'){
+  const fixed=await resolve(port);
+  if(!fixed || fixed.host!==`${device.host}:${port}`)throw Error('No matching device entry');
+  device=fixed;
+ }
+ return `http://${device.host}${device.path}`;
+}
 
 export async function pairingPanel(runtime,port,device,ipUrl,qr,online=()=>true){
  const directory=join(runtime,`raytone-pairing-${port}`);
  await mkdir(directory,{recursive:true,mode:0o700});
  const options={scale:10,margin:4,color:{dark:'#10141fff',light:'#ffffff00'}};
- const url=device ? `http://${device.host}${device.path}` : ipUrl;
- await writeFile(join(directory,'code.png'),await qr.toBuffer(url,options),{mode:0o600});
+ const url=await panelEntry(port,device,ipUrl);
+ const image=join(directory,'code.png');
+ await writeFile(image+'.tmp',await qr.toBuffer(url,options),{mode:0o600});
+ renameSync(image+'.tmp',image);
  const clients=new Map(),pending=new Map();
  const state={name:new URL(url).hostname,paired:0,started:Date.now()};
  const file=join(directory,'status.json');
