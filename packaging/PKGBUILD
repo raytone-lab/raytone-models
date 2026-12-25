@@ -53,7 +53,7 @@ package() {
   install -Dm0755 "$startdir/omarchy-menu-logo.py" "$lib/omarchy-menu-logo"
   install -Dm0644 "$startdir/95-raytone-models-menu.hook" "$pkgdir/usr/share/libalpm/hooks/95-raytone-models-menu.hook"
   install -Dm0644 "$startdir/raytone-models.desktop" "$pkgdir/usr/share/applications/raytone-models.desktop"
-  install -Dm0644 "$src/app/brand/raytone-symbol-color.svg" "$pkgdir/usr/share/icons/hicolor/scalable/apps/raytone-models.svg"
+  install -Dm0644 "$src/app/brand/raytone-symbol-reverse.svg" "$pkgdir/usr/share/icons/hicolor/scalable/apps/raytone-models.svg"
   install -Dm0644 "$startdir/allowed_signers" "$pkgdir/usr/share/raytone-models/allowed_signers"
   install -Dm0644 "$startdir/system_recipe_signers" "$pkgdir/usr/share/raytone-models/system_recipe_signers"
   install -d "$pkgdir/usr/share/raytone-models/recipes"
