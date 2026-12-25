@@ -19,7 +19,7 @@ class SwitchTest(unittest.TestCase):
         connection.get_uuid.return_value='next'
         with tempfile.TemporaryDirectory() as tmp, patch.object(w,'ROOT',Path(tmp)), \
              patch.object(w,'current',side_effect=['old','next']), \
-             patch.object(w,'temporary',return_value=connection), \
+             patch.object(w,'add_profile',return_value=connection), \
              patch.object(w,'activate') as activate, patch.object(w.time,'sleep'), \
              patch.object(w.time,'monotonic',side_effect=[0,1 if confirm else 200]), \
              patch.object(sys,'stdout',io.StringIO()):

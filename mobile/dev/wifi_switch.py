@@ -57,13 +57,13 @@ def profile(data):
     return config
 
 
-def temporary(client, config):
+def add_profile(client, config, persist=False):
     loop = GLib.MainLoop()
     result = []
     def done(obj, task, *args):
         result.append(task)
         loop.quit()
-    client.add_connection_async(config, False, None, done)
+    client.add_connection_async(config, persist, None, done)
     loop.run()
     return client.add_connection_finish(result[0])
 
@@ -75,7 +75,7 @@ def switch(data):
         raise RuntimeError('no fallback')
     config = profile(data)
     client = NM.Client.new(None)
-    connection = temporary(client, config)
+    connection = add_profile(client, config)
     uid = connection.get_uuid()
     state = {k:data[k] for k in ('alias','proof','ticket','origin','ssid','device')}
     state.update(until=int(time.time())+120, target=uid)

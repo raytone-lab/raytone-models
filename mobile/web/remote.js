@@ -1256,7 +1256,9 @@ async function enter() {
   const manual = location.hash.match(/^#connect(?:\/(hotspot|same|different))?$/);
   const setupLink = ['start','wired'].includes(guide) || location.hash === '#wifi-setup';
   const networkLink = ['#net','#network'].includes(location.hash);
-  if (manual || (!location.hash && guide !== 'lost' && !setupLink) || location.hash==='#connect-auto') {
+  if (location.hash === '#connect-auto') {
+    history.replaceState(null, '', '#recipes');
+  } else if (manual || (!location.hash && guide !== 'lost' && !setupLink)) {
     const target = await connectGuide(manual ? manual[1] || 'hotspot' : 'same', {}, !manual);
     history.replaceState(null, '', '#'+target);
     if (target==='wifi-setup' && owner()) await setupWifi('start',true);

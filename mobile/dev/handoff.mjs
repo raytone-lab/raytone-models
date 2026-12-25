@@ -58,14 +58,15 @@ export function handoff(lan, port, cookie) {
       const same=req.method==='GET' && !req.headers.origin && `http://${req.headers.host}`===state.origin;
       if(!bound() || (!same && req.headers.origin!==state.origin))throw Error();
       const host=`${lan}:${port}`;
-      if(req.method==='GET' && req.url==='/wifi/lookup' && [host,`${state.alias}:${port}`].includes(req.headers.host)){
+      const restored=state.phase==='restored';
+      const originalPortal=restored && req.socket.remoteAddress==='127.0.0.1' && `http://${req.headers.host}`===state.origin;
+      if(req.method==='GET' && req.url==='/wifi/lookup' && (originalPortal || [host,`${state.alias}:${port}`].includes(req.headers.host))){
         res.setHeader('Access-Control-Allow-Origin',state.origin);
         return res.end(JSON.stringify({proof:state.proof,ip:lan,phase:state.phase}));
       }
-      if(req.method!=='POST'||req.url!=='/wifi/return'||req.headers.host!==host || !['ready','restored'].includes(state.phase))throw Error();
+      if(req.method!=='POST'||req.url!=='/wifi/return'||(!originalPortal && req.headers.host!==host) || !['ready','restored'].includes(state.phase))throw Error();
       let body=''; for await(const chunk of req){body+=chunk;if(body.length>128)throw Error()}
       if(new URLSearchParams(body).get('ticket')!==state.ticket)throw Error();
-      const restored=state.phase==='restored';
       if(!restored){
         await writeFile(`${root}/${state.ticket}`,'',{flag:'wx'});
         for(let n=0;n<50;n++){
@@ -77,6 +78,7 @@ export function handoff(lan, port, cookie) {
         }
       }
       await rename(root+'/state',root+'/finished');
+      if(originalPortal)return res.writeHead(303,{Location:'/remote#wifi-restored'}).end();
       return res.writeHead(303,{'Set-Cookie':cookie+'; HttpOnly; SameSite=Lax; Path=/; Max-Age=28800',Location:restored?'/remote#wifi-restored':'/remote#wifi-joined'}).end();
     }catch{return res.writeHead(409).end('连接已变化，请返回原页面重试。')}
   };

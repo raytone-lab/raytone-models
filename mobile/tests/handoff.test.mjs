@@ -1,6 +1,6 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
-import {createServer} from 'node:http';
+import {createServer,request} from 'node:http';
 import {mkdtemp,mkdir,writeFile,rm} from 'node:fs/promises';
 import {tmpdir,networkInterfaces} from 'node:os';
 
@@ -37,4 +37,19 @@ test('only the original page can retrieve proof and redeem a return once',async 
   assert.equal(ok.status,303);
   assert.equal(ok.headers.get('location'),'/remote#wifi-restored');
   assert.equal((await redeem('once')).status,409);
+  const portal='http://box.local';
+  await writeFile(runtime+'/raytone-wifi/state',JSON.stringify({device:process.env.RAYTONE_INTERFACE,until:Date.now()/1000+120,phase:'restored',proof:'match',ticket:'retry',origin:portal}));
+  function relay(method,path,host){
+    return new Promise((resolve,reject)=>{
+      const req=request(url+path,{method,headers:{host,origin:portal}},res=>{res.resume();resolve(res)});
+      req.on('error',reject);
+      req.end(method==='POST'?'ticket=retry':undefined);
+    });
+  }
+  assert.equal((await relay('GET','lookup','other.local')).statusCode,409);
+  assert.equal((await relay('GET','lookup','box.local')).statusCode,200);
+  const back=await relay('POST','return','box.local');
+  assert.equal(back.statusCode,303);
+  assert.equal(back.headers['set-cookie'],undefined);
+  assert.equal(back.headers.location,'/remote#wifi-restored');
 });

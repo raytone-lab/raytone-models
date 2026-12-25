@@ -151,7 +151,7 @@ const server=createServer(async(req,res)=>{
     const wifi=await network('status');
     if(!wifi.ssid||data.ssid===wifi.ssid||!validNetwork(data,wifi.networks,wifi.direct))return res.writeHead(400).end('请检查网络名称和 Wi-Fi 密码后重试');
     const {alias,proof,ticket}=await begin({ssid:data.ssid,security:data.security,password:data.password},origin);
-    return res.end(JSON.stringify({alias,proof,ticket}));
+    return res.end(JSON.stringify({alias,proof,ticket,port}));
    }
    if(path.endsWith('/disconnect')){
     if(!post||busy||data.ssid!==routes['/api/network/status'].ssid)return res.writeHead(409).end('请检查当前网络和任务');

@@ -3,6 +3,19 @@ import os
 import subprocess
 import sys
 import time
+from pathlib import Path
+
+def prescan_path():
+    return Path(os.environ['XDG_RUNTIME_DIR']) / 'raytone-wifi' / 'nearby.json'
+
+def prescan_results(device):
+    try:
+        saved=json.loads(prescan_path().read_text())
+        if saved['device']==device and 0<=time.time()-saved['at']<600:
+            return saved['networks']
+    except (OSError,ValueError,KeyError,TypeError):
+        pass
+    return {}
 
 def nm(*args):
     return subprocess.check_output(['env','LC_ALL=C','nmcli','-t','-e','no',*args],text=True,timeout=18).splitlines()
@@ -74,6 +87,10 @@ def status(scan=False):
         for name in hotspots.values():nearby.pop(name,None)
     if scan and extra.get('direct'):
         nearby,extra['scanState']=hotspot_scan(devices,hotspots,nearby)
+        if extra['scanState']=='unavailable':
+            nearby=prescan_results(interface)
+            for name in hotspots.values():nearby.pop(name,None)
+            if nearby:extra['scanState']='cached'
     elif scan:
         try:
             current,nearby=parse_rows(wifi_list(refresh=True))

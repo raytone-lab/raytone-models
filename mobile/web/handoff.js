@@ -26,11 +26,12 @@ function screen(ssid) {
   return {show,action,hint};
 }
 
-export function waitForBox(ssid, {alias,proof,ticket}) {
+export function waitForBox(ssid, {alias,proof,ticket,port}) {
   const {show,action,hint}=screen(ssid);
   show('start','盒子正在连接 Wi-Fi','请保持此页面打开，连接可能会暂时中断。');
   const started=Date.now();
-  const address=`http://${alias}:${location.port}`;
+  const destinationPort=port || location.port || '4197';
+  const address=`http://${alias}:${destinationPort}`;
   let timer, checking=false, finished=false, phase='start';
   function update(){
     const left=Math.ceil(120-(Date.now()-started)/1000);
@@ -58,8 +59,8 @@ export function waitForBox(ssid, {alias,proof,ticket}) {
     clearTimeout(timer);
     checking=action.disabled=true;
     try {
-      const {ip}=await Promise.any([lookup(address),lookup(location.origin)]);
-      const origin=`http://${ip}:${location.port}`;
+      const {ip,phase}=await Promise.any([lookup(address),lookup(location.origin)]);
+      const origin=phase==='restored' && !location.port ? location.origin : `http://${ip}:${destinationPort}`;
       // Check the actual destination too: .local can resolve to an old lease.
       await lookup(origin);
       finished=true;
