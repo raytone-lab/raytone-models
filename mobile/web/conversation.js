@@ -238,7 +238,9 @@ function messageRow(message, video) {
     header.prepend(icon(video ? 'video' : 'dialogue'));
     row.append(header);
   }
-  row.append(el('p',message.content || '正在生成…'));
+  const content = el('p',message.content || '正在生成…');
+  if (message.content) content.translate = false;
+  row.append(content);
   if (message.artifact_id) {
     const player = el('video');
     player.src = '/media/' + encodeURIComponent(message.artifact_id);
@@ -254,7 +256,8 @@ function messageRow(message, video) {
     if (!video && !snapshot.native) row.append(button('编辑',() => edit(message)));
     for (const control of row.querySelectorAll('button')) {
       control.setAttribute('aria-label',control.textContent);
-      control.replaceChildren(icon(control.textContent === '复制' ? 'copy' : 'edit'));
+      control.dataset.action = control.textContent === '复制' ? 'copy' : 'edit';
+      control.replaceChildren(icon(control.dataset.action));
     }
   }
   return row;
@@ -312,7 +315,7 @@ export function showConversation(state) {
       else list.append(row);
     });
   }
-  for (const control of list.querySelectorAll('button[aria-label="编辑"]')) control.disabled = state.busy;
+  for (const control of list.querySelectorAll('button[data-action="edit"]')) control.disabled = state.busy;
   for (const player of list.querySelectorAll('video')) player.syncPlayback();
   if (follow) list.scrollTop = list.scrollHeight;
 }

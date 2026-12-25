@@ -15,6 +15,7 @@
     <link rel="stylesheet" href="/assets/console.css" />
     <link rel="stylesheet" href="/assets/glass.css" />
     <link rel="stylesheet" href="/assets/conversation.css" />
+    <link rel="stylesheet" href="/assets/language.css" />
   </head>
   <body>
     <dialog id="wifi-transfer" aria-label="连接盒子" aria-live="polite"></dialog>
@@ -24,6 +25,7 @@
         <img class="night" src="/assets/反白logo.svg" alt="Raytone" />
       </div>
       <span class="connection" id="connected" hidden>连接中</span>
+      <button id="language" type="button" lang="en" aria-label="Switch to English" translate="no">EN</button>
       <button id="appearance" aria-label="切换深浅主题"></button>
       <button id="scan-device" data-symbol="ocr" aria-label="扫一扫连接设备"></button>
     </header>
@@ -633,6 +635,7 @@
     </dialog>
     <dialog id="selection" aria-labelledby="selection-title"></dialog>
     <dialog id="switching" aria-labelledby="switch-title" closedby="none"><div class="orbit"></div><h2 id="switch-title"></h2><p role="status"></p></dialog>
+    <script type="module" src="/assets/language.js"></script>
     <script type="module" src="/assets/studio-cover.js"></script>
     <script type="module" src="/assets/remote.js"></script>
     <script type="module" src="/assets/glass.js"></script>

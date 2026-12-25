@@ -52,6 +52,7 @@ $('wifi-continue').onclick = handle(async () => {
 });
 function form(ssid = '', mode = 'wpa-psk') {
   $('wifi-form').hidden = false;
+  $('wifi-title').translate = !ssid;
   $('wifi-title').textContent = ssid || '添加网络';
   $('wifi-options').hidden = Boolean(ssid);
   $('wifi-name').value = ssid;
@@ -161,6 +162,7 @@ export async function openNetwork(scan = false) {
         $('stable').hidden = false;
       }
     }
+    $('ssid').translate = !data.ssid;
     $('ssid').textContent = data.ssid || '未连接 Wi-Fi';
     $('wifi-continue').hidden = !inSetup() || !wifiReady(data);
     spec($('network-info'), [
@@ -299,7 +301,10 @@ export async function openNetwork(scan = false) {
   } catch (error) {
     showWifiStatus($('wifi-preview'));
     if (scan) {
-      if (!$('network-info').childElementCount) $('ssid').textContent = '读取失败';
+      if (!$('network-info').childElementCount) {
+        $('ssid').translate = true;
+        $('ssid').textContent = '读取失败';
+      }
       $('wifi-list').replaceChildren(el('p','无法获取网络，请重新扫描。','muted'));
     }
     throw error;

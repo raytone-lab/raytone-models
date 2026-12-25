@@ -202,9 +202,11 @@ async function refreshNetworkLabel() {
   try {
     const network = await api('/api/network/status', {scan:false});
     showWifiStatus(badge, network);
+    label.translate = Boolean(network.pending || !network.ssid);
     label.textContent = network.pending ? '正在切换网络' : network.ssid || '未连接 Wi-Fi';
     $('device-link').textContent = network.offlinePreview ? '离线预览' : network.ip || $('connected').textContent;
   } catch {
+    label.translate = true;
     label.textContent = '无法读取，点此重试';
   }
 }

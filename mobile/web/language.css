@@ -1,0 +1,33 @@
+#language {
+  flex: none;
+  width: 42px;
+  height: 42px;
+  min-height: 42px;
+  padding: 0;
+  margin: 0;
+  border: 1px solid var(--line);
+  border-radius: 50%;
+  background: var(--paper);
+  color: var(--ink);
+  font-size: 14px;
+  font-weight: 600;
+}
+.native #language {background:var(--glass);border-color:var(--rim)}
+body > header .brand {min-width:0}
+body > header .brand img {max-width:100%}
+body > header #connected {flex:none;margin-right:0}
+@media(max-width:375px) {
+  body > header #connected {font-size:0;gap:0;margin-inline:4px}
+}
+@media(prefers-reduced-motion:no-preference) {
+  #language {transition:transform .18s ease,background-color .2s}
+  #language:active {transform:scale(.93)}
+}
+html:lang(en) #playground .picker:after {content:'Switch ⌄'}
+html:lang(en) #edit-preview dd:empty::before {content:'(empty)'}
+html:lang(en) #history #composer.video-mode #chat-submit {width:auto;padding-inline:10px}
+html:lang(en) #home #scene-list .scene-inspect b {font-size:clamp(13px,3.6vw,16px);padding-right:9px}
+html:lang(en) #home .preset-stats b {font-size:clamp(13px,3.85vw,18px)}
+html:lang(en) #system .menu small {white-space:normal}
+html:lang(en) .connect-tabs button {padding-inline:4px;font-size:13px}
+html:lang(en) nav a {white-space:nowrap;font-size:12px}

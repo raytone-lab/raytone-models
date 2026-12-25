@@ -16,6 +16,7 @@ export function bluetoothPage(page){
       const state=await api('/api/bluetooth',command);
       if(rev!==revision)return;
       const connected=state.devices.filter(d=>d.connected);
+      $('bt-caption').translate=!connected.length;
       $('bt-caption').textContent=connected.length?connected.map(d=>d.name).join('、'):state.powered===false?'已关闭':'连接键盘和鼠标';
       $('bt-badge').hidden=!connected.length;
       $('bt-badge').textContent='已连接';
@@ -37,7 +38,7 @@ export function bluetoothPage(page){
         last='';button.hidden=false;$('bt-panel').removeAttribute('data-busy');$('bt-info').textContent=command?error.message:'蓝牙服务未连接';
         $('bt-devices').replaceChildren();button.textContent='重试';button.disabled=false;
         button.onclick=()=>refresh();
-      }else {$('bt-badge').hidden=true;$('bt-caption').textContent='蓝牙服务未连接'}
+      }else {$('bt-badge').hidden=true;$('bt-caption').translate=true;$('bt-caption').textContent='蓝牙服务未连接'}
     }
   }
   refresh();
