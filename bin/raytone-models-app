@@ -7,4 +7,6 @@ if pgrep -f "qs -p $APP" > /dev/null; then
     hyprctl dispatch focuswindow "title:^Raytone Models$"
   exit 0
 fi
+# Default to the detached inference monitor for desktop launches only.
+export RAYTONE_MONITOR_OPEN="${RAYTONE_MONITOR_OPEN:-1}"
 exec qs -p "$APP"

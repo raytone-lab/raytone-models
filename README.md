@@ -36,6 +36,8 @@ through them in a desktop session is still to do.
   Paired screens can see shared drafts before you send them.
 - **Running → Inference monitor** lists registered instances. Select a row for details, pause on
   a sample or open a compact window. Both views share five minutes of in-memory samples.
+  - The desktop launcher opens the inference monitor by default. Run
+    `RAYTONE_MONITOR_OPEN=0 raytone-models-app` to start with it closed.
   - **Open window** starts with a borderless list of models and GPU and memory meters.
     Filled dots mark active or queued work. Drag the logo area to move and snap to an edge.
     Double-click to collapse or restore. The position and size mode are remembered.
