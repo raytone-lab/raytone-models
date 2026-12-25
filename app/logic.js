@@ -166,6 +166,54 @@ function shortRev(rev) { return String(rev || "").slice(0, 8) }
 function repoName(repo) { return String(repo).split("/").pop() }
 function repoOrg(repo) { return String(repo).split("/")[0] }
 
+// One repository can contain multiple models. Use the exact signed subset for
+// display, even when the running instance has not finished loading.
+function localModelName(entry, recipes) {
+    if (!entry.repo) return entry.name || ""
+    const recipe = modelRecipe(recipes, entry.snapshot)
+    if (recipe && ["sensevoice", "kokoro", "ppocr", "bge-reranker"].includes(recipe.components[0].engine))
+        return recipe.title || modelName(entry.repo)
+    return modelName(entry.repo)
+}
+
+// Match the model family even when a different publisher hosts a quantized variant.
+function modelBrand(modelName) {
+    const name = repoName(modelName || "").trim().toLowerCase()
+    if (/^raytone-studio(?:-|$)/.test(name)) return "raytone"
+    if (/^ace-?step/.test(name)) return "acemusic"
+    if (/^bge/.test(name)) return "baai"
+    if (/^z[-_ ]?image(?:[-_. :]|$)/.test(name)) return "zimage"
+    if (/^pp[-_ ]?ocr(?:v?\d|[-_. :]|$)/.test(name)) return "paddle"
+    if (/^kokoro(?:[-_. :]|$)/.test(name)) return "hexgrad"
+    if (/^sense[-_ ]?voice(?:small|[-_. :]|$)/.test(name)) return "qwen"
+    if (/^funasr/.test(name)) return "modelscope"
+    if (/^gpt-oss/.test(name)) return "openai"
+    if (/^lfm/.test(name)) return "liquid"
+    if (/^(embedding|med)gemma/.test(name)) return "gemma"
+    if (/^glm/.test(name)) return "zhipu"
+    if (/^moss/.test(name)) return "openmoss"
+    if (/^inkling/.test(name)) return "inkling"
+    if (/^minicpm/.test(name)) return "minicpm"
+    if (/^muse[-_. ]glimmer/.test(name)) return "muse"
+    if (/^(nvidia-)?nemotron/.test(name)) return "nvidia"
+    if (/^(pi-h3|minimax)/.test(name)) return "minimax"
+    if (/^qwen/.test(name)) return "qwen"
+    if (/^gemma/.test(name)) return "gemma"
+    if (/^deepseek/.test(name)) return "deepseek"
+    if (/^(mistral|mixtral|nemochonk)/.test(name)) return "mistral"
+    if (/^(meta-)?llama/.test(name)) return "meta"
+    return ""
+}
+
+// The local library uses the publisher's full-color artwork where available.
+function modelColorAsset(modelName, brand) {
+    if (brand === "qwen" && /^sense/i.test(repoName(modelName).trim())) return "qwenaudio.png"
+    if (brand === "acemusic" || brand === "openmoss") return brand + ".png"
+    if (["qwen", "gemma", "mistral", "minimax", "muse", "deepseek", "meta",
+         "modelscope", "nvidia", "zhipu"].includes(brand)) return brand + "-color.svg"
+    return ""
+}
+
 // What to show a person. A repo id is not a display name and cannot be turned into one by rule:
 // a name with no capital in it is just as likely to be the publisher's deliberate styling
 // (openai/gpt-oss-20b is lowercase, BAAI/bge-m3 is written BGE-M3) as it is to be un-styled, and

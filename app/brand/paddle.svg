@@ -1,0 +1,7 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 336 336" width="24" height="24" fill="#354358">
+  <title>PaddlePaddle</title>
+  <path d="M95 116h24L54 260H30l31-68H10l9-20h51Zm132 0h24l-65 144h-24Z"/>
+  <path d="M155 116a38 38 0 0 1 0 76H96l9-20h50a19 19 0 0 0 0-38h-9Zm132 0a38 38 0 0 1 0 76h-59l9-20h50a19 19 0 0 0 0-38h-9Z"/>
+  <circle cx="182" cy="90" r="15"/>
+  <circle cx="315" cy="90" r="15"/>
+</svg>
