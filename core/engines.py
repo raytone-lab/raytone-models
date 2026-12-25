@@ -6,7 +6,6 @@ It runs as the dedicated engine user with no capabilities: nothing it writes to 
 can be a root-owned setuid file, and the cache belongs to that user alone.
 """
 import json
-import os
 
 from . import spec as spec_mod
 
@@ -284,15 +283,6 @@ def docker_argv(spec, *, store, cache, user, groups):
             defaults["TF_DSV41_SLOTS"] = str(spec.args["parallel"])
         argv += [f"--volume={snap}:/model:ro", f"--volume={snap}/engram:/engram:ro",
                  f"--volume={snap}/tf-assets:/assets:ro"]
-        # spark-attic display carveout (GB10 UMA): lends ~2 GiB to the CUDA driver so the KV pool
-        # lives in the carveout instead of host memory (same as Mia's start.sh ATTIC=auto).
-        if os.path.exists("/run/spark-attic/attic.sock") and os.path.exists("/etc/spark-attic/key"):
-            argv += ["--volume=/run/spark-attic:/run/spark-attic",
-                     "--volume=/etc/spark-attic/key:/etc/spark-attic/key:ro"]
-            defaults.update({"TF_CUDA_CARVEOUT": "1", "TF_CUDA_CARVEOUT_SOURCE": "daemon",
-                             "TF_CUDA_CARVEOUT_SOCKET": "/run/spark-attic/attic.sock",
-                             "TF_CUDA_CARVEOUT_KEY_FILE": "/etc/spark-attic/key",
-                             "TF_CUDA_CARVEOUT_MIB": "1280"})
         argv += [f"--env={k}={v}" for k, v in sorted(defaults.items()) if k not in spec.env]
     # a locally built image has no registry digest; its image ID pins it
     argv.append(spec.image.split("@", 1)[1] if spec_mod.is_local(spec.image) else spec.image)
