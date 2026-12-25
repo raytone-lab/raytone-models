@@ -32,8 +32,14 @@ _hotspot_migrate() {
   fi
 }
 
+_menu_logo() {
+  local helper=/usr/lib/raytone-models/omarchy-menu-logo
+  if [ -x "$helper" ]; then "$helper" "$@"; fi
+}
+
 # Change boot links only. Leave the current network alone until reboot.
 post_install() {
+  _menu_logo
   _hotspot_migrate || return 0
   systemctl --root=/ enable raytone-hotspot.service
 }
@@ -44,11 +50,13 @@ post_upgrade() {
      [ -L /etc/systemd/system/multi-user.target.wants/raytone-hotspot.service ]; then
     post_install
   else
+    _menu_logo
     _hotspot_migrate || return 0
   fi
 }
 
 pre_remove() {
+  _menu_logo restore
   if [ ! -e /etc/systemd/system/raytone-hotspot.service ]; then
     systemctl --root=/ disable raytone-hotspot.service
   fi

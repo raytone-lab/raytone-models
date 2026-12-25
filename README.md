@@ -112,6 +112,12 @@ through them in a desktop session is still to do.
 
 ## Install (Arch / Omarchy)
 
+On the stock Omarchy 4.6.2 menu shipped with Raytone Thor, the package uses the
+white and gold Raytone symbol for the **Super + Space** Raytone Models action.
+It adapts the matching `Menu.qml` in place, so a package integrity check may flag
+that file. Removal restores the original if the menu still matches. Other versions
+and locally edited menus are left alone. The Dock and desktop icon are unchanged.
+
 The package enables an [open Wi-Fi hotspot](hotspot/README.md) named after the device at
 the next boot. Installation leaves the current network connected. You can turn off the
 hotspot or join another network in the system Wi-Fi menu until the next reboot.
