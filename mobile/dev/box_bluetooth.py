@@ -1,4 +1,4 @@
-"""BlueZ keyboard/mouse operations for the local, authenticated mobile gateway."""
+"""BlueZ keyboard/mouse operations for the local mobile gateway."""
 import json
 import re
 import secrets

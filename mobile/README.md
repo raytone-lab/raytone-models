@@ -1,28 +1,25 @@
-# Raytone H5 实机联调
+# Raytone H5 局域网控制台
 
-本分支的 app 和 mobile 成套交付。桌面以本机 Quickshell IPC 的 mobile 目标提供页面、布局和会话；模型、场景通过 raytone-models CLI 执行。不启动 chat_preview。只用于单用户可信局域网联调，二维码持有人可控制设备、查看会话和未发送文字。不要把二维码、entry.txt、数据库或用户数据提交到仓库。
+连接盒子所在的 Wi-Fi 或盒子热点，扫描桌面的二维码，或者直接打开 `http://<hostname>.local`。扫码和输入当前 IPv4 地址都会进入快速启动页。手机不支持 mDNS 时使用 IP。桌面会显示 Wi-Fi 名称，首次访问时若手机无法连到盒子，浏览器无法加载引导页。
 
-1. 使用盒子图形登录用户，在可写目录安装本分支，保证 Python 3、Node 22+、qs、raytone-models、nmcli 可用。在 mobile 内执行 `npm ci --ignore-scripts`。
-2. 在图形用户的 systemd 会话中，确保图形环境变量已导入、旧 H5 监听已停止。在仓库根目录执行 `RAYTONE_MODELS_APP="$PWD/app" bash mobile/install-session.sh wlo1`（以实际网卡名替换 wlo1）。需要 Hyprland、graphical-session.target 和 /usr/bin/raytone-models-app。只启用 raytone-mobile-gateway.service，raytone-mobile-desktop.service 不随会话启动。
-3. 手机扫描 mobile/raytone-*.png。已授权的同源请求唤起或聚焦应用。设备设置不需要应用已启动。支持 192.168/16、10/8 和 172.16/12 私网。IP 变化后网关重新绑定，IP 二维码需更新。浏览器授权 8 小时，服务重启需重新扫码。停止服务、移走 entry.txt 后重启可轮换 IP 入口。
-4. 验收：切到模型并改变布局；对话输入非敏感草稿，核对大屏；选择已就绪模型，发送一次短请求；返回配方。空闲设备再测试五个场景启停，不自动停止单独运行的实例。视频仅在当前会话读取 ~/Videos/Raytone 下的 MP4，不提供任意路径下载。
-5. 回退：执行 `systemctl --user disable --now raytone-mobile-gateway.service`、退出本分支桌面，取消 RAYTONE_MODELS_APP 后启动原 raytone-models-app。不会自动停止模型。
+**同一子网的所有客户端都拥有完整的设备控制权限。** 无需登录，可查看共享会话和草稿、启停模型、操作蓝牙和更改网络。HTTP 不加密，开放热点周围的人也能接入。只在可信网络使用，勿向公网转发。网关按网卡子网和 Host 检查访问，写操作与 WebSocket 校验来源。配网回连使用的一次性票据只用于关联本次切网。
 
-发布前需要正式 HTTPS、按设备撤销授权、网络切换后的地址发现。直连使用相同桌面用户，未提供多租户隔离。当前版本支持[视频播放位置同步](../docs/SYNC-PROTOCOL.md)，原生模式下删除、编辑仍由桌面管理。对话由桌面原生归档和推理，不能同时启用旧预览共享服务。
+## 安装和核验
 
-## 固定设备二维码（4197 实机网关自动初始化）
+1. 出厂时为每台设备分配唯一、持久的静态主机名。建议用 1 到 32 个小写字母、数字或中划线，首尾为字母或数字。启用 Avahi，在同网客户端核实实际公告名。更改主机名会改变二维码。导出固定码可在 mobile 目录运行 `node dev/device-entry.mjs > ~/Raytone-H5.png`。
+2. 安装对应的桌面应用、NetworkManager、Avahi、nftables、系统 Python、PyGObject、libnm、Node 22+ 和 Quickshell。在 mobile 目录执行 `npm ci --ignore-scripts`。
+3. 软件包提供 `raytone-mobile-http@.service`。源码部署时从仓库根目录运行以下命令，按实际网卡替换 wlo1。仅选一个服务网卡。先确认该网卡上的 80 端口没有分配给其他应用。
 
-每台盒子先设置唯一主机名并启用 Avahi，确认手机可解析 `<主机名>.local`。不要在母盘启动实机网关。`install-session.sh` 配置的 4197 网关在首次启动时自动创建本机密钥，后续启动复用，不需要手动导出。主机名无效或密钥无法创建、读取时保留 IP 配对，不覆盖异常文件。手机端无法解析 mDNS 不会触发自动回退，需单独使用当前 IP 码。
+```sh
+sudo install -Dm0644 systemd/raytone-mobile-http@.service /etc/systemd/system/raytone-mobile-http@.service
+sudo systemctl daemon-reload
+sudo systemctl enable --now avahi-daemon.service raytone-mobile-http@wlo1.service
+```
 
-如需导出，以网关用户在 mobile 目录执行 `umask 077; node dev/device-entry.mjs 4197 > ~/Raytone-H5.png`。端口、主机名和用户状态目录保持不变，DHCP 换址后仍可扫同一码。升级后分别在热点和可信局域网验证原码，确认手机能进入 H5 并控制桌面。
+4. 在盒子桌面用户会话中从仓库根目录执行 `bash mobile/install-session.sh wlo1`。已有定制网关时先保留本地的服务配置。标准网关随图形会话启动，异常退出自动重启，DHCP 换址后重新绑定。启动页按需唤起桌面，设备设置可独立访问。
+5. 用新浏览器分别打开域名和 IP，确认直接进入快速启动且无登录 Cookie。切换网络后再次扫码。卸载入口时执行 `systemctl --user disable --now raytone-mobile-gateway.service` 和 `sudo systemctl disable --now raytone-mobile-http@wlo1.service`。
 
-固定码可控制盒子，不可公开印刷或提交。它与 IP 码独立；需撤销时停止网关，移走 `${XDG_STATE_HOME:-$HOME/.local/state}/raytone-mobile/device-4197.key`，重新生成并启动网关。不要将此文件复制到其他设备。
-
-## 托管热点与局域网共用设备码
-
-手机先连接盒子热点或同一局域网，再扫描同一台设备的 4197 配对码。该码包含设备授权信息，只交给可信用户，不用于加入 Wi-Fi。两种网络均需支持设备 `.local` 域名解析及客户端直连。旧的 80 端口门户不是配对码。
-
-仅对使用 `wlo1`、网关 `192.168.50.1/24` 且启动时创建 `inet raytone_hotspot input` 的定制镜像：将 `70-pairing-4197.conf` 安装到 `/etc/systemd/system/raytone-hotspot.service.d/`，执行 `systemctl daemon-reload`，下次启动热点生效。停止热点时原服务删除专用表。4197 直连须走设备配对校验，不能套用回环门户的免登录逻辑。不要给不创建该表的普通镜像安装此文件。
+外部 HTTP 入口仅转发选定网卡上的本机私网 IPv4 流量到普通用户网关 4197。旧镜像的热点门户可继续优先转发至本机中继。开发用 SSH 桥接保留单独的配对校验。不要将运行时文件、数据库或用户数据提交到仓库。
 
 ## 离线配网（可选，仅限未集成热点服务的测试镜像）
 

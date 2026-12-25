@@ -17,6 +17,10 @@ _hotspot_migrate() {
     fi
     if [ "$(readlink "$link")" = "$unit" ]; then unlink "$link"; fi
     unlink "$unit"
+    # The old 4197 rule requires the old hotspot's nftables table.
+    if _hotspot_matches "$unit.d/70-pairing-4197.conf" 6d62c015358e910d78b1d1f31e8a90c9ae953090a36d302dbbaa2730064ffdec; then
+      unlink "$unit.d/70-pairing-4197.conf"
+    fi
     if [ ! -L /var/lib/raytone-hotspot ]; then
       rm -f /var/lib/raytone-hotspot/psk /var/lib/raytone-hotspot/leases
       rmdir /var/lib/raytone-hotspot 2>/dev/null || :
@@ -41,13 +45,16 @@ _menu_logo() {
 post_install() {
   _menu_logo
   _hotspot_migrate || return 0
-  systemctl --root=/ enable raytone-hotspot.service
+  local old=/etc/systemd/system/multi-user.target.wants/raytone-hotspot.service
+  systemctl --root=/ enable raytone-hotspot-boot.service || return 1
+  if [ -L "$old" ]; then unlink "$old"; fi
 }
 
 post_upgrade() {
   # Respect an explicit systemctl disable since the first bundled hotspot.
   if [ "$(vercmp "$2" 0.2.0beta4-1)" -lt 0 ] ||
-     [ -L /etc/systemd/system/multi-user.target.wants/raytone-hotspot.service ]; then
+     [ -L /etc/systemd/system/multi-user.target.wants/raytone-hotspot.service ] ||
+     [ -L /etc/systemd/system/multi-user.target.wants/raytone-hotspot-boot.service ]; then
     post_install
   else
     _menu_logo
@@ -57,7 +64,7 @@ post_upgrade() {
 
 pre_remove() {
   _menu_logo restore
-  if [ ! -e /etc/systemd/system/raytone-hotspot.service ]; then
-    systemctl --root=/ disable raytone-hotspot.service
+  if [ ! -e /etc/systemd/system/raytone-hotspot-boot.service ]; then
+    systemctl --root=/ disable raytone-hotspot-boot.service
   fi
 }

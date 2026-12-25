@@ -1,0 +1,14 @@
+[Unit]
+Description=Check Wi-Fi once at boot and start the Raytone hotspot if needed
+Wants=NetworkManager.service
+After=NetworkManager.service
+
+[Service]
+# Let the rest of the boot proceed while NetworkManager connects.
+Type=exec
+ExecStart=/usr/lib/raytone-models/raytone-hotspot-boot
+RemainAfterExit=yes
+Restart=no
+
+[Install]
+WantedBy=multi-user.target

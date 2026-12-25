@@ -70,13 +70,19 @@ class SparkEngineTests(unittest.TestCase):
 
     def test_dsv41_snapshot_mounts_and_session_settings(self):
         instance = local("tensorfold-dsv41", "tensorfold-dsv41", {"context": 8192, "parallel": 2})
-        with patch.object(engines.os.path, "exists", return_value=False):
-            cmd = argv(instance)
+        cmd = argv(instance)
         for source, dest in [("", "/model"), ("/engram", "/engram"), ("/tf-assets", "/assets")]:
             self.assertIn(f"--volume=/srv/hf/hub/{SNAPSHOT}{source}:{dest}:ro", cmd)
         self.assertIn("--env=TF_DSV41_CONTEXT=8192", cmd)
         self.assertIn("--env=TF_DSV41_SLOTS=2", cmd)
+
+    def test_dsv41_ignores_installed_spark_attic(self):
+        instance = local("tensorfold-dsv41", "tensorfold-dsv41")
+        paths = {"/run/spark-attic/attic.sock", "/etc/spark-attic/key"}
+        with patch("os.path.exists", side_effect=paths.__contains__):
+            cmd = argv(instance)
         self.assertFalse(any("spark-attic" in arg for arg in cmd))
+        self.assertFalse(any("TF_CUDA_CARVEOUT" in arg for arg in cmd))
 
     def test_ds4_passes_snapshot_paths_and_memory_budget(self):
         args = {"model-file": "model.gguf", "vision-gguf": "vision.gguf", "zchain": "zchain.bin",

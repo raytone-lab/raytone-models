@@ -57,4 +57,17 @@ test('only the original page can retrieve proof and redeem a return once',async 
   assert.equal(back.statusCode,303);
   assert.equal(back.headers['set-cookie'],undefined);
   assert.equal(back.headers.location,'/remote#wifi-restored');
+
+  // Production port 80 is implicit for both the temporary alias and the new address.
+  server.removeAllListeners('request');
+  server.on('request',handoff('127.0.0.1','',null));
+  await writeFile(runtime+'/raytone-wifi/state',JSON.stringify({
+    device:process.env.RAYTONE_INTERFACE,until:Date.now()/1000+120,phase:'ready',
+    alias:'temporary.local',proof:'match',ticket:'retry',origin:portal
+  }));
+  assert.equal((await relay('GET','lookup','temporary.local')).statusCode,200);
+  const returned=await relay('POST','return','127.0.0.1');
+  assert.equal(returned.statusCode,303);
+  assert.equal(returned.headers['set-cookie'],undefined);
+  assert.equal(returned.headers.location,'/remote#wifi-joined');
 });

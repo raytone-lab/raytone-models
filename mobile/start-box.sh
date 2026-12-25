@@ -1,5 +1,5 @@
 #!/bin/bash
-# Start only the gateway. The desktop app is launched on authenticated demand.
+# Start only the gateway. The desktop app is launched on demand.
 set -euo pipefail
 cd "$(dirname "$0")"
 umask 077
