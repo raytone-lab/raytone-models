@@ -1,0 +1,37 @@
+{
+  "schema": 1,
+  "id": "amd-gfx1151-z-image-turbo",
+  "title": "Z-Image-Turbo · 文生图（ComfyUI ROCm）",
+  "description": "Z-Image-Turbo 文生图在 AMD gfx1151 上：Comfy-Org 的 NVFP4 扩散模型（4.51 GB）+ fp8_mixed 的 qwen_3_4b（lumina2 类型）文本编码器（5.63 GB）+ ae VAE（335 MB），三件与 kit-v4 的 Z-Image-Turbo 权重同 sha。引擎 raytone/comfyui-amd-gfx1151（ComfyUI v0.37.0，PyTorch 2.13.0+rocm7.2，HSA_USE_SVM=0）。官方工作流模板 image_z_image_turbo：UNETLoader → ModelSamplingAuraFlow(shift 3) → KSampler(res_multistep / simple，8 步、cfg 1.0、denoise 1.0)，负向为 ConditioningZeroOut，EmptySD3LatentImage 1024×1024 → VAEDecode → SaveImage。role=image：不进聊天清单，`raytone-models video` 也不会把提示词交给它。",
+  "platforms": [
+    "amd-gfx1151"
+  ],
+  "requires": {
+    "memory_gib": 24,
+    "disk_gib": 10
+  },
+  "source": "Comfy-Org/Z-Image-Turbo at 6fc90a3b1b653e935a0d175e260736de25b84df5: diffusion_models/z_image_turbo_nvfp4.safetensors (sha256 a553c889dbcb910de4c98293237573219a37007c1074a3f04576646a088bd5c8, 4,509,509,600 B), text_encoders/qwen_3_4b_fp8_mixed.safetensors (sha256 72450b19758172c5a7273cf7de729d1c17e7f434a104a00167624cba94f68f15, 5,631,994,051 B), vae/ae.safetensors (sha256 afc8e28272cd15db3919bacdb6918ce9c1ed22e96cb12c4d5ed0fba823529e38, 335,304,388 B) -- the same three files as kit-v4's Z-Image-Turbo weights. Engine raytone/comfyui-amd-gfx1151 (ComfyUI v0.37.0 nodes; workflow template image_z_image_turbo from comfyui-workflow-templates) built on this machine (engines/comfyui/Dockerfile.amd-gfx1151).",
+  "components": [
+    {
+      "role": "image",
+      "served_name": "z-image-turbo",
+      "model": {
+        "repo": "Comfy-Org/Z-Image-Turbo",
+        "revision": "6fc90a3b1b653e935a0d175e260736de25b84df5",
+        "include": [
+          "diffusion_models/z_image_turbo_nvfp4.safetensors",
+          "text_encoders/qwen_3_4b_fp8_mixed.safetensors",
+          "vae/ae.safetensors"
+        ]
+      },
+      "engine": "comfyui",
+      "image": "raytone/comfyui-amd-gfx1151@local",
+      "args": {},
+      "env": {},
+      "memory_gib": 24
+    }
+  ],
+  "agents": {
+    "default_model": "z-image-turbo"
+  }
+}

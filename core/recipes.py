@@ -9,11 +9,13 @@ import dataclasses
 import fnmatch
 import json
 import math
+import os
 import pathlib
 import re
+import stat
 import subprocess
 
-from . import delivery, spec as spec_mod, store
+from . import delivery, platform as platform_mod, spec as spec_mod, store
 
 NAMESPACE = "raytone-recipe"
 SIGNER = "recipes@raytone.ai"
@@ -169,15 +171,48 @@ def verify(data, sig, allowed_signers=ALLOWED_SIGNERS, name="recipe"):
         raise RecipeError(f"{name}: the signature does not verify")
 
 
+# The installed device catalogs. Only these exact paths get the trust check below; a directory
+# patched in by tests elsewhere is not a trust root and is read as before.
+TRUST_ROOTS = (pathlib.Path("/etc/raytone-models/standard"),
+               pathlib.Path("/etc/raytone-models/standard-amd-gfx1151"))
+
+
+def _root_controlled(path, *, lstat=os.lstat):
+    """A root-owned file or directory no one else can write."""
+    try:
+        st = lstat(path)
+    except OSError:
+        return False
+    if st.st_uid != 0 or st.st_mode & 0o022:
+        return False
+    return stat.S_ISDIR(st.st_mode) or stat.S_ISREG(st.st_mode)
+
+
+def _catalog_dir(parent):
+    """The delivery catalog a directory is: by identity, so a test's patched DIRECTORY counts."""
+    for known in (delivery.DIRECTORY, delivery.AMD_DIRECTORY):
+        if parent == known:
+            return delivery.catalog(delivery.PROFILE_AMD if known == delivery.AMD_DIRECTORY else delivery.PROFILE_SPARK)
+    return None
+
+
 def read(path, allowed_signers=ALLOWED_SIGNERS):
     """A recipe file, read once: the bytes verified are the bytes parsed."""
     path = pathlib.Path(path)
     data = path.read_bytes()
-    # Device-supplied keys apply only to recipes installed in the system directory.
-    if path.parent == delivery.DIRECTORY and allowed_signers == ALLOWED_SIGNERS:
-        allowed_signers = delivery.DIRECTORY / "system_recipe_signers"
+    # Device-supplied keys apply only to recipes installed in the system catalog, whose signer
+    # file and directory must be root's alone. Keys shipped inside a recipe are never accepted.
+    cat = _catalog_dir(path.parent)
+    trust = False
+    if cat is not None and allowed_signers == ALLOWED_SIGNERS:
+        allowed_signers = cat.signer_path
+        trust = path.parent in TRUST_ROOTS
+        if trust and not _root_controlled(path.parent):
+            raise RecipeError(f"{path.parent} is not a root-controlled catalog directory")
     elif path.parent in (SYSTEM_DIR, KIT_DIR) and allowed_signers == ALLOWED_SIGNERS:
         allowed_signers = ALLOWED_SIGNERS.with_name("system_recipe_signers")
+    if trust and not _root_controlled(allowed_signers):
+        raise RecipeError(f"{allowed_signers} is not a root-controlled signer file")
     verify(data, str(path) + ".sig", allowed_signers, name=path.name)
     try:
         return load(json.loads(data))
@@ -299,25 +334,51 @@ def fetch_commands(recipe):
     return cmds
 
 
-def default_dirs(*extra):
+def default_dirs(*extra, platform=None, policy=None):
+    # Any AMD host (certified or not) reads only the AMD catalog, and only when the root-owned
+    # opt-in is on. There is no fallback to the Spark delivery, and with AMD disabled nothing
+    # is offered.
+    if platform is not None and platform.is_amd_host:
+        policy = policy if policy is not None else platform_mod.Policy()
+        return [delivery.AMD_DIRECTORY] if policy.amd_enabled else []
     # An incomplete delivery must report missing components, never fall back to a stock variant.
     if delivery.DIRECTORY.is_dir():
         return [delivery.DIRECTORY]
     return [KIT_DIR, SYSTEM_DIR, *extra]
 
 
-def available(dirs=None, allowed_signers=ALLOWED_SIGNERS):
+def _check_standard(f, recipe, cat):
+    """A device catalog holds single-model recipes named after their signed ID, declaring the
+    catalog's own platform and running a registered local image."""
+    if recipe.id != f.stem or len(recipe.components) != 1:
+        raise RecipeError(f"unexpected standard recipe for {cat.profile}")
+    if cat.profile == delivery.PROFILE_AMD:
+        if recipe.id not in cat.ids:
+            raise RecipeError(f"{recipe.id} is not an {cat.profile} delivery ID")
+        if cat.profile not in recipe.platforms:
+            raise RecipeError(f"an {cat.profile} recipe must declare platform {cat.profile}")
+    elif recipe.id not in cat.ids:
+        raise RecipeError("unexpected standard recipe")
+    if not recipe.components[0].image.endswith("@local"):
+        raise RecipeError("standard recipes require a registered local image")
+
+
+def available(dirs=None, allowed_signers=ALLOWED_SIGNERS, *, platform=None, policy=None):
     """Every signed recipe found, and why the others were left out."""
+    if dirs is None:
+        dirs = default_dirs(platform=platform, policy=policy)
+    dirs = [pathlib.Path(d) for d in dirs]
+    if (platform is not None and platform.is_amd_host and policy is not None and policy.amd_enabled
+            and dirs == [pathlib.Path(delivery.AMD_DIRECTORY)] and not pathlib.Path(delivery.AMD_DIRECTORY).is_dir()):
+        raise RecipeError(f"AMD recipe catalog {delivery.AMD_DIRECTORY} is missing")
     good, bad = {}, []
-    for d in (default_dirs() if dirs is None else dirs):
-        for f in sorted(pathlib.Path(d).glob("*.json")):
+    for d in dirs:
+        cat = _catalog_dir(d)
+        for f in sorted(d.glob("*.json")):
             try:
                 recipe = read(f, allowed_signers)
-                if f.parent == delivery.DIRECTORY:
-                    if recipe.id not in delivery.IDS or recipe.id != f.stem or len(recipe.components) != 1:
-                        raise RecipeError("unexpected standard recipe")
-                    if not recipe.components[0].image.endswith("@local"):
-                        raise RecipeError("standard recipes require a registered local image")
+                if cat is not None:
+                    _check_standard(f, recipe, cat)
                 # An ISO may already have installed this recipe in the legacy directory.
                 good.setdefault(recipe.id, recipe)
             except (RecipeError, OSError) as e:

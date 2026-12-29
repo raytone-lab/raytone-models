@@ -125,6 +125,25 @@ class WorkflowTests(unittest.TestCase):
                 video.workflow(**{"prompt": "x", **kw})
 
 
+class WorkflowDigestTests(unittest.TestCase):
+    def test_digest_is_canonical_and_binds_every_part_of_the_graph(self):
+        wf = video.workflow("a ball", size="480p", seconds=2, seed=7, steps=2)
+        d = video.workflow_sha256(wf)
+        self.assertRegex(d, r"^[0-9a-f]{64}$")
+        reordered = {"16": wf["16"], **{k: v for k, v in wf.items() if k != "16"}}
+        self.assertEqual(video.workflow_sha256(reordered), d)
+        for name, other in (
+                ("prompt", video.workflow("another ball", size="480p", seconds=2, seed=7, steps=2)),
+                ("size", video.workflow("a ball", size="768p", seconds=2, seed=7, steps=2)),
+                ("seconds", video.workflow("a ball", size="480p", seconds=5, seed=7, steps=2)),
+                ("seed", video.workflow("a ball", size="480p", seconds=2, seed=8, steps=2)),
+                ("steps", video.workflow("a ball", size="480p", seconds=2, seed=7, steps=4)),
+                ("files", video.workflow("a ball", size="480p", seconds=2, seed=7, steps=2,
+                                        files={**video.FILES, "unet": "other.safetensors"}))):
+            with self.subTest(name):
+                self.assertNotEqual(video.workflow_sha256(other), d)
+
+
 class GenerateTests(unittest.TestCase):
     def setUp(self):
         self.srv = FakeComfy()

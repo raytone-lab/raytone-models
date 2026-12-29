@@ -9,7 +9,11 @@ import tempfile
 import unittest
 
 from core import helper
+from core import platform as platform_mod
 from tests.test_spec import DIGEST, H3, SNAPSHOT, comfyui, good
+
+# legacy tests describe the NVIDIA/Thor delivery; pin the probe so they do not read the host
+NVIDIA = platform_mod.Platform(platform_mod.PROFILE_NVIDIA, "aarch64", vendor="nvidia")
 
 
 class HelperTests(unittest.TestCase):
@@ -23,8 +27,10 @@ class HelperTests(unittest.TestCase):
         self.calls = []
         self.chowned = []
         self.paths = dict(store=self.store, run_dir=self.run, cache=self.cache, systemctl=self.calls.append,
-                          engine_user=lambda: ((961, 961), (983, 987)), local_images=lambda: self.built,
-                          chown=lambda p, uid, gid: self.chowned.append((pathlib.Path(p).name, uid, gid)))
+                          engine_user=lambda platform=None: ((961, 961), (983, 987)), local_images=lambda: self.built,
+                          chown=lambda p, uid, gid: self.chowned.append((pathlib.Path(p).name, uid, gid)),
+                          platform_probe=lambda: NVIDIA, policy_loader=lambda: platform_mod.Policy(),
+                          lock_path=t / "gpu.lock")
 
     def tearDown(self):
         self.tmp.cleanup()
@@ -133,13 +139,15 @@ class HelperTests(unittest.TestCase):
         t = pathlib.Path(self.tmp.name)
         f = t / "engines.json"
         f.write_text(json.dumps({"comfyui": {"image": f"raytone/comfyui@{DIGEST}"}, "vllm": {"image": "x"}}))
-        root = lambda p: os.stat_result((stat.S_IFREG | 0o644, 0, 0, 0, 0, 0, 0, 0, 0, 0))
-        self.assertEqual(helper.local_images(f, lstat=root), {"raytone/comfyui": f"raytone/comfyui@{DIGEST}"})
-        user = lambda p: os.stat_result((stat.S_IFREG | 0o644, 0, 0, 0, 1000, 0, 0, 0, 0, 0))
-        writable = lambda p: os.stat_result((stat.S_IFREG | 0o666, 0, 0, 0, 0, 0, 0, 0, 0, 0))
-        for lstat in (user, writable):
-            self.assertEqual(helper.local_images(f, lstat=lstat), {})
-        self.assertEqual(helper.local_images(t / "missing.json", lstat=root), {})
+        open_real = lambda p, flags: os.open(p, os.O_RDONLY)
+        root = lambda fd: os.stat_result((stat.S_IFREG | 0o644, 0, 0, 0, 0, 0, 0, 0, 0, 0))
+        self.assertEqual(helper.local_images(f, opener=open_real, fstat=root),
+                         {"raytone/comfyui": f"raytone/comfyui@{DIGEST}"})
+        user = lambda fd: os.stat_result((stat.S_IFREG | 0o644, 0, 0, 0, 1000, 0, 0, 0, 0, 0))
+        writable = lambda fd: os.stat_result((stat.S_IFREG | 0o666, 0, 0, 0, 0, 0, 0, 0, 0, 0))
+        for fstat in (user, writable):
+            self.assertEqual(helper.local_images(f, opener=open_real, fstat=fstat), {})
+        self.assertEqual(helper.local_images(t / "missing.json", opener=open_real, fstat=root), {})
 
     def test_stop_refuses_a_bad_id(self):
         with self.assertRaises(helper.HelperError):

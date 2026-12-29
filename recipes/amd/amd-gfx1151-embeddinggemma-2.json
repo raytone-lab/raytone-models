@@ -1,0 +1,45 @@
+{
+  "schema": 1,
+  "id": "amd-gfx1151-embeddinggemma-2",
+  "title": "EmbeddingGemma-2 · llama.cpp HIP",
+  "description": "EmbeddingGemma-2（Gemma 系的文本/多模态嵌入模型，输出 768 维、可 Matryoshka 截短）在 AMD gfx1151 上用 llama.cpp HIP 跑 ggml-org 的 BF16 GGUF（原精度 2 字节权重，557,950,176 B）。引擎 raytone/llamacpp-amd-gfx1151（llama.cpp v1.2.0 / b13368，代码含 gemma-embedding2 架构）以 --embedding 启动，只提供 /v1/embeddings；池化与归一化不做参数覆盖，沿用模型自带元数据（GGUF pooling_type=1 即 mean，对应 google/embeddinggemma-2 的 1_Pooling pooling_mode mean / embedding_dimension 768，2_Normalize 的 L2）与 llama-server 默认的 L2 归一化（--embd-normalize 2）。上下文 8192、单槽；生成长度许可（--n-predict）对嵌入请求无意义，只由许可与镜像内 guard 约束生成路由。",
+  "platforms": [
+    "amd-gfx1151"
+  ],
+  "requires": {
+    "memory_gib": 8,
+    "disk_gib": 1
+  },
+  "source": "ggml-org/embeddinggemma-2-GGUF at 6ea3e3a309d12a4779cfda98b8c19800d2d5da71: embeddinggemma-2-BF16.gguf (sha256 68bae29d62fb8c7d23e98d21fd4662753ddd636e6b62b8a70dfe059a9844f216) + embeddinggemma-2-Q8_0.gguf (sha256 2188ac1deca4b77dffefd603c2776a9d76d9d74ec01841392982ebb840b09135, alternate quant, not served by default). GGUF metadata: general.architecture=gemma-embedding2, embedding_length=512 (per-layer input), embedding_length_out=768, pooling_type=1 (mean), tokenizer gemma4 (BOS+EOS). Reference: google/embeddinggemma-2 @ f9972ac22e696a105c482202646979e33e4b5a1e (1_Pooling: mean, 768; 2_Normalize). Engine raytone/llamacpp-amd-gfx1151 (llama.cpp v1.2.0 / b13368, GGML_HIP gfx1151) built on this machine.",
+  "components": [
+    {
+      "role": "embedding",
+      "served_name": "embeddinggemma-2",
+      "model": {
+        "repo": "ggml-org/embeddinggemma-2-GGUF",
+        "revision": "6ea3e3a309d12a4779cfda98b8c19800d2d5da71",
+        "include": [
+          "embeddinggemma-2-BF16.gguf",
+          "embeddinggemma-2-Q8_0.gguf"
+        ]
+      },
+      "engine": "llamacpp",
+      "image": "raytone/llamacpp-amd-gfx1151@local",
+      "args": {
+        "model-file": "embeddinggemma-2-BF16.gguf",
+        "ctx-size": 8192,
+        "n-gpu-layers": 99,
+        "parallel": 1,
+        "batch-size": 2048,
+        "ubatch-size": 512,
+        "flash-attn": "auto",
+        "embedding": true
+      },
+      "env": {},
+      "memory_gib": 8
+    }
+  ],
+  "agents": {
+    "default_model": "embeddinggemma-2"
+  }
+}

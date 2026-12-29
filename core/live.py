@@ -38,9 +38,13 @@ def memory(meminfo="/proc/meminfo"):
     return {"total": values["MemTotal"], "available": values["MemAvailable"]}
 
 
-def video_sizes(fan_conf="/etc/nvfancontrol.conf"):
+def video_sizes(fan_conf="/etc/nvfancontrol.conf", *, platform=None):
     """768p held a Thor at 96 C with JetPack's fan curve, past the thermal guard's 95 C: offered only
-    where nvfancontrol uses the Thor edition's curve, or where there is no nvfancontrol at all."""
+    where nvfancontrol uses the Thor edition's curve, or where there is no nvfancontrol at all.
+    On an AMD gfx1151 host no video size is certified yet, so the absence of nvfancontrol there
+    must not open 768p."""
+    if platform is not None and platform.is_amd_host:
+        return ["480p"]
     try:
         os.lstat(fan_conf)
     except FileNotFoundError:
@@ -55,8 +59,47 @@ def video_sizes(fan_conf="/etc/nvfancontrol.conf"):
     return ["480p", "768p"] if m and m.group(1) == "raytone" else ["480p"]
 
 
-def gpu():
+def _number(path):
+    try:
+        text = pathlib.Path(path).read_text().strip()
+    except OSError:
+        return None
+    return float(text) if re.fullmatch(r"-?\d+(?:\.\d+)?", text) else None
+
+
+def _amd_gpu(platform, *, sys_root="/sys"):
+    """Readings bound to the certified PCI function: busy percent, hwmon temperature (m°C -> °C)
+    and average power (µW -> W), plus unified-memory capacity from platform.capacity().
+    Missing or malformed files stay absent; nothing is filled with zero."""
+    from . import platform as platform_mod
+    sys_root = pathlib.Path(sys_root)
+    out = {"vendor": platform.vendor, "arch_id": platform.arch_id, "pci_bdf": platform.pci_bdf,
+           "render_node": platform.render_node}
+    pci_dir = sys_root / "bus" / "pci" / "devices" / (platform.pci_bdf or "")
+    busy = _number(pci_dir / "gpu_busy_percent")
+    if busy is not None and 0 <= busy <= 100:
+        out["busy"] = int(busy) if busy == int(busy) else busy
+    for hwmon in sorted((pci_dir / "hwmon").glob("hwmon*")):
+        temp = _number(hwmon / "temp1_input")
+        if temp is not None and temp > 0:
+            out["temperature"] = temp / 1000.0
+        watts = _number(hwmon / "power1_average")
+        if watts is not None and watts >= 0:
+            out["watts"] = watts / 1_000_000.0
+        break
+    cap = platform_mod.capacity(platform, sys_root=sys_root)
+    out.update(cap)
+    return out
+
+
+def gpu(*, platform=None):
     """Optional first-device readings. Unsupported fields stay unavailable, never zero."""
+    if platform is not None and platform.is_amd:
+        reads = _amd_gpu(platform)
+        # Capacity from the certified GTT pool is a valid AMD reading even when no busy,
+        # temperature or power file was available: keep it instead of returning None.
+        known = [k for k in ("busy", "temperature", "watts") if k in reads]
+        return reads if known or reads.get("capacity_source") else None
     try:
         text = subprocess.check_output(
             ["nvidia-smi", "--id=0", "--query-gpu=utilization.gpu,temperature.gpu,power.draw",

@@ -1,0 +1,69 @@
+# scene-cpu for the AMD gfx1151 (x86_64) delivery: one image, four offline CPU adapters
+# (sensevoice, kokoro, ppocr, bge-reranker), built with scripts/build-engine scene-cpu-amd64.
+# Same Python 3.12 / CPU Torch 2.6.0 / FunASR 1.2.6 environment as the Spark image, built from
+# an official multi-arch base instead of the ARM64 raytone/funasr:local.
+# ENGINE_BASE may be overridden with --build-arg on a host whose registry mirror serves the
+# same image under another name; the default is the official docker.io manifest list digest.
+ARG ENGINE_BASE=python:3.12-slim@sha256:df5f432ededef71dda688441d1e57f631b2427541ac6cce5cf65da41745d3f76
+FROM ${ENGINE_BASE}
+
+# APT_MIRROR may point at a Debian mirror (e.g. https://mirrors.aliyun.com/debian) when the
+# default host is slow or unreliable; the default is the base image's own source.
+ARG APT_MIRROR=http://deb.debian.org/debian
+# PYPI_INDEX / PYTORCH_INDEX may name fast mirrors of PyPI and of download.pytorch.org/whl/cpu
+# (e.g. https://mirrors.aliyun.com/pypi/simple/); the defaults are the official indexes.
+ARG PYPI_INDEX=https://pypi.org/simple
+ARG PYTORCH_INDEX=https://download.pytorch.org/whl/cpu
+# PYTORCH_FIND_LINKS optionally names an HTML wheel listing (pip --find-links), for mirrors
+# that publish a flat directory instead of a PEP 503 index.
+ARG PYTORCH_FIND_LINKS=
+
+ENV PATH="/opt/asr/bin:$PATH" PYTHONUNBUFFERED=1 PYTHONDONTWRITEBYTECODE=1 \
+    HF_HUB_OFFLINE=1 HF_HUB_DISABLE_TELEMETRY=1 TOKENIZERS_PARALLELISM=false \
+    OMP_NUM_THREADS=4 OPENBLAS_NUM_THREADS=1 NUMBA_CACHE_DIR=/tmp/numba \
+    TORCH_FORCE_WEIGHTS_ONLY_LOAD=1 PIP_DISABLE_PIP_VERSION_CHECK=1
+
+# libsndfile1: soundfile; libgomp1: torch OpenMP; libglib2.0-0: opencv/onnxruntime runtime
+RUN set -eu; \
+    if [ "$APT_MIRROR" != "http://deb.debian.org/debian" ]; then \
+      sed -i "s|http://deb.debian.org/debian|$APT_MIRROR|g" /etc/apt/sources.list.d/debian.sources; \
+      grep -qF "$APT_MIRROR" /etc/apt/sources.list.d/debian.sources && ! grep -qF deb.debian.org /etc/apt/sources.list.d/debian.sources \
+        || { echo "APT_MIRROR did not replace the base image's Debian sources" >&2; exit 1; }; \
+    fi; \
+    apt-get update && apt-get install -y --no-install-recommends libsndfile1 libgomp1 libglib2.0-0 ca-certificates \
+ && rm -rf /var/lib/apt/lists/*
+
+# The /opt/asr environment the adapter command contract names: CPU torch 2.6.0 + torchaudio,
+# funasr 1.2.6 and the small server stack, then the pinned model runtime from requirements.txt.
+# The bootstrap tools and the server stack are pinned to the versions the gfx1151 build was
+# validated with; only torch/torchaudio come from PYTORCH_INDEX or PYTORCH_FIND_LINKS.
+RUN python3 -m venv /opt/asr \
+ && /opt/asr/bin/pip install --no-cache-dir --index-url "$PYPI_INDEX" "pip==26.3.1" "setuptools==84.2.1" "wheel==0.48.0" \
+ && if [ -n "$PYTORCH_FIND_LINKS" ]; then \
+      /opt/asr/bin/pip install --no-cache-dir --index-url "$PYPI_INDEX" --find-links "$PYTORCH_FIND_LINKS" \
+          torch==2.6.0 torchaudio==2.6.0; \
+    else \
+      /opt/asr/bin/pip install --no-cache-dir --index-url "$PYTORCH_INDEX" --extra-index-url "$PYPI_INDEX" \
+          torch==2.6.0 torchaudio==2.6.0; \
+    fi \
+ && /opt/asr/bin/pip install --no-cache-dir --index-url "$PYPI_INDEX" "funasr==1.2.6" "flask==3.1.3" "waitress==3.0.2" \
+      "soundfile==0.14.0" "scipy==1.17.1" "pyyaml==6.0.5" "numpy==1.26.4" \
+ && /opt/asr/bin/python -c "import torch, torchaudio, funasr, flask, waitress, soundfile, scipy, yaml; print(torch.__version__, funasr.__version__)"
+
+# A prepared wheels/ directory enables a fully offline build without baking archives into layers.
+RUN --mount=type=bind,source=.,target=/build \
+    set -eu; \
+    if [ -d /build/wheels ]; then \
+      /opt/asr/bin/pip install --no-cache-dir --no-build-isolation --no-deps --no-index \
+          --find-links /build/wheels -r /build/requirements.txt; \
+    else \
+      /opt/asr/bin/pip install --no-cache-dir --no-build-isolation --no-deps --index-url "$PYPI_INDEX" \
+          -r /build/requirements.txt; \
+    fi; \
+    /opt/asr/bin/pip check
+COPY scene_server.py models.json /app/
+RUN --network=none cd /app && /opt/asr/bin/python -c "import scene_server, soundfile, yaml, torch, onnxruntime; from funasr import AutoModel; from funasr.utils.postprocess_utils import rich_transcription_postprocess; from kokoro import KModel, KPipeline; from misaki.zh_frontend import ZHFrontend; from rapidocr import RapidOCR; from transformers import XLMRobertaForSequenceClassification, AutoTokenizer"
+RUN --network=none --mount=type=bind,source=test_server.py,target=/app/test_server.py \
+    cd /app && /opt/asr/bin/python -m unittest -v test_server
+LABEL org.raytone.models.engine=scene-cpu org.raytone.models.platform=amd-gfx1151
+CMD ["/opt/asr/bin/python", "/app/scene_server.py"]
