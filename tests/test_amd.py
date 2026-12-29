@@ -2034,9 +2034,10 @@ class AmdCliTests(unittest.TestCase):
         env = self.make_env(platform=uncertified, recipe_dirs=[pathlib.Path(self.tmp.name) / "none"])
         rc, _, err = self.run_cli("scene", "start", "all", env=env)
         self.assertEqual(rc, 1)
-        self.assertIn("not available on the AMD", err)
+        self.assertIn("Unavailable scene recipe: amd-gfx1151-", err)
         rc, out, _ = self.run_cli("recipes", "--json", env=env)
-        self.assertEqual((rc, json.loads(out)["scenes"]), (0, []))
+        self.assertEqual(rc, 0)
+        self.assert_empty_amd_scenes(json.loads(out)["scenes"])
 
     def test_start_on_amd_refuses_without_amd_record_and_uses_it_when_recorded(self):
         rc, _, err = self.run_cli("start", "unsloth/Qwen3-0.6B-GGUF", "--engine", "llamacpp", "--name", "q",
@@ -2083,17 +2084,24 @@ class AmdCliTests(unittest.TestCase):
             self.assertIs(row["installed"], installed)
             self.assertTrue(row["reason"])
 
-    def test_scene_refuses_on_amd_without_side_effects(self):
+    def assert_empty_amd_scenes(self, cards):
+        self.assertEqual([c["id"] for c in cards], ["all", "daily", "code", "media", "kb"])
+        for card in cards:
+            self.assertEqual(card["parts"], [])
+            self.assertFalse(card["registered"])
+            self.assertEqual(card["missing"], ["amd-gfx1151-" + rid for rid in delivery.SCENES[card["id"]]])
+
+    def test_missing_amd_scene_refuses_without_side_effects(self):
         rc, out, err = self.run_cli("scene", "start", "all")
         self.assertEqual(rc, 1)
-        self.assertIn("not available on the AMD", err)
+        self.assertIn("Unavailable scene recipe: amd-gfx1151-", err)
         self.assertEqual(self.helper_calls, [])
 
     def test_recipes_on_amd_report_coverage_and_no_spark_scenes(self):
         rc, out, _ = self.run_cli("recipes", "--json")
         got = json.loads(out)
         self.assertEqual(got["recipes"], [])
-        self.assertEqual(got["scenes"], [])
+        self.assert_empty_amd_scenes(got["scenes"])
         self.assertEqual(got["platform"]["profile"], delivery.PROFILE_AMD)
         self.assertEqual(got["catalog"]["expected"], sorted(delivery.AMD_IDS))
         self.assertEqual(got["catalog"]["missing"], sorted(delivery.AMD_IDS))
@@ -2101,7 +2109,7 @@ class AmdCliTests(unittest.TestCase):
             rc, out, _ = self.run_cli("recipes", "--json")
         got = json.loads(out)
         self.assertIn("missing", got["catalog"]["error"])
-        self.assertEqual(got["scenes"], [])
+        self.assert_empty_amd_scenes(got["scenes"])
 
     def test_instances_platform_comes_from_the_image_record(self):
         self.env.engines = {"scene-cpu-amd64": {"image": CPU_IMG}}
