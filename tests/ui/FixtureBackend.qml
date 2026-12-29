@@ -75,7 +75,7 @@ Item {
     property var updateInfo: ({})
     property string updateAction: ""
     property bool updating: false
-    property bool automaticUpdates: true
+    property bool automaticUpdates: false
     function setAutomaticUpdates(enabled) { automaticUpdates = enabled }
     function checkUpdate() {}
     function installUpdate(version) {}

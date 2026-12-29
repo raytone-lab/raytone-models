@@ -1,0 +1,35 @@
+{
+  "schema": 1,
+  "id": "embeddinggemma-2",
+  "title": "EmbeddingGemma-2",
+  "platforms": [
+    "spark-n1x"
+  ],
+  "requires": {
+    "memory_gib": 8,
+    "disk_gib": 2
+  },
+  "components": [
+    {
+      "role": "embedding",
+      "served_name": "embeddinggemma-2",
+      "model": {
+        "repo": "google/embeddinggemma-2",
+        "revision": "f9972ac22e696a105c482202646979e33e4b5a1e"
+      },
+      "engine": "vllm",
+      "image": "raytone/vllm-inkling2@local",
+      "args": {
+        "gpu-memory-utilization": 0.05,
+        "enforce-eager": true,
+        "no-enable-flashinfer-autotune": true
+      },
+      "env": {},
+      "memory_gib": 8
+    }
+  ],
+  "agents": {
+    "default_model": "embeddinggemma-2"
+  },
+  "source": "google/embeddinggemma-2"
+}

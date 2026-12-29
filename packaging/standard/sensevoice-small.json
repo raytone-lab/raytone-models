@@ -1,0 +1,40 @@
+{
+  "schema": 1,
+  "id": "sensevoice-small",
+  "title": "SenseVoice-Small",
+  "description": "多语言语音识别 · CPU",
+  "platforms": [
+    "spark-n1x"
+  ],
+  "requires": {
+    "memory_gib": 4,
+    "disk_gib": 1
+  },
+  "source": "ModelScope iic/SenseVoiceSmall",
+  "components": [
+    {
+      "role": "asr",
+      "served_name": "sensevoice-small",
+      "model": {
+        "repo": "iic/SenseVoiceSmall",
+        "revision": "05baac9a9b0f413e0a37b187e03edfb2eeab37c7",
+        "include": [
+          "model.pt",
+          "am.mvn",
+          "chn_jpn_yue_eng_ko_spectok.bpe.model",
+          "config.yaml",
+          "configuration.json",
+          "tokens.json"
+        ]
+      },
+      "engine": "sensevoice",
+      "image": "raytone/scene-cpu@local",
+      "args": {},
+      "env": {},
+      "memory_gib": 8
+    }
+  ],
+  "agents": {
+    "default_model": "sensevoice-small"
+  }
+}

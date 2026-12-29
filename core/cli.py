@@ -777,12 +777,14 @@ def parse(argv):
         sub.add_parser(name).add_argument("--json", action="store_true")
     update = sub.add_parser("update").add_subparsers(dest="action", required=True)
     update.add_parser("current", help="read the installed package version").add_argument("--json", action="store_true")
+    verify = update.add_parser("verify", help="download and verify the signed package without installing it")
+    verify.add_argument("--json", action="store_true")
     for action in ("check", "install"):
         command = update.add_parser(action)
         command.add_argument("--automatic", action="store_true", help="exclude alpha releases")
         if action == "install":
             command.add_argument("version")
-            command.add_argument("--desktop", action="store_true", help="authorize in a desktop terminal")
+            command.add_argument("--desktop", action="store_true", help=argparse.SUPPRESS)
         command.add_argument("--json", action="store_true")
     s = sub.add_parser("start")
     s.add_argument("model")
@@ -925,6 +927,8 @@ def main(argv=None, env=None):
                     result = {"current": updates.installed()}
                 elif a.action == "check":
                     result = updates.check(a.automatic)
+                elif a.action == "verify":
+                    result = updates.verify()
                 else:
                     result = updates.apply(a.version, a.desktop, a.automatic)
             except activity.BusyError as exc:

@@ -224,9 +224,11 @@ class AppLogicTests(unittest.TestCase):
                                              "download": {"state": "done", "recipe": "raytone-studio"}}), {"kind": "ready"})
 
     def test_language_preference_and_system_fallback(self):
+        self.assertFalse(call("supports", "ar", source=TRANSLATIONS))
         self.assertEqual(call("languageFor", "", "zh_CN", source=TRANSLATIONS), "zh-CN")
-        self.assertEqual(call("languageFor", "", "ar_SA", source=TRANSLATIONS), "ar")
-        self.assertEqual(call("languageFor", "ar", "zh_CN", source=TRANSLATIONS), "ar")
+        self.assertEqual(call("languageFor", "", "ar_SA", source=TRANSLATIONS), "en")
+        self.assertEqual(call("languageFor", "ar", "zh_CN", source=TRANSLATIONS), "zh-CN")
+        self.assertEqual(call("languageFor", "ar", "ar_SA", source=TRANSLATIONS), "en")
         self.assertEqual(call("languageFor", "en", "ar_SA", source=TRANSLATIONS), "en")
         self.assertEqual(call("languageFor", "en", "zh_CN", source=TRANSLATIONS), "en")
         self.assertEqual(call("languageFor", "zh-CN", "en_US", source=TRANSLATIONS), "zh-CN")

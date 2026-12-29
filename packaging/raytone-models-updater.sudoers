@@ -1,2 +1,3 @@
-# The installer independently selects a newer non-alpha package from the system update source.
+# The helper verifies the system feed. Only manual requests may select a signed alpha.
 %wheel ALL=(root) NOPASSWD: NOSETENV: /usr/lib/raytone-models/raytone-models-update --automatic
+%wheel ALL=(root) NOPASSWD: NOSETENV: /usr/lib/raytone-models/raytone-models-update --manual

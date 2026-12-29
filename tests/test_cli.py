@@ -50,6 +50,15 @@ class CliTests(unittest.TestCase):
             rc = cli.main(list(argv), env=self.env)
         return rc, out.getvalue()
 
+    def test_update_verify_is_separate_from_install(self):
+        with patch.object(cli.updates, "verify", return_value={"verified": True}) as verify, \
+             patch.object(cli.updates, "apply") as install:
+            rc, out = self.run_cli("update", "verify", "--json")
+        self.assertEqual(rc, 0)
+        self.assertTrue(json.loads(out)["verified"])
+        verify.assert_called_once_with()
+        install.assert_not_called()
+
     def test_models_json(self):
         rc, out = self.run_cli("models", "--json")
         self.assertEqual(rc, 0)
