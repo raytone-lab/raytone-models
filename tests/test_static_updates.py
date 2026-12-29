@@ -109,6 +109,23 @@ class StaticUpdates(unittest.TestCase):
             updates.verify()
         get.assert_not_called()
 
+    def test_x86_package_and_feed_are_isolated(self):
+        package = self.package.with_name("raytone-models-0.2.0rc3-1-x86_64.pkg.tar.zst")
+        package.write_bytes(b"test")
+        item = publish_oss.describe(package, "test")
+        self.assertEqual(item["arch"], "x86_64")
+        with self.assertRaisesRegex(ValueError, "prefix"):
+            publish_oss.publish(package, "oss://raytoneos-ota/alpha", self.key, "")
+        raw = publish_oss.sign(item, self.key)
+        with self.assertRaisesRegex(updates.UpdateError, "architecture"):
+            self.check(raw)
+        with patch.object(updates, "PACKAGE_ARCH", "x86_64"):
+            info = self.check(raw)
+            self.assertEqual(info["filename"], package.name)
+            self.assertTrue(info["url"].endswith("/" + package.name))
+            with self.assertRaisesRegex(updates.UpdateError, "architecture"):
+                self.check(publish_oss.sign(self.item, self.key))
+
     def test_beta5_client_package_layout(self):
         package = self.package.with_name("raytone-models-0.2.0beta5-1-aarch64.pkg.tar.zst")
         self.package.rename(package)

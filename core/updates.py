@@ -13,6 +13,7 @@ import urllib.parse
 import urllib.request
 
 from . import activity
+from .build_arch import PACKAGE_ARCH
 
 REPO = "https://api.github.com/repos/raytone-lab/raytone-models"
 RELEASES = REPO + "/releases"
@@ -118,7 +119,8 @@ def version_key(tag):
     return tuple(map(int, base.split("."))), STAGES[stage], int(number or 0)
 
 
-def package_name(tag, arch="aarch64"):
+def package_name(tag, arch=None):
+    arch = arch or PACKAGE_ARCH
     return f"raytone-models-{package_version(tag)}-1-{arch}.pkg.tar.zst"
 
 
@@ -172,7 +174,7 @@ def manifest_bytes(item):
 
 
 def package_path(item):
-    return f"{item['sha256']}/{package_name(item['version'])}"
+    return f"{item['sha256']}/{package_name(item['version'], item['arch'])}"
 
 
 def signed_release(source):
@@ -206,7 +208,7 @@ def signed_release(source):
     if result.returncode:
         raise UpdateError("Invalid update manifest signature.")
     tag, digest, size = item.get("version"), item.get("sha256"), item.get("size")
-    if item.get("arch") != "aarch64":
+    if item.get("arch") != PACKAGE_ARCH:
         raise UpdateError("Unexpected release architecture.")
     notes = item.get("notes", "")
     if (not isinstance(tag, str) or not VERSION.fullmatch(tag)
@@ -291,7 +293,7 @@ def validate_package(info, path):
             metadata = proc.stdout.read(65537)
             proc.stdout.close()
         arches = [row for row in metadata.splitlines() if row.startswith(b"arch = ")]
-        if proc.returncode or len(metadata) > 65536 or arches != [b"arch = aarch64"]:
+        if proc.returncode or len(metadata) > 65536 or arches != [f"arch = {PACKAGE_ARCH}".encode("ascii")]:
             raise UpdateError("Package architecture does not match this release.")
 
 

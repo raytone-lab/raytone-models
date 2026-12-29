@@ -15,16 +15,16 @@ from core import updates
 
 
 def describe(package, notes):
-    match = re.fullmatch(r"raytone-models-(.+)-1-aarch64\.pkg\.tar\.zst", package.name)
+    match = re.fullmatch(r"raytone-models-(.+)-1-(aarch64|x86_64)\.pkg\.tar\.zst", package.name)
     if not match:
-        raise ValueError("Expected raytone-models-PKGVER-1-aarch64.pkg.tar.zst")
+        raise ValueError("Expected raytone-models-PKGVER-1-ARCH.pkg.tar.zst")
     tag = updates.version_tag(match[1])
     size = package.stat().st_size
     if not 0 < size <= updates.MAX_PACKAGE or len(notes) > 3000:
         raise ValueError("Expected a nonempty package up to 64 MiB and notes up to 3000 characters.")
     with package.open("rb") as stream:
         digest = hashlib.file_digest(stream, "sha256").hexdigest()
-    return {"arch": "aarch64", "version": tag, "sha256": digest, "size": size, "notes": notes}
+    return {"arch": match[2], "version": tag, "sha256": digest, "size": size, "notes": notes}
 
 
 def sign(item, key):
@@ -40,9 +40,13 @@ def publish(package, destination, key, notes):
     if remote:
         if not re.fullmatch(r"oss://[a-z0-9][a-z0-9-]{1,61}[a-z0-9](/[A-Za-z0-9_-]+)*/?", destination):
             raise ValueError("Expected oss://bucket[/prefix]")
-        if (destination.split("/")[2] == "raytoneos-ota"
-                and destination.rstrip("/") != "oss://raytoneos-ota/alpha"):
-            raise ValueError("Use the configured application prefix in raytoneos-ota.")
+        if destination.split("/")[2] == "raytoneos-ota":
+            arch = describe(package, notes)["arch"]
+            feed = "update-source" if arch == "aarch64" else "update-source.x86_64"
+            source = (Path(__file__).resolve().parents[1] / "packaging" / feed).read_text().strip()
+            path = source.removeprefix("https://raytoneos-ota.oss-cn-beijing.aliyuncs.com/").removesuffix("/releases.json")
+            if destination.rstrip("/") != "oss://raytoneos-ota/" + path:
+                raise ValueError("Use the configured application prefix for this architecture.")
     elif "://" in destination:
         raise ValueError("Expected an OSS prefix or a local directory.")
     # Use the same snapshot for hashing and upload, even if the build is replaced.
