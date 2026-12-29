@@ -184,6 +184,13 @@ class SglangSpecTests(unittest.TestCase):
         with self.assertRaises(spec.SpecError, msg=why):
             spec.load(sglang(**over))
 
+    def test_cache_reporting_only_accepts_a_true_sglang_flag(self):
+        for value in (False, 1, "true", None):
+            with self.subTest(value=value):
+                self.refused("invalid cache report flag", args={"enable-cache-report": value})
+        with self.assertRaises(spec.SpecError):
+            spec.load(good(args={"enable-cache-report": True}))
+
     def test_spark_qwen4_dflash_and_ple(self):
         args = {"ple-offload-embedding": True, "ple-offload-backend": "file", "ple-offload-dir": "/cache/ple",
                 "qsa-indexer-dtype": "fp8_e4m3", "linear-attn-prefill-backend": "flashinfer",

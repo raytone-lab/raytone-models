@@ -21,6 +21,12 @@ class StandardDeliveryTests(unittest.TestCase):
         self.home = Path(tmp.name)
         self.signed = {p.stem: recipes.load(json.loads(p.read_text())) for p in TEMPLATES}
 
+    def test_qwen4_recipe_can_request_sglang_cache_reporting(self):
+        data = json.loads((ROOT / "recipes/standard/qwen4-35b-a3b.json").read_text())
+        data["components"][0]["args"]["enable-cache-report"] = True
+        component, = recipes.load(data).components
+        self.assertIs(component.args["enable-cache-report"], True)
+
     def test_plans_the_five_groups_from_local_snapshots(self):
         self.assertEqual(len(TEMPLATES), 12)
         self.assertEqual(set(self.signed), delivery.IDS)
