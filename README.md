@@ -161,7 +161,7 @@ installs its kit recipes under `recipes/kit/` so an upgrade can coexist with ISO
 ### Application updates
 
 Devices can install from a [signed static OSS feed](docs/oss-updates.md). The first upgrade
-from a v0.1.x client is manual. The ARM64 package includes the public verification key and feed URL.
+from a v0.1.x client is manual. Both builds include the public verification key. ARM64 and x86_64 use separate feed URLs.
 Pacman preserves locally modified feed settings during upgrades.
 
 Settings (⚙) shows the locally installed version even when offline. **Automatic updates** is off
@@ -180,7 +180,8 @@ Terminal equivalents are `raytone-models update check --json` (or add `--automat
 alpha) and `raytone-models update install TAG`.
 
 Tag releases as `vMAJOR.MINOR.PATCH`, optionally followed by `-alpha`, `-beta` or `-rc` and a sequence
-such as `.2`. For `v0.2.0-beta.5`, the package name is `raytone-models-0.2.0beta5-1-aarch64.pkg.tar.zst`.
+such as `.2`. For `v0.2.0-rc.3`, the package names end in `0.2.0rc3-1-aarch64.pkg.tar.zst` and
+`0.2.0rc3-1-x86_64.pkg.tar.zst`.
 Build from the tagged source with `cd packaging && PKGEXT=.pkg.tar.zst makepkg`.
 The installer verifies the package SHA-256 and size, installs via pacman, then
 health-checks the running router. Retain the previous package for recovery with `sudo pacman -U`.
