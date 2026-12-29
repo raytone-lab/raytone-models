@@ -17,8 +17,9 @@ through them in a desktop session is still to do.
 ## What it has
 
 - **The app** (`raytone-models-app`) has seven pages including Quick start, Local models, Discover,
-  Running, Chat, Agents and Engines. Switch between text and video in Chat. Settings offers
-  light, dark and system appearance, and a choice of English, 简体中文 or العربية.
+  Running, Chat, Agents and Engines. Switch between text and video in Chat. The app starts in
+  dark mode by default. Settings lets you choose light, dark or system appearance and switch
+  between English and 简体中文.
 - **Quick start** shows the local combinations and their memory estimates. Review the
   installed models before starting. Stop the current group before choosing another one.
   **Benchmark** opens [model performance results](https://benchmark.raytone.com/) in your
@@ -159,29 +160,33 @@ installs its kit recipes under `recipes/kit/` so an upgrade can coexist with ISO
 
 ### Application updates
 
-Install the v0.1.1-rc.3 GitHub prerelease with
-`sudo pacman -U ./raytone-models-0.1.1rc3-1-any.pkg.tar.zst`.
-The rc.1 client checks only stable releases, so this first step is manual.
-Once active requests finish, run `systemctl --user try-restart raytone-models-router` and reopen the app.
+Devices can install from a [signed static OSS feed](docs/oss-updates.md). The first upgrade
+from a v0.1.x client is manual. Both builds include the public verification key. ARM64 and x86_64 use separate feed URLs.
+Pacman preserves locally modified feed settings during upgrades.
 
-Settings (⚙) shows the locally installed version even when offline. **Automatic updates** is enabled by default. While the app is open it checks
-at startup if due and at most once a day. It selects the highest newer beta, RC or stable
-version and installs when idle. Installing the package grants local wheel members permission to run
-only the fixed automatic updater without a password. It independently validates the release source,
-asset, package identity and version. Manual installs still request administrator authorization.
-Turning the switch off selects manual updates. **Check for updates** always allows alpha versions
+Settings (⚙) shows the locally installed version even when offline. **Automatic updates** is off
+by default. If you enable it, the app checks once per launch and installs an eligible beta, RC or stable release
+when idle. After a successful automatic install the interface reloads. There are no periodic checks
+or automatic retries. If offline, check manually or reopen the app later.
+The package lets local wheel members install updates without a password through two fixed
+updater commands. Manual installation requires a signed feed and rechecks the selected version
+before downloading. If the feed changes to a different version, check for updates again.
+**Check for updates** always allows alpha versions
 and lets you review the package before selecting **Install update**.
+Use `raytone-models update verify --json` to test a signed feed without installing anything.
+It downloads the package to a temporary directory even if the local version is current or newer.
+A successful check returns `"verified": true` and removes the temporary download.
 Terminal equivalents are `raytone-models update check --json` (or add `--automatic` to exclude
 alpha) and `raytone-models update install TAG`.
 
-Tag releases as `v0.1.x`, optionally followed by `-alpha`, `-beta` or `-rc` and a sequence
-such as `.2`. For `v0.1.2-beta.2`, publish `raytone-models-0.1.2beta2-1-any.pkg.tar.zst`.
+Tag releases as `vMAJOR.MINOR.PATCH`, optionally followed by `-alpha`, `-beta` or `-rc` and a sequence
+such as `.2`. For `v0.2.0-rc.3`, the package names end in `0.2.0rc3-1-aarch64.pkg.tar.zst` and
+`0.2.0rc3-1-x86_64.pkg.tar.zst`.
 Build from the tagged source with `cd packaging && PKGEXT=.pkg.tar.zst makepkg`.
-The installer verifies the GitHub asset's SHA-256 over HTTPS, installs via pacman, then
+The installer verifies the package SHA-256 and size, installs via pacman, then
 health-checks the running router. Retain the previous package for recovery with `sudo pacman -U`.
-For isolated testing, an administrator can set `/etc/raytone-models/update-source` to an HTTPS
-endpoint with the same release JSON, and install an internal CA at `/etc/raytone-models/update-ca.pem`.
-Remove the test configuration to resume the public channel.
+Custom sources now require a signed `releases.json` and a trusted `update-signers` file.
+An internal CA can be installed at `/etc/raytone-models/update-ca.pem`.
 
 Tests: `python3 -m unittest discover -s tests`. On a machine with Quickshell,
 `tests/ui/render DATA_DIR SHOTS_DIR` renders every page offscreen (fixture data from `DATA_DIR`, or

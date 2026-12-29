@@ -2,6 +2,7 @@ import QtQuick
 import QtQuick.Templates as T
 import QtQuick.Controls
 import QtQuick.Layouts
+import Quickshell.Io
 import ".."
 
 Dialog {
@@ -45,6 +46,26 @@ Dialog {
         }
     }
     readonly property var info: settings.backend.updateInfo || ({})
+    readonly property bool installing: backend.updating && backend.updateAction === "install"
+    property int downloadPercent: -1
+    readonly property bool downloading: installing && downloadPercent >= 0 && downloadPercent < 100
+    onInstallingChanged: downloadPercent = -1
+    FileView {
+        id: progressFile
+        path: settings.installing ? "/run/raytone-models-update.progress" : ""
+        printErrors: false
+        onLoaded: {
+            const value = text().trim()
+            if (settings.installing && /^([0-9]{1,2}|100)$/.test(value))
+                settings.downloadPercent = Number(value)
+        }
+    }
+    Timer {
+        interval: 500
+        running: settings.visible && settings.installing && settings.downloadPercent < 100
+        repeat: true
+        onTriggered: progressFile.reload()
+    }
     background: ModalSurface {}
     contentItem: ColumnLayout {
         Accessible.role: Accessible.Dialog
@@ -164,20 +185,29 @@ Dialog {
                     textFormat: Text.PlainText
                     text: {
                         const info = settings.info
+                        if (settings.downloading)
+                            return I18n.tr("Downloading %1", settings.downloadPercent + "%")
                         if (settings.backend.updating)
-                            return settings.backend.updateAction === "install" ? I18n.tr("Installing…") : I18n.tr("Checking…")
+                            return settings.installing ? I18n.tr("Installing…") : I18n.tr("Checking…")
                         if (info.status === "available")
                             return I18n.tr("Available: %1 · %2 MiB", info.version, (info.size / 1048576).toFixed(1))
                         if (info.status === "installed") return I18n.tr("Installed %1", info.current)
                         if (info.status === "current") return I18n.tr("Up to date")
                         if (info.status === "unpublished") return I18n.tr("No matching release yet")
-                        return info.error || ""
+                        return info.error ? I18n.tr(info.error) : ""
                     }
+                }
+                ProgressLine {
+                    Layout.leftMargin: 36
+                    Layout.fillWidth: true
+                    Layout.bottomMargin: 10
+                    visible: settings.downloading
+                    value: settings.downloadPercent / 100
                 }
                 ScrollView {
                     ScrollBar.vertical: RScrollBar {}
                     ScrollBar.horizontal.policy: ScrollBar.AlwaysOff
-                    visible: settings.info.status === "available" && !!settings.info.notes
+                    visible: !settings.installing && settings.info.status === "available" && !!settings.info.notes
                     Layout.leftMargin: 36
                     Layout.fillWidth: true
                     Layout.preferredHeight: Math.min(120, notes.implicitHeight)
@@ -197,7 +227,7 @@ Dialog {
                     Layout.alignment: Qt.AlignRight
                     Layout.bottomMargin: 6
                     dense: true
-                    visible: settings.info.status === "available"
+                    visible: !settings.installing && settings.info.status === "available"
                     enabled: !settings.backend.updating
                     variant: "primary"; text: I18n.tr("Install update")
                     onClicked: settings.backend.installUpdate(settings.info.version)

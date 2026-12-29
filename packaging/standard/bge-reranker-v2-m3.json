@@ -1,0 +1,40 @@
+{
+  "schema": 1,
+  "id": "bge-reranker-v2-m3",
+  "title": "BGE-Reranker-v2-M3",
+  "description": "多语言文档重排序 · CPU",
+  "platforms": [
+    "spark-n1x"
+  ],
+  "requires": {
+    "memory_gib": 5,
+    "disk_gib": 3
+  },
+  "source": "ModelScope BAAI/bge-reranker-v2-m3",
+  "components": [
+    {
+      "role": "rerank",
+      "served_name": "bge-reranker-v2-m3",
+      "model": {
+        "repo": "BAAI/bge-reranker-v2-m3",
+        "revision": "e099d4b9cdbd291b1569d416f19aaa6523570bc3",
+        "include": [
+          "model.safetensors",
+          "config.json",
+          "sentencepiece.bpe.model",
+          "special_tokens_map.json",
+          "tokenizer.json",
+          "tokenizer_config.json"
+        ]
+      },
+      "engine": "bge-reranker",
+      "image": "raytone/scene-cpu@local",
+      "args": {},
+      "env": {},
+      "memory_gib": 8
+    }
+  ],
+  "agents": {
+    "default_model": "bge-reranker-v2-m3"
+  }
+}

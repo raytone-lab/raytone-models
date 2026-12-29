@@ -3,14 +3,44 @@
 # still be running after 10 s with no load error. tests/ui/render copies app/ into its own harness,
 # so it cannot catch what only the app's own folder gets wrong (a qmldir that leaves a type out).
 #   tests/ui/app-smoke [APP_DIR]      (default: this repository's app/)
-set -uo pipefail
+set -euo pipefail
 app=${1:-$(cd "$(dirname "$0")/../.." && pwd)/app}
 command -v qs > /dev/null || { echo "app-smoke: qs (Quickshell) is not installed"; exit 2; }
-out=$(QT_QPA_PLATFORM=offscreen QT_QUICK_BACKEND=software timeout 10 qs -p "$app" 2>&1)
-rc=$?
-if [[ $rc -ne 124 ]] || grep -qE "ERROR|Failed to load" <<< "$out"; then
-  grep -E "ERROR|caused by" <<< "$out" | head -5
-  echo "app-smoke: FAILED (exit $rc)"
+# Exercise the startup check without contacting a release server or installing anything.
+config=$(mktemp -d)
+trap 'rm -rf -- "$config"' EXIT
+export XDG_CONFIG_HOME="$config"
+mkdir -p "$config/raytone-models" "$config/bin"
+cat > "$config/bin/raytone-models" <<'CLI'
+#!/bin/bash
+case "$1 $2" in
+  "update check"|"update install")
+    echo "$*" >> "$XDG_CONFIG_HOME/requests"
+    echo '{"status":"current"}' ;;
+  *) PATH=${PATH#*:} exec raytone-models "$@" ;;
+esac
+CLI
+chmod +x "$config/bin/raytone-models"
+run_app() {
+  local rc=0 out
+  out=$(PATH="$config/bin:$PATH" QT_QPA_PLATFORM=offscreen QT_QUICK_BACKEND=software timeout 10 qs -p "$app" 2>&1) || rc=$?
+  if [[ $rc -ne 124 ]] || grep -qE "ERROR|Failed to load" <<< "$out"; then
+    grep -E "ERROR|caused by" <<< "$out" | head -5 || true
+    echo "app-smoke: FAILED (exit $rc)"
+    exit 1
+  fi
+}
+
+run_app
+if [[ -e "$config/requests" ]]; then
+  echo "app-smoke: unexpected update request before opt-in"
   exit 1
 fi
-echo "app-smoke: loaded"
+# A future deadline left by an older client must not suppress the launch check.
+printf '[General]\nautomatic=true\nnextCheck=4102444800000\n' > "$config/raytone-models/updates.ini"
+run_app
+if [[ ! -f "$config/requests" || $(cat "$config/requests") != "update check --json --automatic" ]]; then
+  echo "app-smoke: expected one automatic check at startup"
+  exit 1
+fi
+echo "app-smoke: no check by default, one check after opt-in"

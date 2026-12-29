@@ -40,7 +40,8 @@ import sys
 import time
 import urllib.request
 
-from . import activity, updates, agents, delivery, downloads, engines, hf, live, media, ollama as ollama_mod, recipes, router, scenes, spec as spec_mod, store, video, workspace
+from . import activity, updates, agents, delivery, downloads, engines, hf, live, media, ollama as ollama_mod, \
+    platform as platform_mod, recipes, router, scenes, spec as spec_mod, store, video, workspace
 
 HELPER = "/usr/lib/raytone-models/raytone-models-helper"
 ENGINES_FILE = pathlib.Path(__file__).with_name("engines.json")
@@ -105,6 +106,86 @@ def _engines(files=None):
     return out
 
 
+# An AMD gfx1151 host runs separate engine records: the CPU image is the shared amd64 build
+# for all four scene-cpu engines, the GPU engines have their own -amd-gfx1151 repositories.
+# The logical engine name stays the same.
+AMD_CPU_ENGINES = (*sorted(spec_mod.SCENE_CPU), "scene-cpu")
+AMD_ENGINE_KEYS = {name: "scene-cpu-amd64" for name in AMD_CPU_ENGINES}
+
+
+def amd_engine_key(engine):
+    return AMD_ENGINE_KEYS.get(engine, f"{engine}-amd-gfx1151")
+
+
+def _amd_host(platform):
+    return platform is not None and platform.is_amd_host
+
+
+def select_image(engine, *, platform, entries):
+    """The configured image for a plain `start`. On an AMD host only the separate AMD image
+    record counts; the NVIDIA/Spark default entry is never used as a fallback."""
+    entries = entries or {}
+    if _amd_host(platform):
+        return ((entries.get(amd_engine_key(engine)) or {}).get("image")) or None
+    return ((entries.get(engine) or {}).get("image")) or None
+
+
+def _entry_platform(name, entry):
+    """The platform an engines.json record was built for, from the record itself."""
+    if isinstance(entry, dict) and isinstance(entry.get("platform"), str):
+        return entry["platform"], entry.get("cpu_arch")
+    if name == "scene-cpu-amd64":
+        return platform_mod.PROFILE_AMD, "amd64"
+    if name.endswith("-amd-gfx1151"):
+        return platform_mod.PROFILE_AMD, "x86_64"
+    return None, None
+
+
+def _image_ref(image):
+    return image.split("@", 1)[1] if spec_mod.is_local(image) else image
+
+
+def _image_state(env, image):
+    """(installed, ImageInfo | reason). installed is None when docker cannot be asked: that is
+    unknown, never False."""
+    if not image:
+        return False, "no image recorded"
+    inspect = getattr(env, "inspect_image", None)
+    if inspect is None:
+        return None, "image inspection is unavailable"
+    try:
+        return True, inspect(_image_ref(image))
+    except platform_mod.PlatformError as e:
+        text = str(e)
+        if "no such image" in text.lower() or "not found" in text.lower():
+            return False, text
+        return None, text
+
+
+def _engine_row(env, name, entry, *, engine=None, configured=None):
+    entry = entry or {}
+    image = entry.get("image")
+    installed, detail = _image_state(env, image)
+    info = detail if installed is True else None
+    plat = getattr(env, "platform", None)
+    compatible, reason = None, ""
+    if info is not None and plat is not None:
+        compatible = platform_mod.image_compatible(plat, info)
+        if not compatible:
+            reason = (f"image is {info.os}/{info.architecture}, host is "
+                      f"linux/{platform_mod.arch_name(plat.cpu_arch) or plat.cpu_arch}")
+    elif installed is None:
+        reason = detail
+    elif installed is False and image:
+        reason = "image is not installed" if "no such image" in detail.lower() else detail
+    entry_platform, entry_arch = _entry_platform(name, entry)
+    return {"engine": engine or name, "image": image, "tag": entry.get("tag"),
+            "checked": entry.get("checked"),
+            "configured": (bool(image) if configured is None else configured),
+            "installed": installed, "compatible": compatible, "reason": reason,
+            "platform": entry_platform, "cpu_arch": entry_arch}
+
+
 @dataclasses.dataclass
 class Env:
     hf_home: pathlib.Path = None
@@ -123,27 +204,44 @@ class Env:
     downloads_dir: pathlib.Path = downloads.STATE
     config_dir: pathlib.Path = CONFIG_DIR
     counters: object = live.counters
-    gpu: object = live.gpu
+    gpu: object = None
     meminfo: object = live.memory
-    video_sizes: object = live.video_sizes
+    video_sizes: object = None
     ollama: object = None
     execvpe: object = os.execvpe
     videos_dir: pathlib.Path = video.OUT_DIR
     video_poll: float = 1.0
     web_poll: float = 0.5
     current: pathlib.Path = router.CURRENT
+    platform: object = None
+    policy: object = None
+    inspect_image: object = None
 
     def __post_init__(self):
         self.hf_home = pathlib.Path(self.hf_home or store.home())
         self.home = pathlib.Path(self.home or pathlib.Path.home())
+        if self.platform is None:
+            self.platform = platform_mod.detect()
+        if self.policy is None and _amd_host(self.platform):
+            self.policy = platform_mod.load_policy()
+        if self.inspect_image is None:
+            self.inspect_image = platform_mod.inspect_image
+        if self.gpu is None:
+            self.gpu = lambda: live.gpu(platform=self.platform)
+        if self.video_sizes is None:
+            self.video_sizes = lambda: live.video_sizes(platform=self.platform)
         if self.engines is None:
             self.engines = _engines()
         if self.recipe_dirs is None:
-            self.recipe_dirs = recipes.default_dirs(USER_RECIPES)
+            self.recipe_dirs = recipes.default_dirs(USER_RECIPES, platform=self.platform, policy=self.policy)
         if self.ollama is None:
             self.ollama = ollama_mod.Ollama()
         if self.hf_endpoint is None:
             self.hf_endpoint = os.environ.get("HF_ENDPOINT") or hf.DEFAULT_ENDPOINT
+
+    @property
+    def scene_catalog(self):
+        return delivery.catalog(delivery.PROFILE_AMD) if _amd_host(self.platform) else None
 
     def token(self):
         try:
@@ -185,17 +283,31 @@ def _role(d):
     return d.get("role") or ("video" if d.get("engine") == "comfyui" else "")
 
 
+def _image_platform(env, image):
+    for name, e in (env.engines or {}).items():
+        if isinstance(e, dict) and e.get("image") == image:
+            return _entry_platform(name, e)
+    return None, None
+
+
 def _instances(env):
     out = []
     for d in _registered(env):
         port = d.get("port")
+        ready = bool(port) and env.probe(f"http://127.0.0.1:{port}{engines.health_path(d.get('engine'))}")
+        inst_platform, inst_arch = _image_platform(env, d.get("image"))
         out.append({"id": d.get("id"), "served_name": d.get("served_name"), "engine": d.get("engine"), "port": port,
                     "snapshot": d.get("model"),
                     "role": _role(d),
                     "chat": engines.serves_chat(d.get("engine"), d.get("role")),
                     "context": next((a[k] for a in [d.get("args") or {}]
                                      for k in ("max-model-len", "context-length", "ctx-size") if k in a), None),
-                    "ready": bool(port) and env.probe(f"http://127.0.0.1:{port}{engines.health_path(d.get('engine'))}")})
+                    "ready": ready,
+                    # running is only "registered and the health probe answers", never systemd state
+                    "running": ready,
+                    # the platform comes from the instance's own image record, not the host it
+                    # happens to be listed on
+                    "platform": inst_platform, "cpu_arch": inst_arch})
     names = {o["served_name"] for o in out}          # an instance wins over an Ollama model, as in the router
     out += [o for o in _ollama_instances(env) if o["served_name"] not in names]
     now = router.current_model({o["served_name"] for o in out if o["chat"]}, env.registry, spec_mod.INSTANCE_PORTS, env.current)
@@ -244,8 +356,12 @@ def _free_port(env):
 
 def cmd_start(a, env):
     m = _find_model(env, a.model)
-    image = a.image or (env.engines.get(a.engine) or {}).get("image")
+    plat = getattr(env, "platform", None)
+    image = a.image or select_image(a.engine, platform=plat, entries=env.engines)
     if not image:
+        if _amd_host(plat):
+            raise SystemExit(f"no AMD gfx1151 image recorded for {a.engine} "
+                             f"(expected engines.json key {amd_engine_key(a.engine)})")
         raise SystemExit(f"no image configured for {a.engine}")
     args = {}
     for item in a.arg or []:
@@ -326,11 +442,15 @@ def cmd_agent(a, env):
 
 
 def _recipes(env):
-    return recipes.available(env.recipe_dirs, env.allowed_signers)
+    return recipes.available(env.recipe_dirs, env.allowed_signers,
+                             platform=getattr(env, "platform", None), policy=getattr(env, "policy", None))
 
 
 def _recipe(env, rid):
-    good, bad = _recipes(env)
+    try:
+        good, bad = _recipes(env)
+    except recipes.RecipeError as e:
+        raise SystemExit(str(e)) from None
     for r in good:
         if r.id == rid:
             return r
@@ -356,7 +476,17 @@ def _matching(r, env):
 
 
 def cmd_recipes(env):
-    good, bad = _recipes(env)
+    plat = getattr(env, "platform", None)
+    amd = _amd_host(plat)
+    try:
+        good, bad = _recipes(env)
+    except recipes.RecipeError as e:
+        if not amd:
+            raise
+        return {"recipes": [], "refused": [], "scenes": scenes.catalog([], [], env), "platform": plat.to_json(),
+                "catalog": {"profile": delivery.PROFILE_AMD, "expected": sorted(delivery.AMD_IDS),
+                            "present": [], "missing": sorted(delivery.AMD_IDS), "error": str(e),
+                            "stages": {k: sorted(v) for k, v in delivery.STAGES.items()}}}
     out = []
     for r in good:
         st = recipes.status(r, env.hf_home)
@@ -364,17 +494,26 @@ def cmd_recipes(env):
         st["running"] = len(matching) == len(r.components)
         st["conflicts"] = conflicts
         st["description"] = r.description
+        if amd:
+            st["base_id"] = delivery.catalog(delivery.PROFILE_AMD).base_id(r.id)
         for part, component in zip(st["components"], r.components):
             part["engine"] = component.engine
         out.append(st)
-    return {"recipes": out, "refused": bad, "scenes": scenes.catalog(good, out)}
+    result = {"recipes": out, "refused": bad, "scenes": scenes.catalog(good, out, env)}
+    if amd:
+        present = {r.id for r in good}
+        result["platform"] = plat.to_json()
+        result["catalog"] = {"profile": delivery.PROFILE_AMD, "expected": sorted(delivery.AMD_IDS),
+                             "present": sorted(present), "missing": sorted(delivery.AMD_IDS - present),
+                             "stages": {k: sorted(v) for k, v in delivery.STAGES.items()}}
+    return result
 
 
 def cmd_scene(a, env):
     # The same session lock protects requests, scene changes and package replacement.
     with activity.acquire(update=True):
         signed = {r.id: r for r in _recipes(env)[0]}
-        ids = scenes.PROFILES[a.id][2]
+        ids = scenes.profiles_for(env)[a.id][2]
         if a.action == "stop":
             targets = []
             for rid in ids:
@@ -604,17 +743,17 @@ def cmd_ollama(a, env):
 
 
 def cmd_engines(env):
-    if env.recipe_dirs == [delivery.DIRECTORY]:
+    plat = getattr(env, "platform", None)
+    amd = _amd_host(plat)
+    if env.recipe_dirs == [delivery.DIRECTORY] or (amd and env.recipe_dirs == [delivery.AMD_DIRECTORY]):
         # The same runtime can have several builds (vLLM), or serve four roles (scene-cpu).
-        signed, _ = _recipes(env)
+        try:
+            signed, _ = _recipes(env)
+        except recipes.RecipeError:
+            signed = []
         names = {c.image.removesuffix("@local").removeprefix("raytone/")
                  for r in signed for c in r.components}
-        rows = []
-        for name in sorted(names):
-            entry = env.engines.get(name, {})
-            image = entry.get("image")
-            rows.append({"engine": name, "image": image, "tag": entry.get("tag"),
-                         "checked": entry.get("checked"), "configured": bool(image)})
+        rows = [_engine_row(env, name, env.engines.get(name, {})) for name in sorted(names)]
         return rows
     names = sorted(set(spec_mod.ENGINES) | {"sglang", "llamacpp", "ollama", "comfyui"})
     rows = []
@@ -622,11 +761,14 @@ def cmd_engines(env):
         if name == "ollama":
             version = env.ollama.version()
             rows.append({"engine": "ollama", "image": "system service (ollama.service)" if version else None,
-                         "tag": version, "checked": None, "configured": version is not None})
+                         "tag": version, "checked": None, "configured": version is not None,
+                         "installed": None if version is not None else False,
+                         "compatible": None,
+                         "reason": "" if version is not None else "not installed",
+                         "platform": None, "cpu_arch": None})
             continue
         e = env.engines.get(name) or {}
-        rows.append({"engine": name, "image": e.get("image"), "tag": e.get("tag"), "checked": e.get("checked"),
-                     "configured": bool(e.get("image")) and name in spec_mod.ENGINES})
+        rows.append(_engine_row(env, name, e, configured=bool(e.get("image")) and name in spec_mod.ENGINES))
     return rows
 
 
@@ -637,6 +779,8 @@ def parse(argv):
         sub.add_parser(name).add_argument("--json", action="store_true")
     update = sub.add_parser("update").add_subparsers(dest="action", required=True)
     update.add_parser("current", help="read the installed package version").add_argument("--json", action="store_true")
+    verify = update.add_parser("verify", help="verify without installing")
+    verify.add_argument("--json", action="store_true")
     for action in ("check", "install"):
         command = update.add_parser(action)
         command.add_argument("--automatic", action="store_true", help="exclude alpha releases")
@@ -785,6 +929,8 @@ def main(argv=None, env=None):
                     result = {"current": updates.installed()}
                 elif a.action == "check":
                     result = updates.check(a.automatic)
+                elif a.action == "verify":
+                    result = updates.verify()
                 else:
                     result = updates.apply(a.version, a.desktop, a.automatic)
             except activity.BusyError as exc:

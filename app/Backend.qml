@@ -112,29 +112,36 @@ Item {
     Settings {
         id: updatePrefs
         location: StandardPaths.writableLocation(StandardPaths.GenericConfigLocation) + "/raytone-models/updates.ini"
-        property bool automatic: true
-        property double nextCheck: 0
-        property string pendingVersion: ""
+        property bool automatic: false
     }
     property alias automaticUpdates: updatePrefs.automatic
     property bool automaticRequest: false
-    property string installingVersion: ""
-    readonly property double checkInterval: 24 * 60 * 60 * 1000
+    property bool restoreFileWatch: false
+    property string pendingUpdate: ""
+    readonly property bool updateIdle: !updating && !busy && !pendingProfile && !chatProc.running
+        && !videoProc.running && !workspaceProc.running && !Object.keys(fetching).length
+        && !downloads.some(entry => entry.state === "running")
+    onUpdateIdleChanged: if (updateIdle && pendingUpdate) Qt.callLater(root.installWhenIdle)
 
     function setAutomaticUpdates(enabled) {
         updatePrefs.automatic = enabled
-        updatePrefs.pendingVersion = ""
         updatePrefs.sync()
+        if (!enabled) {
+            automaticRequest = false
+            pendingUpdate = ""
+        }
+    }
+
+    function checkAtStartup() {
+        if (automaticUpdates && !updateAction) checkUpdate(true)
     }
 
     function checkUpdate(automatic = false) {
         if (updateProc.running) return
+        pendingUpdate = ""
         automaticRequest = automatic
         updateAction = "check"
         updateInfo = {}
-        updatePrefs.pendingVersion = ""
-        updatePrefs.nextCheck = Date.now() + checkInterval
-        updatePrefs.sync()
         const args = [cli, "update", "check", "--json"]
         if (automatic) args.push("--automatic")
         updateProc.command = args
@@ -144,11 +151,11 @@ Item {
     function installUpdate(version, automatic = false) {
         if (updateProc.running || !version) return
         automaticRequest = automatic
-        installingVersion = version
+        pendingUpdate = ""
         updateAction = "install"
-        updatePrefs.pendingVersion = ""
-        updatePrefs.sync()
-        // Package replacement can reload this QML. The user service finishes independently.
+        // Pacman replaces QML files one by one. Reload only after the installer exits.
+        restoreFileWatch = Quickshell.watchFiles
+        Quickshell.watchFiles = false
         const args = ["systemd-run", "--user", "--wait", "--pipe", "--collect", "--quiet",
                       "--", cli, "update", "install", version, "--desktop", "--json"]
         if (automatic) args.push("--automatic")
@@ -156,18 +163,24 @@ Item {
         updateProc.running = true
     }
 
-    function runAutomaticUpdate() {
-        if (!automaticUpdates || updating || busy || chatProc.running || videoProc.running) return
-        if (updatePrefs.pendingVersion) {
-            installUpdate(updatePrefs.pendingVersion, true)
-        } else if (Date.now() >= updatePrefs.nextCheck) {
-            checkUpdate(true)
-        }
+    function installWhenIdle() {
+        if (automaticUpdates && pendingUpdate && updateIdle)
+            installUpdate(pendingUpdate, true)
     }
 
-    Timer {
-        interval: 60000; running: true; repeat: true; triggeredOnStart: true
-        onTriggered: root.runAutomaticUpdate()
+    function updateFinished(code) {
+        updateInfo = parse(updateOutput.text, null) || {
+            status: "error", error: String(updateError.text).trim() || I18n.tr("That did not work (exit %1)", code) }
+        if (updateAction === "install") {
+            Quickshell.watchFiles = restoreFileWatch
+            if (code === 0 && updateInfo.status === "installed")
+                Qt.callLater(() => Quickshell.reload(false))
+            else
+                refreshInstalledVersion()
+        } else if (automaticRequest && automaticUpdates && code === 0 && updateInfo.status === "available") {
+            pendingUpdate = updateInfo.version
+            Qt.callLater(root.installWhenIdle)
+        }
     }
 
     Process {
@@ -177,21 +190,7 @@ Item {
             waitForEnd: true
         }
         stderr: StdioCollector { id: updateError; waitForEnd: true }
-        onExited: function(code) {
-            root.updateInfo = root.parse(updateOutput.text, null) || {
-                status: "error", error: String(updateError.text).trim() || I18n.tr("That did not work (exit %1)", code) }
-            if (root.updateAction === "install") root.refreshInstalledVersion()
-            if (root.automaticRequest && root.automaticUpdates) {
-                if (root.updateAction === "check" && root.updateInfo.status === "available") {
-                    updatePrefs.pendingVersion = root.updateInfo.version
-                    updatePrefs.sync()
-                    Qt.callLater(root.runAutomaticUpdate)
-                } else if (root.updateAction === "install" && root.updateInfo.status === "busy") {
-                    updatePrefs.pendingVersion = root.installingVersion
-                    updatePrefs.sync()
-                }
-            }
-        }
+        onExited: code => root.updateFinished(code)
     }
 
     function refresh() {

@@ -1,0 +1,44 @@
+{
+  "schema": 1,
+  "id": "amd-gfx1151-qwen38-27b-coder",
+  "title": "Qwen3.8-27B · llama.cpp HIP",
+  "description": "Qwen3.8-27B（Qwen/Qwen3.8-27B，Qwen3.5 系混合线性注意力 + 全注意力的稠密 27B，65 层，GQA 24/4 头，原生 256k 上下文）在 AMD gfx1151（Ryzen AI Max+ 395，116 GiB GTT）上用 llama.cpp HIP 跑 unsloth 的 UD-Q4_K_M GGUF（15.43 GiB，sha256 已核）。与 kit-v4 的 qwen38-27b-coder 配方同一基座模型（kit 用量化 RadixArk/Qwen3.8-27B-NVFP4-BF16-LMHead，vLLM）；AMD 侧走 A 方案用同一模型的 GGUF。上下文 32768、单序列、-ngl 99、jinja 模板；生成长度由 raytone-models 的 GPU 许可与镜像内 llama-server-guard 硬夹。",
+  "platforms": [
+    "amd-gfx1151"
+  ],
+  "requires": {
+    "memory_gib": 32,
+    "disk_gib": 17
+  },
+  "source": "unsloth/Qwen3.8-27B-GGUF at 4af51b3542f775b0a8e4b310bfb3f17e01c306c9: Qwen3.8-27B-UD-Q4_K_M.gguf (sha256 1bce504dfecd84153666928a41d8a66706f0158d3a317bc5196b72819d7dc529, 16,564,259,744 B); GGUF metadata general.architecture=qwen35, base model Qwen/Qwen3.8-27B, 65 blocks, 5120 hidden, 24 heads / 4 KV heads, key/value length 256, context 262144, tokenizer pre=qwen35. Engine raytone/llamacpp-amd-gfx1151 (llama.cpp v1.2.0 / b13368, GGML_HIP gfx1151) built on this machine.",
+  "components": [
+    {
+      "role": "chat",
+      "served_name": "qwen3.8-27b",
+      "model": {
+        "repo": "unsloth/Qwen3.8-27B-GGUF",
+        "revision": "4af51b3542f775b0a8e4b310bfb3f17e01c306c9",
+        "include": [
+          "Qwen3.8-27B-UD-Q4_K_M.gguf"
+        ]
+      },
+      "engine": "llamacpp",
+      "image": "raytone/llamacpp-amd-gfx1151@local",
+      "args": {
+        "model-file": "Qwen3.8-27B-UD-Q4_K_M.gguf",
+        "ctx-size": 32768,
+        "n-gpu-layers": 99,
+        "parallel": 1,
+        "batch-size": 2048,
+        "ubatch-size": 512,
+        "flash-attn": "auto",
+        "jinja": true
+      },
+      "env": {},
+      "memory_gib": 32
+    }
+  ],
+  "agents": {
+    "default_model": "qwen3.8-27b"
+  }
+}

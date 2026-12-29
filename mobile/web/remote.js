@@ -769,7 +769,7 @@ async function toggleRecipe(id){
   }
   if(plan.native){
     const stop=plan.registered;
-    if(!stop && !plan.available)throw Error('盒子缺少该场景所需的模型');
+    if(!stop && !plan.available)throw Error(plan.problem || '盒子缺少该场景所需的模型');
     if(!stop && state.external.length){
       const active=state.plansV3.find(p=>p.registered);
       if(active)throw Error(`请先关闭「${active.name}」，再启动「${plan.name}」`);

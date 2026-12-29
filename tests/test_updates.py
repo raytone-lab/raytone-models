@@ -80,6 +80,21 @@ class UpdateTests(unittest.TestCase):
                 with self.assertRaises(updates.UpdateError):
                     updates.release(data, updates.RELEASES)
 
+    def test_download_progress_reaches_100_only_after_verification(self):
+        data = b"x" * 131072
+        info = dict(filename="pkg", url="https://example.org/pkg", size=len(data),
+                    sha256=hashlib.sha256(data).hexdigest())
+        for valid in (True, False):
+            progress = []
+            content = data if valid else b"y" * len(data)
+            with tempfile.TemporaryDirectory() as tmp, patch.object(updates, "request", return_value=io.BytesIO(content)):
+                if valid:
+                    updates.download(info, Path(tmp), progress.append)
+                else:
+                    with self.assertRaises(updates.UpdateError):
+                        updates.download(info, Path(tmp), progress.append)
+            self.assertEqual(progress, [0, 50, 99, 100] if valid else [0, 50, 99])
+
     def test_modified_truncated_and_oversized_download(self):
         info = updates.release(asset(), updates.RELEASES)
         for content in (b"xxxx", b"tes", b"tests"):
@@ -96,6 +111,24 @@ class UpdateTests(unittest.TestCase):
             with activity.acquire(update=True):
                 with self.assertRaises(activity.BusyError):
                     activity.acquire()
+
+    def test_update_commands_are_noninteractive_and_fixed(self):
+        for version, auto, mode in [("v0.2.0-alpha.4", False, "--manual"), ("v0.2.0", True, "--automatic")]:
+            with self.subTest(mode=mode), patch.object(activity, "acquire"), \
+                 patch.object(updates.subprocess, "run") as proc, patch.object(updates, "run") as run, \
+                 patch.object(updates, "installed", return_value=version):
+                proc.return_value.stdout = "inactive"
+                result = updates.apply(version, desktop=True, automatic=auto)
+                self.assertEqual(result, {"status": "installed", "current": version})
+                self.assertEqual(proc.call_count, 1)
+                self.assertEqual(run.call_args_list[0].args[0], ["/usr/bin/sudo", "-n", "--", updates.INSTALLER, mode])
+                self.assertEqual(run.call_args_list[0].kwargs["input_text"], None if auto else version + "\n")
+
+    def test_manual_install_requires_signed_source(self):
+        with patch.object(updates, "installed", return_value="v0.1.1"), \
+             patch.object(updates, "request") as request, self.assertRaisesRegex(updates.UpdateError, "signed"):
+            updates.install_package("v0.2.0-alpha.4")
+        request.assert_not_called()
 
     def test_automatic_install_refuses_alpha_before_authorization(self):
         with patch.object(updates, "run") as run, self.assertRaises(updates.UpdateError):

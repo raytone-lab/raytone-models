@@ -11,7 +11,12 @@ from contextlib import redirect_stderr, redirect_stdout
 
 from core import cli
 from core import ollama as ollama_mod
+from core import platform as platform_mod
 from tests.test_store import SHA, put
+
+# The legacy CLI tests describe the Spark/Thor delivery; pin the platform so they do not
+# depend on the host they run on (77.165 itself is an AMD gfx1151 host).
+NVIDIA = platform_mod.Platform(platform_mod.PROFILE_NVIDIA, "aarch64", vendor="nvidia")
 
 DIGEST = "sha256:" + "c" * 64
 
@@ -29,6 +34,8 @@ class CliTests(unittest.TestCase):
         self.current = t / "current"
         self.env = cli.Env(hf_home=self.hf, registry=self.reg, state=t / "state", home=t / "home", current=self.current,
                            recipe_dirs=[t / "recipes"],  # never load the host's provisioned catalog
+                           platform=NVIDIA, inspect_image=lambda ref: platform_mod.ImageInfo(
+                               "sha256:" + "a" * 64, "linux", "arm64"),
                            engines={"vllm": {"image": f"vllm/vllm-openai@{DIGEST}"}},
                            helper=lambda args, stdin=None: self.helper_calls.append((args, stdin)) or {"ok": True},
                            probe=lambda url: url.endswith(":18000/v1/models"),
@@ -42,6 +49,15 @@ class CliTests(unittest.TestCase):
         with redirect_stdout(out):
             rc = cli.main(list(argv), env=self.env)
         return rc, out.getvalue()
+
+    def test_update_verify_is_separate_from_install(self):
+        with patch.object(cli.updates, "verify", return_value={"verified": True}) as verify, \
+             patch.object(cli.updates, "apply") as install:
+            rc, out = self.run_cli("update", "verify", "--json")
+        self.assertEqual(rc, 0)
+        self.assertTrue(json.loads(out)["verified"])
+        verify.assert_called_once_with()
+        install.assert_not_called()
 
     def test_models_json(self):
         rc, out = self.run_cli("models", "--json")

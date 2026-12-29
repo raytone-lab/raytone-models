@@ -1,0 +1,62 @@
+{
+  "schema": 1,
+  "id": "qwen4-35b-a3b",
+  "title": "Qwen4-35B-A3B · PLE-SSD",
+  "platforms": [
+    "spark-n1x"
+  ],
+  "requires": {
+    "memory_gib": 88.9,
+    "disk_gib": 66
+  },
+  "components": [
+    {
+      "role": "chat",
+      "served_name": "qwen4-35b-a3b",
+      "model": {
+        "repo": "RadixArk/Qwen4-35B-A3B-NVFP4",
+        "revision": "56e8d564db99ef02b7a8caf672c13e026a59ee4b"
+      },
+      "draft": {
+        "repo": "RadixArk/Qwen4-35B-A3B-Dflash2",
+        "revision": "16015839bf4aeba5744c1e8124d600c957d67210"
+      },
+      "engine": "sglang",
+      "image": "raytone/sglang-qwen4@local",
+      "args": {
+        "mem-fraction-static": 0.64,
+        "context-length": 524288,
+        "trust-remote-code": true,
+        "weight-loader-disable-mmap": true,
+        "kv-cache-dtype": "bfloat16",
+        "mamba-ssm-dtype": "bfloat16",
+        "ple-offload-embedding": true,
+        "ple-offload-backend": "file",
+        "ple-offload-dir": "/cache/ple",
+        "qsa-indexer-dtype": "fp8_e4m3",
+        "linear-attn-prefill-backend": "flashinfer",
+        "linear-attn-decode-backend": "flashinfer",
+        "mamba-track-interval": 1024,
+        "enable-linear-replayssm-spec": true,
+        "speculative-algorithm": "DFLASH",
+        "speculative-dflash-block-size": 8,
+        "speculative-use-block-verification": true,
+        "speculative-draft-kv-cache-dtype": "bf16",
+        "reasoning-parser": "qwen4",
+        "tool-call-parser": "qwen4"
+      },
+      "env": {
+        "CUTE_DSL_ARCH": "sm_121a",
+        "TORCH_CUDA_ARCH_LIST": "12.1a",
+        "FLASHINFER_CUDA_ARCH_LIST": "12.1a",
+        "SGLANG_QWEN4_PLE_FILE_RSS_BUDGET_GB": "8",
+        "RAYTONE_LOAD_THREADS": "16"
+      },
+      "memory_gib": 110
+    }
+  ],
+  "agents": {
+    "default_model": "qwen4-35b-a3b"
+  },
+  "source": "RadixArk/Qwen4-35B-A3B-NVFP4"
+}

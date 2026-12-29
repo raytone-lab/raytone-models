@@ -25,11 +25,20 @@ def profiles(standard):
 PROFILES = profiles(delivery.DIRECTORY.is_dir())
 
 
-def catalog(signed, rows):
+def profiles_for(env):
+    """UI, launch and stop always resolve the same signed recipe IDs."""
+    device = getattr(env, "scene_catalog", None)
+    if device is None:
+        return PROFILES
+    return {key: (title, tint, tuple(device.recipe_id(rid) for rid in delivery.SCENES[key]))
+            for key, (title, tint, _) in _STOCK.items()}
+
+
+def catalog(signed, rows, env=None):
     by_id = {r.id: r for r in signed}
     states = {row["id"]: row for row in rows}
     result = []
-    for key, (title, tint, ids) in PROFILES.items():
+    for key, (title, tint, ids) in profiles_for(env).items():
         parts, missing = [], []
         for rid in ids:
             r = by_id.get(rid)
@@ -42,13 +51,24 @@ def catalog(signed, rows):
             parts.append([c.served_name, c.role, c.engine, r.memory_gib])
         result.append(dict(id=key, title=title, tint=tint, parts=parts, missing=missing,
                            registered=not missing and all(states[i]["running"] for i in ids)))
+        if not missing and not result[-1]["registered"] and getattr(env, "scene_catalog", None):
+            try:
+                plan(key, by_id, env, check_memory=False)
+            except SceneBlocked as error:
+                result[-1]["blocked"] = str(error)
+            except (ValueError, OSError, SystemExit):
+                result[-1]["blocked"] = "Check the model and engine configuration."
     return result
 
 
-def plan(key, signed, env):
+class SceneBlocked(SystemExit):
+    """A device prerequisite failed before any instance was started."""
+
+
+def plan(key, signed, env, *, check_memory=True):
     """Resolve the entire group and check its memory budget before starting anything."""
     used, specs, required = set(), [], 0
-    for rid in PROFILES[key][2]:
+    for rid in profiles_for(env)[key][2]:
         r = signed.get(rid)
         if not r or len(r.components) != 1 or r.memory_gib <= 0:
             raise SystemExit(f"Unavailable scene recipe: {rid}")
@@ -58,6 +78,13 @@ def plan(key, signed, env):
         specs.append(spec)
     if len({s.id for s in specs}) != len(specs):
         raise SystemExit("Scene contains conflicting instance names")
+    device = getattr(env, "scene_catalog", None)
+    if device is not None:
+        problem = device.launch_problem(specs, env.platform)
+        if problem:
+            raise SceneBlocked(problem)
+    if not check_memory:
+        return specs
     available = env.meminfo()["available"] / (1 << 30)
     if required > available:
         raise SystemExit(f"Scene requires {required} GiB, only {available:.1f} GiB available")

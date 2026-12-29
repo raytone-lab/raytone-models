@@ -7,6 +7,16 @@ import "."
 // Raytone Models, a Quickshell application: `raytone-models-app` runs `qs -p` on this directory.
 ShellRoot {
     Backend { id: backend }
+    // Package replacement can reload QML within this same application process.
+    PersistentProperties {
+        reloadableId: "startupUpdates"
+        property bool started: false
+        onLoaded: {
+            if (started) return
+            started = true
+            Qt.callLater(backend.checkAtStartup)
+        }
+    }
     Process {
         id: focusDesktop
         readonly property string selector: "pid:" + Quickshell.processId

@@ -1,0 +1,45 @@
+{
+  "schema": 1,
+  "id": "amd-gfx1151-qwen4-35b-a3b",
+  "title": "Qwen4-35B-A3B · llama.cpp HIP",
+  "description": "Qwen4-35B-A3B（Qwen4 混合线性注意力 + 稀疏注意力的 MoE，256 专家激活 8 个）在 AMD gfx1151（Ryzen AI Max+ 395，116 GiB GTT）上用 llama.cpp HIP 跑 unsloth 的 UD-Q4_K_M 两片 GGUF（35.19 GB，sha256 已核）。上下文 32768、单序列、-ngl 99、jinja 模板；生成长度由 raytone-models 的 GPU 许可与镜像内 llama-server-guard 硬夹。默认思考档（reasoning_effort=high），非思考请求传 chat_template_kwargs.reasoning_effort=\"off\" 或 enable_thinking=false。",
+  "platforms": [
+    "amd-gfx1151"
+  ],
+  "requires": {
+    "memory_gib": 56,
+    "disk_gib": 36
+  },
+  "source": "unsloth/Qwen4-35B-A3B-GGUF at b068eeccbecff93347583944ec4d42bca763b8ce, UD-Q4_K_M/Qwen4-35B-A3B-UD-Q4_K_M-00001-of-00002.gguf (sha256 d37d19099ff3c2eebc58c0bea9e0919fb4a1a4697d61e6081660762489b5f433) and -00002-of-00002.gguf (sha256 419b93856e79a6f2338160d98d3b6b75042c57786af92c3010405b7b808dc4b4); GGUF metadata general.architecture=qwen4exp. Engine raytone/llamacpp-amd-gfx1151 (llama.cpp v1.2.0 / b13368, GGML_HIP gfx1151) built on this machine; v1.2.0 is required for Qwen4's qwen4 pre-tokenizer.",
+  "components": [
+    {
+      "role": "chat",
+      "served_name": "qwen4-35b-a3b",
+      "model": {
+        "repo": "unsloth/Qwen4-35B-A3B-GGUF",
+        "revision": "b068eeccbecff93347583944ec4d42bca763b8ce",
+        "include": [
+          "UD-Q4_K_M/Qwen4-35B-A3B-UD-Q4_K_M-00001-of-00002.gguf",
+          "UD-Q4_K_M/Qwen4-35B-A3B-UD-Q4_K_M-00002-of-00002.gguf"
+        ]
+      },
+      "engine": "llamacpp",
+      "image": "raytone/llamacpp-amd-gfx1151@local",
+      "args": {
+        "model-file": "Qwen4-35B-A3B-UD-Q4_K_M-00001-of-00002.gguf",
+        "ctx-size": 32768,
+        "n-gpu-layers": 99,
+        "parallel": 1,
+        "batch-size": 2048,
+        "ubatch-size": 512,
+        "flash-attn": "auto",
+        "jinja": true
+      },
+      "env": {},
+      "memory_gib": 56
+    }
+  ],
+  "agents": {
+    "default_model": "qwen4-35b-a3b"
+  }
+}

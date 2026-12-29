@@ -60,6 +60,9 @@ var zhCN = Object.freeze({
     "Please wait\u2026": "请稍候…",
     "Stop the current models in Running before switching profiles.": "切换场景前，请先到「运行中」停止当前模型。",
     "Missing files": "文件不全",
+    "A valid GPU permit for this model is required.": "当前 GPU 许可未覆盖此模型或已过期，请检查许可后再启动。",
+    "The current GPU configuration allows only one model at a time.": "当前 GPU 配置一次只能运行一个 GPU 模型，此场景需要同时运行多个。",
+    "Check the model and engine configuration.": "请检查模型和引擎配置。",
     "Manage instances on Running": "请在「运行中」管理多个实例",
     "Manage this group in Quick start": "请前往「快速启动」管理这组模型",
     "Used for speculative decoding": "用于推测解码",
@@ -215,6 +218,17 @@ var zhCN = Object.freeze({
     "Check for updates": "检查更新",
     "Current version": "当前版本",
     "Software update": "软件更新",
+    "The OSS update account is disabled (403 UserDisable). Contact the update administrator.": "更新源的 OSS 账号已停用（403 UserDisable）。请联系更新服务管理员。",
+    "Access to the update manifest was denied (403). Check read permissions.": "更新清单访问被拒绝（403）。请检查清单的读取权限。",
+    "Access to the update package was denied (403). Check read permissions.": "更新包访问被拒绝（403）。请检查安装包的读取权限。",
+    "Update manifest not found (404). Check the update source.": "找不到更新清单（404）。请检查更新源地址。",
+    "Update package not found (404). Check for updates again.": "找不到更新包（404）。请重新检查更新。",
+    "The update service is temporarily unavailable. Try again later.": "更新服务暂时不可用，请稍后重试。",
+    "Cannot reach the update service. Check your network and try again.": "无法连接更新服务。请检查网络后重试。",
+    "Cannot verify the update server certificate. Check the system clock and trusted CA.": "无法验证更新服务器证书。请检查系统时间和受信任的 CA。",
+    "Invalid update manifest signature.": "更新清单签名验证失败。",
+    "Package checksum or size mismatch.": "更新包校验和或大小不匹配。",
+    "Expected a signed update manifest.": "更新源未返回有效的签名清单。",
     "Installing…": "正在安装…",
     "Checking…": "正在检查…",
     "Available: %1 · %2 MiB": "可用版本：%1 · %2 MiB",
@@ -665,6 +679,17 @@ var ar = Object.freeze({
     "Check for updates": "التحقق من التحديثات",
     "Current version": "الإصدار الحالي",
     "Software update": "تحديث البرنامج",
+    "The OSS update account is disabled (403 UserDisable). Contact the update administrator.": "حساب تحديثات OSS معطّل (403 UserDisable). تواصل مع مسؤول التحديثات.",
+    "Access to the update manifest was denied (403). Check read permissions.": "رُفض الوصول إلى ملف التحديثات (403). تحقّق من أذونات القراءة.",
+    "Access to the update package was denied (403). Check read permissions.": "رُفض الوصول إلى حزمة التحديث (403). تحقّق من أذونات القراءة.",
+    "Update manifest not found (404). Check the update source.": "تعذّر العثور على ملف التحديثات (404). تحقّق من مصدر التحديث.",
+    "Update package not found (404). Check for updates again.": "تعذّر العثور على حزمة التحديث (404). تحقّق من التحديثات مجددًا.",
+    "The update service is temporarily unavailable. Try again later.": "خدمة التحديث غير متاحة مؤقتًا. أعد المحاولة لاحقًا.",
+    "Cannot reach the update service. Check your network and try again.": "تعذّر الاتصال بخدمة التحديث. تحقّق من الشبكة وأعد المحاولة.",
+    "Cannot verify the update server certificate. Check the system clock and trusted CA.": "تعذّر التحقق من شهادة خادم التحديث. تحقّق من ساعة النظام وجهة إصدار الشهادات الموثوقة.",
+    "Invalid update manifest signature.": "توقيع ملف التحديثات غير صالح.",
+    "Package checksum or size mismatch.": "حجم حزمة التحديث أو مجموعها الاختباري غير مطابق.",
+    "Expected a signed update manifest.": "لم يقدّم مصدر التحديث ملف تحديثات موقّعًا صالحًا.",
     "Installing…": "جارٍ التثبيت…",
     "Checking…": "جارٍ التحقق…",
     "Available: %1 · %2 MiB": "الإصدار المتاح: %1 · %2 MiB",
@@ -930,8 +955,7 @@ var ar = Object.freeze({
 
 var languages = Object.freeze([
     { code: "en", label: "English" },
-    { code: "zh-CN", label: "简体中文" },
-    { code: "ar", label: "العربية" }
+    { code: "zh-CN", label: "简体中文" }
 ])
 
 var arabicPlurals = Object.freeze({

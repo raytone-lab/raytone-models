@@ -12,7 +12,7 @@ QtObject {
     readonly property string themeFile: Quickshell.env("HOME") + "/.local/state/omarchy/current/theme/colors.toml"
     readonly property Settings preferences: Settings {
         location: StandardPaths.writableLocation(StandardPaths.GenericConfigLocation) + "/raytone-models/appearance.ini"
-        property string appearance: "light"
+        property string appearance: "dark"
     }
     property string systemMode: "light"
     property int modalDepth: 0

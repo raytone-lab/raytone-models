@@ -1,25 +1,42 @@
 #!/usr/bin/python3 -I
-"""Administrative package installer. The passwordless entry accepts only --automatic."""
+"""Install from the system update source using one of two fixed sudoers commands."""
+from contextlib import suppress
 import fcntl
 import os
 import sys
+from pathlib import Path
 
 sys.path.insert(0, "/usr/lib/raytone-models")
 from core import updates
 
-if len(sys.argv) != 2:
-    sys.exit("Expected a release version or --automatic.")
+if len(sys.argv) != 2 or sys.argv[1] not in ("--automatic", "--manual"):
+    sys.exit("Expected --automatic or --manual.")
 if os.geteuid() != 0:
     sys.exit("Package installation requires system authorization.")
 os.chdir("/")
 os.environ.clear()
 os.environ.update(HOME="/root", PATH="/usr/bin", LANG="C.UTF-8")
+automatic = sys.argv[1] == "--automatic"
+version = None if automatic else sys.stdin.readline(64).removesuffix("\n")
+if not automatic and not updates.VERSION.fullmatch(version):
+    sys.exit("Invalid version.")
+
 try:
     with open("/run/raytone-models-update.lock", "a") as lock:
         fcntl.flock(lock, fcntl.LOCK_EX | fcntl.LOCK_NB)
-        if sys.argv[1] == "--automatic":
-            updates.install_package(automatic=True)
-        else:
-            updates.install_package(sys.argv[1])
+        # Only the percentage crosses the privilege boundary. Reporting is best effort.
+        status = Path("/run/raytone-models-update.progress")
+
+        def report(percent):
+            with suppress(OSError):
+                status.write_text(str(percent))
+                if percent == 0:
+                    status.chmod(0o644)
+
+        try:
+            updates.install_package(version, automatic=automatic, progress=report)
+        finally:
+            with suppress(OSError):
+                status.unlink()
 except updates.ERRORS as exc:
     sys.exit(str(exc))

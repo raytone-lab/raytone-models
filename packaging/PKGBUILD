@@ -1,15 +1,16 @@
 # Built from this checkout: cd packaging && makepkg
 pkgname=raytone-models
-pkgver=0.1.1rc3
+pkgver=0.2.0rc3
 pkgrel=1
 install=raytone-models.install
 pkgdesc='Raytone Models: local model engines, Hugging Face models, agents and recipes for Omarchy'
-arch=(any)
+arch=(aarch64 x86_64)
+options=(!strip !debug)
 url='https://github.com/raytone-lab/raytone-models'
 license=(MIT)
 # NetworkManager's shared mode needs its optional DHCP and NAT backends on Arch.
-depends=(python curl docker polkit quickshell qt6-imageformats qt6-multimedia-ffmpeg wl-clipboard foot sudo networkmanager dnsmasq nftables)
-backup=(etc/raytone-models/helper.json)
+depends=(python openssh libarchive curl docker polkit quickshell qt6-imageformats qt6-multimedia-ffmpeg wl-clipboard sudo networkmanager dnsmasq nftables)
+backup=(etc/raytone-models/helper.json etc/raytone-models/update-source etc/raytone-models/update-signers)
 optdepends=('nodejs>=22: live ComfyUI sampling steps in the inference monitor'
             'python-huggingface-hub: downloads from Hugging Face'
             'python-hf-xet: faster Hugging Face downloads'
@@ -24,8 +25,15 @@ package() {
   install -Dm0644 "$src/systemd/$ap" "$units/$ap"
   install -Dm0644 "$src/systemd/raytone-hotspot-boot.service" "$units/raytone-hotspot-boot.service"
   install -Dm0644 "$src/systemd/raytone-mobile-http@.service" "$units/raytone-mobile-http@.service"
+  # Each delivery has its own signed recipe catalog. AMD provisioning owns its catalog.
+  if [[ $CARCH == aarch64 ]]; then
+    local standard="$pkgdir/usr/share/raytone-models/recipes/standard"
+    install -d "$standard"
+    install -m 0644 "$startdir"/standard/{*.json,*.sig,system_recipe_signers} "$standard/"
+  fi
   install -d "$lib/core"
   install -m 0644 "$src"/core/*.py "$lib/core/"
+  printf 'PACKAGE_ARCH = "%s"\n' "$CARCH" > "$lib/core/build_arch.py"
   [[ -f $src/core/engines.json ]] && install -m 0644 "$src/core/engines.json" "$lib/core/"
   install -m 0755 "$src/bin/raytone-models" "$src/bin/raytone-models-helper" "$src/bin/raytone-models-update" "$lib/"
   install -d "$pkgdir/usr/bin"
@@ -64,6 +72,10 @@ package() {
   install -d "$pkgdir/usr/share/raytone-models/recipes/kit"
   install -m 0644 "$src"/recipes/kit/*.json "$src"/recipes/kit/*.json.sig "$pkgdir/usr/share/raytone-models/recipes/kit/"
   install -Dm0644 "$startdir/60-raytone-models.conf" "$pkgdir/usr/lib/environment.d/60-raytone-models.conf"
+  local feed=update-source
+  if [[ $CARCH == x86_64 ]]; then feed=update-source.x86_64; fi
+  install -Dm0644 "$startdir/$feed" "$pkgdir/etc/raytone-models/update-source"
+  install -Dm0644 "$startdir/update-signers" "$pkgdir/etc/raytone-models/update-signers"
   install -Dm0644 "$startdir/helper.json" "$pkgdir/etc/raytone-models/helper.json"
   install -Dm0644 "$startdir/raytone-models.sysusers" "$pkgdir/usr/lib/sysusers.d/raytone-models.conf"
   install -Dm0644 "$startdir/raytone-models.tmpfiles" "$pkgdir/usr/lib/tmpfiles.d/raytone-models.conf"

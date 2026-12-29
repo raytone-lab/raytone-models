@@ -1,0 +1,31 @@
+{
+  "schema": 1,
+  "id": "ace-step1-5",
+  "title": "ACE-Step 1.5",
+  "platforms": [
+    "spark-n1x"
+  ],
+  "requires": {
+    "memory_gib": 16,
+    "disk_gib": 12
+  },
+  "components": [
+    {
+      "role": "music",
+      "served_name": "ace-step1.5",
+      "model": {
+        "repo": "AceStep/Ace-Step1.5",
+        "revision": "43ddeb11a212a4efd19e4f1d6396ca70f45c7628"
+      },
+      "engine": "acestep",
+      "image": "raytone/acestep@local",
+      "args": {},
+      "env": {},
+      "memory_gib": 16
+    }
+  ],
+  "agents": {
+    "default_model": "ace-step1.5"
+  },
+  "source": "AceStep/Ace-Step1.5"
+}

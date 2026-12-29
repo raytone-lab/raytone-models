@@ -9,10 +9,10 @@ export function mapBox(d,host){
  const scenes=[];
  for(const r of d.recipes)for(const c of r.components)if(c.served_name && running.has(c.served_name))running.add(c.repo);
  for(const [id,key] of Object.entries(bindings)){
-  const r=d.recipes.find(r=>r.id===key);if(!r)continue;
+  const r=d.recipes.find(r=>(r.base_id || r.id)===key);if(!r)continue;
   const c=r.components[0];if(!c)continue;
   const slot=id==='embedding'?id:['chat','reason','code','qwen4'].includes(id)?'chat':'job';
-  scenes.push({id,title:titles[id],model:c.served_name||c.repo,recipe:key,manualStart:true,slot,summary:r.title,ready:r.state==='ready',running:running.has(c.served_name)||!!r.running,testable:['chat','coder','vision','embedding'].includes(c.role),input:'text',label:'输入内容',release:[]});
+  scenes.push({id,title:titles[id],model:c.served_name||c.repo,recipe:r.id,manualStart:true,slot,summary:r.title,ready:r.state==='ready',running:running.has(c.served_name)||!!r.running,testable:['chat','coder','vision','embedding'].includes(c.role),input:'text',label:'输入内容',release:[]});
  }
  const plansV3=resolvePlans(d.recipes,scenes);
  const native=Array.isArray(d.nativeScenes);
@@ -23,7 +23,14 @@ export function mapBox(d,host){
    plan.name=sceneNames[plan.id] || plan.name;
    plan.parts=parts;
    plan.profileId=group ? 'scene:'+plan.id : null;
-   plan.available=!!parts.length && !group.missing?.length;
+   const reasons={
+     'A valid GPU permit for this model is required.':'当前 GPU 许可未覆盖此模型或已过期',
+     'The current GPU configuration allows only one model at a time.':'当前 GPU 配置一次只能运行一个 GPU 模型，此场景需要同时运行多个。',
+     'Check the model and engine configuration.':'请检查模型和引擎配置',
+   };
+   plan.problem=group?.missing?.length ? '缺少配方或模型文件（'+group.missing.join('、')+'）'
+     : reasons[group?.blocked] || group?.blocked || '';
+   plan.available=!!parts.length && !plan.problem;
    plan.registered=!!group?.registered;
    plan.members=parts.map(([title,type,engine,gib])=>{
      const scene=scenes.find(s=>s.model===title);

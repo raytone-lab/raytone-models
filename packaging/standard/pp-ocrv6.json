@@ -1,0 +1,37 @@
+{
+  "schema": 1,
+  "id": "pp-ocrv6",
+  "title": "PP-OCRv6",
+  "description": "Small 文字检测与识别 · ONNX · CPU",
+  "platforms": [
+    "spark-n1x"
+  ],
+  "requires": {
+    "memory_gib": 2,
+    "disk_gib": 1
+  },
+  "source": "ModelScope RapidAI/RapidOCR",
+  "components": [
+    {
+      "role": "ocr",
+      "served_name": "pp-ocrv6",
+      "model": {
+        "repo": "RapidAI/RapidOCR",
+        "revision": "64de4be82d6cf31eb19986353f09e977c361d8bd",
+        "include": [
+          "onnx/PP-OCRv6/det/PP-OCRv6_det_small.onnx",
+          "onnx/PP-OCRv6/rec/PP-OCRv6_rec_small.onnx",
+          "paddle/PP-OCRv6/rec/PP-OCRv6_rec_small/ppocrv6_dict.txt"
+        ]
+      },
+      "engine": "ppocr",
+      "image": "raytone/scene-cpu@local",
+      "args": {},
+      "env": {},
+      "memory_gib": 8
+    }
+  ],
+  "agents": {
+    "default_model": "pp-ocrv6"
+  }
+}

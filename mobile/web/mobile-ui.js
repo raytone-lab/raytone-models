@@ -184,7 +184,7 @@ function showProfile(plan,reveal=false){
   }
   parts.hidden=!plan;
   if(!plan)return;
-  const signature=JSON.stringify([plan.id,plan.name,plan.peak,plan.disk,plan.members]);
+  const signature=JSON.stringify([plan.id,plan.name,plan.peak,plan.disk,plan.members,plan.problem]);
   if(parts.dataset.rows!==signature){
     parts.dataset.rows=signature;
     const heading=el('div',undefined,'parts-heading');
@@ -207,7 +207,8 @@ function showProfile(plan,reveal=false){
       return row;
     });
     parts.replaceChildren(heading,...rows);
-    if(!rows.length)parts.append(el('small','盒子暂未提供此场景的模型信息'));
+    if(plan.problem)parts.append(el('small',plan.problem));
+    else if(!rows.length)parts.append(el('small','盒子暂未提供此场景的模型信息'));
     if(!plan.native)parts.append(el('small',`磁盘（含引擎）${plan.disk.toFixed(2)} G · 去重 ${uniqueBudget.count} 款，内存 ${uniqueBudget.memory.toFixed(2)} G，磁盘 ${uniqueBudget.disk.toFixed(2)} G`));
     if(!matchMedia('(prefers-reduced-motion: reduce)').matches){
       for(const animation of parts.getAnimations())animation.cancel();

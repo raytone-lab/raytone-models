@@ -1,0 +1,44 @@
+{
+  "schema": 1,
+  "id": "amd-gfx1151-muse-glimmer-15-30b",
+  "title": "Muse-Glimmer 1.5-30B · llama.cpp HIP",
+  "description": "Muse-Glimmer 1.5-30B（unsloth 的 GGUF：muse-glimmer 架构，52 层、6656 隐藏维、GQA 32/2 头、key/value 128，原生 1M 上下文，inkling2 分词器）在 AMD gfx1151 上用 llama.cpp HIP 跑 unsloth 的动态量化 UD-Q4_K_XL（15.69 GB，sha256 已核）。与 kit-v4 的 muse-glimmer-15-30b 同一基座模型（kit：meta-models/Muse-Glimmer-1.5-30B-NVFP4 + assistant 草稿，SGLang DFLASH 推测解码）；AMD 侧按 decision2 用同模型 GGUF、按非推测解码省略 assistant 草稿权重与 DFLASH（辅助权重可省，已记录），基础聊天能力不变。上下文 32768、单序列、-ngl 99、jinja 模板；生成长度由 raytone-models 的 GPU 许可与镜像内 llama-server-guard 硬夹。",
+  "platforms": [
+    "amd-gfx1151"
+  ],
+  "requires": {
+    "memory_gib": 32,
+    "disk_gib": 16
+  },
+  "source": "unsloth/Muse-Glimmer-1.5-30B-GGUF at 3fd47b689ebdc2e160b537717cae869a85e1811a: Muse-Glimmer-1.5-30B-UD-Q4_K_XL.gguf (sha256 638bff03d01a73b9a6efb869f8044e629f42664e947d1fc41956cdc192d584fa, 15,686,273,120 B) -- the only Q4-class quant unsloth publishes for this model (no plain Q4_K_M). GGUF metadata: general.architecture=muse-glimmer, 52 blocks, 6656 hidden, 32 heads / 2 KV heads, key/value length 128, context 1048576, tokenizer pre=inkling2. The kit's assistant draft (meta-models/Muse-Glimmer-1.5-30B-NVFP4-assistant) and DFLASH speculative decoding are omitted. Engine raytone/llamacpp-amd-gfx1151 (llama.cpp v1.2.0 / b13368, GGML_HIP gfx1151; the binary carries the muse_glimmer architecture) built on this machine.",
+  "components": [
+    {
+      "role": "chat",
+      "served_name": "muse-glimmer-1.5-30b",
+      "model": {
+        "repo": "unsloth/Muse-Glimmer-1.5-30B-GGUF",
+        "revision": "3fd47b689ebdc2e160b537717cae869a85e1811a",
+        "include": [
+          "Muse-Glimmer-1.5-30B-UD-Q4_K_XL.gguf"
+        ]
+      },
+      "engine": "llamacpp",
+      "image": "raytone/llamacpp-amd-gfx1151@local",
+      "args": {
+        "model-file": "Muse-Glimmer-1.5-30B-UD-Q4_K_XL.gguf",
+        "ctx-size": 32768,
+        "n-gpu-layers": 99,
+        "parallel": 1,
+        "batch-size": 2048,
+        "ubatch-size": 512,
+        "flash-attn": "auto",
+        "jinja": true
+      },
+      "env": {},
+      "memory_gib": 32
+    }
+  ],
+  "agents": {
+    "default_model": "muse-glimmer-1.5-30b"
+  }
+}
