@@ -85,3 +85,36 @@ class ScenesTest(unittest.TestCase):
             with self.assertRaisesRegex(SystemExit, "Scene changed"):
                 cli.cmd_scene(SimpleNamespace(action="stop", id="media"), self.env)
         self.env.helper.assert_not_called()
+
+    def test_device_catalog_resolves_display_start_and_stop_ids(self):
+        self.env.scene_catalog = SimpleNamespace(recipe_id=lambda rid: "device-" + rid)
+        profiles = scenes.profiles_for(self.env)
+        self.assertEqual(list(profiles), ["all", "daily", "code", "media", "kb"])
+        cards = scenes.catalog([], [], self.env)
+        self.assertEqual(cards[1]["missing"], ["device-qwen4-35b-a3b"])
+        with self.assertRaisesRegex(SystemExit, "device-qwen4-35b-a3b"):
+            scenes.plan("daily", {}, self.env)
+        self.env.helper.assert_not_called()
+
+    def test_device_preflight_blocks_launch_but_preserves_registered_stop(self):
+        self.env.platform = object()
+        self.env.scene_catalog = SimpleNamespace(recipe_id=lambda rid: "device-" + rid,
+                                                 launch_problem=lambda specs, platform: "Check the device")
+        rid = "device-qwen4-35b-a3b"
+        r = next(iter(self.signed.values()))
+        r.id = rid
+        row = dict(id=rid, state="ready", running=False)
+        with patch.object(recipes, "specs", return_value=[self.specs[0]]):
+            card = scenes.catalog([r], [row], self.env)[1]
+            self.assertEqual(card["blocked"], "Check the device")
+            self.assertEqual(card["missing"], [])
+            with self.assertRaisesRegex(SystemExit, "Check the device"):
+                scenes.plan("daily", {rid: r}, self.env)
+        self.env.helper.assert_not_called()
+        row["running"] = True
+        self.assertNotIn("blocked", scenes.catalog([r], [row], self.env)[1])
+        with patch.object(cli, "_recipes", return_value=([r], [])), \
+                patch.object(cli, "_matching", return_value=({"chat": "one"}, [])), \
+                patch.object(cli.activity, "acquire"), patch.object(self.env, "helper") as stop:
+            cli.cmd_scene(SimpleNamespace(action="stop", id="daily"), self.env)
+            stop.assert_called_once_with(["stop", "one"])

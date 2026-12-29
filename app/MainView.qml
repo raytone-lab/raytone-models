@@ -61,7 +61,7 @@ Rectangle {
             const plan = backend.sceneProfiles.find(item => item.id === request.id)
             if (!plan || backend.busy || backend.pendingProfile || chatPage.busy
                     || JSON.stringify(plan.parts) !== JSON.stringify(request.parts)
-                    || (request.stop ? !plan.registered : plan.missing?.length || backend.instances.length))
+                    || (request.stop ? !plan.registered : plan.missing?.length || !!plan.blocked || backend.instances.length))
                 return {error:"配方或运行状态已变化，请刷新"}
             openRecipes()
             recipesView.item.selectedId = ""

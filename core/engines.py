@@ -87,6 +87,10 @@ def docker_argv(spec, *, store, cache, user, groups, platform=None):
         "--env=TORCHINDUCTOR_CACHE_DIR=/cache/inductor",
         f"--label=org.raytone.models.id={spec.id}",
     ]
+    # The amd64 CPU image runs the Python server as PID 1. It handles SIGINT,
+    # while the default SIGTERM leaves Docker waiting until its kill timeout.
+    if spec.engine in spec_mod.SCENE_CPU and spec.image.startswith("raytone/scene-cpu-amd64@"):
+        argv.append("--stop-signal=SIGINT")
     if spec.memory_gib:
         argv += [f"--memory={spec.memory_gib}g", f"--memory-swap={spec.memory_gib}g"]
     argv += [f"--env={k}={v}" for k, v in sorted(spec.env.items())]

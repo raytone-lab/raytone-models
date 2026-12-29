@@ -56,6 +56,23 @@ class Catalog:
             return f"{PROFILE_AMD}-{base_id}"
         return base_id
 
+    def launch_problem(self, specs, platform):
+        """Read-only preview. The privileged helper rechecks at launch."""
+        if self.profile != PROFILE_AMD:
+            return ""
+        from . import helper
+        if not platform.is_amd:
+            return "Check the model and engine configuration."
+        gpu = [s for s in specs if helper._amd_gpu_engine(s, platform)]
+        if len(gpu) > 1:
+            return "The current GPU configuration allows only one model at a time."
+        if gpu:
+            try:
+                helper._check_gpu_permit(platform, gpu[0])
+            except (helper.HelperError, ValueError, OSError):
+                return "A valid GPU permit for this model is required."
+        return ""
+
     def base_id(self, recipe_id):
         """The base delivery ID a catalog recipe belongs to, or None if it is not in this catalog."""
         if recipe_id not in self.ids:

@@ -239,6 +239,10 @@ class Env:
         if self.hf_endpoint is None:
             self.hf_endpoint = os.environ.get("HF_ENDPOINT") or hf.DEFAULT_ENDPOINT
 
+    @property
+    def scene_catalog(self):
+        return delivery.catalog(delivery.PROFILE_AMD) if _amd_host(self.platform) else None
+
     def token(self):
         try:
             return (pathlib.Path(self.config_dir) / "hf-token").read_text().strip() or None
@@ -479,7 +483,7 @@ def cmd_recipes(env):
     except recipes.RecipeError as e:
         if not amd:
             raise
-        return {"recipes": [], "refused": [], "scenes": [], "platform": plat.to_json(),
+        return {"recipes": [], "refused": [], "scenes": scenes.catalog([], [], env), "platform": plat.to_json(),
                 "catalog": {"profile": delivery.PROFILE_AMD, "expected": sorted(delivery.AMD_IDS),
                             "present": [], "missing": sorted(delivery.AMD_IDS), "error": str(e),
                             "stages": {k: sorted(v) for k, v in delivery.STAGES.items()}}}
@@ -490,10 +494,12 @@ def cmd_recipes(env):
         st["running"] = len(matching) == len(r.components)
         st["conflicts"] = conflicts
         st["description"] = r.description
+        if amd:
+            st["base_id"] = delivery.catalog(delivery.PROFILE_AMD).base_id(r.id)
         for part, component in zip(st["components"], r.components):
             part["engine"] = component.engine
         out.append(st)
-    result = {"recipes": out, "refused": bad, "scenes": [] if amd else scenes.catalog(good, out)}
+    result = {"recipes": out, "refused": bad, "scenes": scenes.catalog(good, out, env)}
     if amd:
         present = {r.id for r in good}
         result["platform"] = plat.to_json()
@@ -504,14 +510,10 @@ def cmd_recipes(env):
 
 
 def cmd_scene(a, env):
-    plat = getattr(env, "platform", None)
-    if _amd_host(plat):
-        # Spark scene presets are not part of the AMD delivery; refuse before any side effect
-        raise SystemExit("Scenes are not available on the AMD gfx1151 delivery; apply recipes or start engines")
     # The same session lock protects requests, scene changes and package replacement.
     with activity.acquire(update=True):
         signed = {r.id: r for r in _recipes(env)[0]}
-        ids = scenes.PROFILES[a.id][2]
+        ids = scenes.profiles_for(env)[a.id][2]
         if a.action == "stop":
             targets = []
             for rid in ids:
@@ -777,14 +779,14 @@ def parse(argv):
         sub.add_parser(name).add_argument("--json", action="store_true")
     update = sub.add_parser("update").add_subparsers(dest="action", required=True)
     update.add_parser("current", help="read the installed package version").add_argument("--json", action="store_true")
-    verify = update.add_parser("verify", help="download and verify the signed package without installing it")
+    verify = update.add_parser("verify", help="verify without installing")
     verify.add_argument("--json", action="store_true")
     for action in ("check", "install"):
         command = update.add_parser(action)
         command.add_argument("--automatic", action="store_true", help="exclude alpha releases")
         if action == "install":
             command.add_argument("version")
-            command.add_argument("--desktop", action="store_true", help=argparse.SUPPRESS)
+            command.add_argument("--desktop", action="store_true", help="authorize in a desktop terminal")
         command.add_argument("--json", action="store_true")
     s = sub.add_parser("start")
     s.add_argument("model")

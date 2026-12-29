@@ -219,6 +219,7 @@ ColumnLayout {
         readonly property string problem: {
             if (!choice || page.loading || page.backend.busy) return I18n.tr("Please wait…")
             if (stopping) return page.backend.activeProfile?.id === choice.id ? "" : I18n.tr("Check which models are active in Running.")
+            if (choice.blocked) return I18n.tr(choice.blocked)
             if (choice.missing?.length) return I18n.tr("Missing recipes or model files (%1)", choice.missing.join(", "))
             if (page.backend.instances.some(i => i.engine !== "ollama")) return I18n.tr("Stop the current models in Running before switching profiles.")
             return requiredGiB > page.available ? I18n.tr("Free up some memory before starting this profile.") : ""
@@ -575,6 +576,7 @@ ColumnLayout {
                                 font.pixelSize: Theme.sizeCaption
                                 color: Theme.muted
                                 text: page.preview ? "" : tile.modelData.missing?.length ? I18n.tr("Missing files")
+                                    : tile.modelData.blocked ? I18n.tr("Unavailable")
                                     : Number(tile.modelData.parts.reduce((sum, part) => sum + part[3], 0).toFixed(1)) + " GiB"
                             }
                             Item { Layout.fillHeight: true }
@@ -689,10 +691,11 @@ ColumnLayout {
                 }
                 LabelText {
                     Layout.fillWidth: true
-                    visible: !!page.selection?.missing?.length
+                    visible: !!page.selection?.missing?.length || !!page.selection?.blocked
                     wrapMode: Text.Wrap
                     color: Theme.errorText
-                    text: visible ? I18n.tr("Missing recipes or model files (%1)", page.selection.missing.join(", ")) : ""
+                    text: page.selection?.blocked ? I18n.tr(page.selection.blocked)
+                        : visible ? I18n.tr("Missing recipes or model files (%1)", page.selection.missing.join(", ")) : ""
                 }
                 Repeater {
                     model: !page.preview && page.selection ? [[I18n.tr("Model"), "", I18n.tr("Engine"), I18n.tr("Memory needed")]].concat(page.selection.parts) : []

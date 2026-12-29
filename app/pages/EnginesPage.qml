@@ -29,7 +29,7 @@ ColumnLayout {
                 id: engineRow
                 required property var modelData
                 required property int index
-                readonly property string family: modelData.engine.toLowerCase().replace(/^(vllm|sglang)-.+$/, "$1")
+                readonly property string family: modelData.engine.toLowerCase().replace(/^(vllm|sglang|llamacpp|comfyui|scene-cpu)-.+$/, "$1")
                 Layout.fillWidth: true
                 spacing: 0
                 Rectangle {
