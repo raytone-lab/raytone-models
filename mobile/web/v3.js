@@ -18,9 +18,9 @@ const engines={q38:'TensorFold',img_z:'ComfyUI',asr_sv:'FunASR',tts_kok:'native'
 export const uniqueBudget = {count:12, memory:389.80, disk:472.21};
 const plans = [
   ['all','全能','chip',['q38','img_z','asr_sv','tts_kok','ocr_pp','emb_gemma','rr','mus_acem'],99,115.31],
-  ['daily','日常主力','dialogue',['q4ple'],88.9,99.30],
-  ['code','编程','terminal',['nemo'],88.7,137.40],
-  ['media','多媒体创作','wave',['img_z','vid_h3'],89,87.50],
+  ['daily','日常工作','dialogue',['q4ple'],88.9,99.30],
+  ['code','编程助手','terminal',['nemo'],88.7,137.40],
+  ['media','图像与视频','wave',['img_z','vid_h3'],89,87.50],
   ['kb','知识库','storage',['muse','emb_gemma','rr','ocr_pp'],60.7,83.23],
 ];
 export function resolvePlans(recipes, scenes){
