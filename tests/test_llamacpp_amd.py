@@ -1,6 +1,7 @@
-"""The AMD gfx1151 llama.cpp (ROCm/HIP) engine image: llama.cpp v1.2.0 (newer than the Spark
-image's b11221 commit, because Qwen4's GGUF needs the qwen4 pre-tokenizer), built for gfx1151 from
-the ROCm development image by scripts/build-engine llamacpp-amd-gfx1151."""
+"""The AMD gfx1151 llama.cpp (ROCm/HIP) engine image: llama.cpp b13793 (newer than the Spark
+image's b11221 commit, because the AMD recipes' GGUFs need qwen4, gemma-embedding2, muse-glimmer
+and nemochonk support), built for gfx1151 from the ROCm development image by scripts/build-engine
+llamacpp-amd-gfx1151."""
 import json
 import pathlib
 import time
@@ -9,9 +10,9 @@ import unittest
 ROOT = pathlib.Path(__file__).resolve().parents[1]
 DOCKERFILE = ROOT / "engines/llamacpp/Dockerfile.amd-gfx1151"
 SPARK = ROOT / "engines/llamacpp/Dockerfile"
-COMMIT = "7b923e60af99239b876f33c192b736623ab573cf"          # v1.2.0 (b13368)
+COMMIT = "e7cf044795a45a80a7882f2399a462ab7135e521"          # b13793 (2026-12-29)
 SPARK_COMMIT = "136887b665180c13c6209a4ce0673637b6cd3afd"     # b11221, the Spark image's pin
-TARBALL_SHA256 = "f9de435f3b356d0be32198a3db551c100dcf2f6a4c85afb9c0f69a986a422fc0"
+TARBALL_SHA256 = "4b110228d0ac3dd957d0de6efeab1fa13ab5ace555e4269ded8005e1a4ee5d21"
 ROCM_DIGEST = "21801c0ba1bc4aba31f81ab11fe576c43daa7f2c7f42bac7baaa4d2f75273f86"
 # the same forbidden ENV list the AMD helper enforces on every image (core/platform.py)
 FORBIDDEN_ENV = ("NVIDIA_", "CUDA_VISIBLE_DEVICES", "CUDA_DEVICE_ORDER", "HIP_VISIBLE_DEVICES",
@@ -45,13 +46,18 @@ class AmdLlamaCppDockerfileTests(unittest.TestCase):
         self.assertEqual(len(found), 1, f"expected one {prefix!r} instruction, got {len(found)}")
         return found[0]
 
-    def test_pins_llama_cpp_v1_2_0_which_loads_qwen4_and_its_tarball_digest(self):
+    def test_pins_llama_cpp_b13793_which_loads_the_amd_ggufs_and_its_tarball_digest(self):
         self.assertIn(f"ARG LLAMA_CPP_COMMIT={COMMIT}", self.instructions)
         # the Spark image keeps its own pin; the AMD image moved past it for Qwen4
         self.assertIn(f"ARG LLAMA_CPP_COMMIT={SPARK_COMMIT}", SPARK.read_text(encoding="utf-8"))
         self.assertNotEqual(COMMIT, SPARK_COMMIT)
         # the comment records the upstream model commit that added Qwen4's pre-tokenizer
         self.assertIn("74e7f44650", self.text)
+        # the architectures b13793 adds beyond Spark's b11221 (and v1.2.0's missing nemochonk);
+        # the Dockerfile comment records the read-only check of a built image's strings
+        for arch, reason in (("gemma-embedding2", "EmbeddingGemma-2"), ("muse-glimmer", "Muse-Glimmer 1.5"),
+                             ("nemochonk", "NemoChonk"), ("#35028", "llama.cpp PR")):
+            self.assertIn(arch, self.text, reason)
         self.assertIn(f"ARG LLAMA_CPP_TARBALL_SHA256={TARBALL_SHA256}", self.instructions)
         fetch = self.instruction("curl -fsSL \"https://codeload.github.com")
         # fetched as the commit's GitHub tarball, digest checked, then unpacked into /src in that order
@@ -74,7 +80,7 @@ class AmdLlamaCppDockerfileTests(unittest.TestCase):
             self.assertIn(flag, build)
         # the tarball has no git metadata: report the pinned commit and build number
         self.assertIn('-DLLAMA_BUILD_COMMIT="$LLAMA_CPP_COMMIT"', build)
-        self.assertIn("-DLLAMA_BUILD_NUMBER=13368", build)
+        self.assertIn("-DLLAMA_BUILD_NUMBER=13793", build)
         self.assertLess(build.index("cmake -S /src"), build.index("cmake --build /src/build"))
         self.assertLess(self.instructions.index(self.instruction("curl -fsSL \"https://codeload.github.com")), self.instructions.index(build))
         joined = "\n".join(self.instructions)

@@ -88,10 +88,10 @@ class AmdSceneCpuTemplateTests(unittest.TestCase):
                     # the permit binds one GGUF file name without a directory: the first shard
                     self.assertEqual(s.args["model-file"], c.args["model-file"])
                     self.assertNotIn("/", s.args["model-file"])
-                    # the spec keeps the recipe's role: chat models and the embedding model share
-                    # this image and each role decides how the instance is listed
+                    # the spec keeps the recipe's role: chat/coder models and the embedding model
+                    # share this image and each role decides how the instance is listed
                     self.assertEqual(s.role, c.role)
-                    self.assertIn(s.role, ("chat", "embedding"))
+                    self.assertIn(s.role, ("chat", "coder", "embedding"))
                 else:
                     # the ComfyUI ROCm engine serves video and stills: the whole snapshot is the
                     # model, no per-instance args, and the role says which kind of media it makes
@@ -101,7 +101,7 @@ class AmdSceneCpuTemplateTests(unittest.TestCase):
                     self.assertEqual(s.image, images["comfyui-amd-gfx1151"]["image"])
                     self.assertEqual(s.args, {})
             # the AMD catalog covers every role the two GPU engines serve
-            self.assertTrue({"chat", "embedding", "video", "image"} <= {r.components[0].role for r in good},
+            self.assertTrue({"chat", "coder", "embedding", "video", "image"} <= {r.components[0].role for r in good},
                             {r.components[0].role for r in good})
 
 
