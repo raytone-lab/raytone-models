@@ -240,12 +240,13 @@ export function updateMobile(state,posting,toggle,desktop){
   const active=plans.find(p=>state.offlinePreview?p.id===(desktop===undefined?previewId:desktop?.active):p.profileId && p.profileId===state.profile);
   previewSource={plans,linked:state.desktopLinked && Object.hasOwn(state,'scenePreview')};
   if(previewSource.linked && !previewRequest)inspectedId=state.scenePreview;
-  const key=plans.map(p=>p.id).join();
+  const key=JSON.stringify(plans.map(p=>[p.id,p.name,p.symbol]));
   if(signature!==key){
     signature=key;
     $('scene-list').replaceChildren(...plans.map(p=>{
       const tile=el('div',undefined,'scene-tile');
       tile.dataset.group=p.id;
+      tile.hidden=p.id==='all';
       const inspect=el('button',undefined,'scene-inspect');
       inspect.setAttribute('aria-controls','scene-parts');
       inspect.onclick=handle(()=>inspectProfile(p.id));
