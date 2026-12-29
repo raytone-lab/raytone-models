@@ -234,6 +234,23 @@ class AppLogicTests(unittest.TestCase):
         self.assertEqual(call("languageFor", "zh-CN", "en_US", source=TRANSLATIONS), "zh-CN")
         self.assertEqual(call("languageFor", "unsupported", "fr_FR", source=TRANSLATIONS), "en")
 
+    def test_monitor_relative_times(self):
+        for age, paused, axis, english, chinese in [
+            (0, False, True, "Now", "现在"),
+            (0, False, False, "Just now", "刚刚"),
+            (0, True, True, "At pause", "暂停时"),
+            (0, True, False, "At pause", "暂停时"),
+            (0.98, False, False, "1s ago", "1 秒前"),
+            (45, False, True, "45s ago", "45 秒前"),
+            (59.9, False, False, "1m ago", "1 分钟前"),
+            (75, True, False, "1m 15s ago", "1 分 15 秒前"),
+            (300, True, True, "5m ago", "5 分钟前"),
+            (None, False, False, "", ""),
+        ]:
+            for language, expected in [("en", english), ("zh-CN", chinese)]:
+                with self.subTest(age=age, paused=paused, axis=axis, language=language):
+                    self.assertEqual(call("monitorTime", language, age, paused, axis, source=TRANSLATIONS), expected)
+
     def test_translation_does_not_change_unknown_source_text(self):
         self.assertEqual(call("translate", "zh-CN", "Local models", source=TRANSLATIONS), "本地模型")
         self.assertEqual(call("translate", "en", "Local models", source=TRANSLATIONS), "Local models")

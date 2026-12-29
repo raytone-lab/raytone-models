@@ -23,6 +23,10 @@ QtObject {
         return format(Translations.translate(language, source), values)
     }
 
+    function monitorTime(age, paused, axis = false) {
+        return Translations.monitorTime(language, age, paused, axis)
+    }
+
     function plural(count, singular, other) {
         return format(Translations.plural(language, count, singular, other), [count])
     }

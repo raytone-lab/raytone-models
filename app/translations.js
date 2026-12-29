@@ -119,6 +119,12 @@ var zhCN = Object.freeze({
     "Active / queued": "并发 / 排队",
     "Mean %1 \u00b7 Peak %2 tok/s": "均值 %1 · 峰值 %2 tok/s",
     "%1 min": "%1 分钟",
+    "Now": "现在",
+    "Just now": "刚刚",
+    "At pause": "暂停时",
+    "%1s ago": "%1 秒前",
+    "%1m ago": "%1 分钟前",
+    "%1m %2s ago": "%1 分 %2 秒前",
     "System resources": "整机资源",
     "GPU busy": "GPU 忙碌率",
     "Time the GPU was running kernels during the sample, independent of power or compute capacity.": "采样期间 GPU 执行计算任务的时间占比，不代表算力或功耗占比。",
@@ -987,6 +993,17 @@ function languageFor(preference, systemLocale) {
 function translate(language, source) {
     const catalog = language === "ar" ? ar : language === "zh-CN" ? zhCN : language === "en" ? en : null
     return catalog && Object.prototype.hasOwnProperty.call(catalog, source) ? catalog[source] : source
+}
+
+// Ages are offsets from the latest visible sample, including while paused.
+function monitorTime(language, age, paused, axis = false) {
+    if (!Number.isFinite(age)) return ""
+    const total = Math.max(0, Math.round(age))
+    if (!total) return translate(language, paused ? "At pause" : axis ? "Now" : "Just now")
+    const minutes = Math.floor(total / 60), seconds = total % 60
+    if (!minutes) return interpolate(translate(language, "%1s ago"), [seconds])
+    if (!seconds) return interpolate(translate(language, "%1m ago"), [minutes])
+    return interpolate(translate(language, "%1m %2s ago"), [minutes, seconds])
 }
 
 function arabicCardinal(count) {
