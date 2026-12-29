@@ -101,6 +101,11 @@ class SglangTests(unittest.TestCase):
         self.assertIn("--env=USER=raytone-engine", a)
         self.assertIn("--env=LOGNAME=raytone-engine", a)
 
+    def test_cache_reporting_is_opt_in_and_has_no_value_argument(self):
+        flag = "--enable-cache-report"
+        self.assertNotIn(flag, self.argv())
+        self.assertEqual(self.argv(args={"enable-cache-report": True}), self.argv(args={}) + [flag])
+
     def test_launch_server_with_the_model_and_metrics(self):
         a = self.argv()
         rest = a[a.index(f"nvcr.io/nvidia/sglang@{DIGEST}") + 1:]

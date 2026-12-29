@@ -173,6 +173,7 @@ ENGINES = {
             # load measured); disabling mmap cuts it to disk speed, no throughput impact
             "weight-loader-disable-mmap": _flag,
             "disable-radix-cache": _flag,
+            "enable-cache-report": _flag,
             "disable-cuda-graph": _flag,
             "enable-linear-replayssm-spec": _flag,
             "linear-replayssm-cache-len": _int(1, 1024),
