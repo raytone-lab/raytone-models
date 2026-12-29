@@ -209,6 +209,7 @@ ColumnLayout {
             Layout.preferredHeight: 175
             series: panel.series
             seconds: panel.seconds
+            paused: !!panel.frozen
             selected: panel.selected
             onPicked: point => panel.pick(point)
         }
@@ -276,6 +277,16 @@ ColumnLayout {
             LabelText { text: I18n.tr("Total input %1 · output %2", Logic.metric(panel.counters.prompt_tokens),
                                       Logic.metric(panel.counters.generation_tokens)) }
         }
+        FontMetrics {
+            id: timeColumn
+            font.family: Theme.mono
+            font.pixelSize: Theme.sizeControl
+            // Reserve space for the longest label in each window, even between updates.
+            readonly property int columnWidth: Math.ceil(Math.max(
+                advanceWidth(I18n.monitorTime(0, true)),
+                advanceWidth(I18n.monitorTime(panel.seconds, false)),
+                advanceWidth(I18n.monitorTime(panel.seconds - 1, false))))
+        }
         Repeater {
             model: panel.series.activity
             delegate: ItemDelegate {
@@ -294,7 +305,12 @@ ColumnLayout {
                 }
                 contentItem: RowLayout {
                     spacing: 16
-                    LabelText { id: timeLabel; text: Qt.formatTime(new Date(eventRow.modelData.time * 1000), "hh:mm:ss"); font.family: Theme.mono }
+                    LabelText {
+                        id: timeLabel
+                        Layout.preferredWidth: timeColumn.columnWidth
+                        text: I18n.monitorTime(panel.series.end - eventRow.modelData.time, !!panel.frozen)
+                        font.family: Theme.mono
+                    }
                     LabelText {
                         id: eventDetail
                         Layout.fillWidth: true

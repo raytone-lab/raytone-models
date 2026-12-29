@@ -7,6 +7,7 @@ Item {
     id: chart
     required property var series
     required property int seconds
+    required property bool paused
     property var selected: null
     signal picked(var point)
     implicitHeight: 175
@@ -43,15 +44,17 @@ Item {
             }
         }
         Repeater {
-            model: plot.width < 420 ? 3 : 5
+            id: ticks
+            model: chart.seconds === 300 ? (plot.width < 460 ? 3 : 6) : (plot.width < 420 ? 3 : 5)
             delegate: Text {
                 required property int index
-                x: (plot.width - width) * index / (ticks.count - 1)
+                readonly property real fraction: index / (ticks.count - 1)
+                x: Math.max(0, Math.min(plot.width - width, plot.width * fraction - width / 2))
                 y: plot.height + 5
-                text: chart.series.end ? Qt.formatTime(new Date(1000 * (chart.start + chart.seconds * index / (ticks.count - 1))), "hh:mm:ss") : ""
+                text: chart.series.points.length
+                      ? I18n.monitorTime(chart.seconds * (1 - fraction), chart.paused, true) : ""
                 font.family: Theme.mono; font.pixelSize: Theme.sizeCaption; color: Theme.muted
             }
-            id: ticks
         }
         Canvas {
             id: trace
@@ -117,7 +120,7 @@ Item {
                 id: hint
                 anchors.centerIn: parent
                 color: Theme.text; font.family: Theme.mono; font.pixelSize: Theme.sizeControl
-                text: chart.marker ? Qt.formatTime(new Date(chart.marker.time * 1000), "hh:mm:ss") + "  "
+                text: chart.marker ? I18n.monitorTime(chart.series.end - chart.marker.time, chart.paused) + "  "
                                      + Logic.metric(chart.marker.rate, 1, " tok/s") : ""
             }
         }
