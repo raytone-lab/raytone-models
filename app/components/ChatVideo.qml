@@ -12,7 +12,9 @@ Item {
     readonly property alias position: player.position
     readonly property alias source: player.source
     readonly property bool failed: player.error !== MediaPlayer.NoError
-    readonly property bool expanded: cinema.visible
+    property var playbackWindow: null
+    property int previousVisibility: Window.Windowed
+    readonly property bool expanded: playbackWindow !== null
     readonly property bool playing: player.playbackState === MediaPlayer.PlayingState
     readonly property var remote: parent?.remotePlayback
     readonly property string artifact: parent?.artifact || ""
@@ -48,9 +50,19 @@ Item {
         } else player.pause()
         parent.broadcast(start, player.position)
     }
+    function exitFullscreen() {
+        const host = playbackWindow
+        if (!host) return
+        playbackWindow = null
+        if (host.visibility === Window.FullScreen) host.visibility = previousVisibility
+    }
     function fullscreen() {
-        if (expanded) cinema.hide()
-        else cinema.showFullScreen()
+        if (expanded) return exitFullscreen()
+        const host = root.Window.window
+        if (!host) return
+        previousVisibility = host.visibility
+        playbackWindow = host
+        host.showFullScreen()
     }
     MediaPlayer {
         id: player
@@ -65,11 +77,13 @@ Item {
             root.parent.broadcast(false, duration)
         }
     }
-    Window {
-        id: cinema
-        color: "black"
-        transientParent: root.Window.window
-        Shortcut { sequence: "Escape"; enabled: cinema.visible; onActivated: cinema.hide() }
+    Shortcut { sequence: "Escape"; enabled: root.expanded; onActivated: root.exitFullscreen() }
+    Component.onDestruction: exitFullscreen()
+    Connections {
+        target: root.playbackWindow
+        function onVisibilityChanged() {
+            if (root.playbackWindow?.visibility !== Window.FullScreen) root.playbackWindow = null
+        }
     }
     component PlayerButton: ToolButton {
         id: control
@@ -98,7 +112,8 @@ Item {
     }
     Rectangle {
         id: frame
-        parent: root.expanded ? cinema.contentItem : root
+        parent: root.expanded ? root.playbackWindow.contentItem : root
+        z: root.expanded ? 1000 : 0
         anchors.fill: parent
         color: "#121318"
         layer.enabled: !root.expanded
