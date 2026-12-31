@@ -1,0 +1,45 @@
+{
+  "schema": 1,
+  "id": "amd-gfx1151-nemochonk-nano-95b-a7b",
+  "title": "NemoChonk-Nano-95B-A7B · llama.cpp HIP",
+  "description": "NemoChonk-Nano-95B-A7B（mistralai/NemoChonk-Nano-95B-A7B-Preview 的 GGUF：nemochonk 架构，40 层、3072 隐藏维、16 头、key/value 256，MoE 512 专家激活 10 + 1 共享、专家 FFN 4096，原生 1M 上下文，tekken-num3 分词器）在 AMD gfx1151 上用 llama.cpp HIP 跑 unsloth 的 UD-Q4_K_XL 两片 GGUF（49.52 + 3.86 GB，sha256 已核）。与 kit-v4 的 nemochonk-nano-95b-a7b 同一基座（kit：mistralai NVFP4，vLLM）；AMD 侧按 decision2 用同模型 GGUF。上下文 32768、单序列、-ngl 99、jinja 模板；生成长度由 raytone-models 的 GPU 许可与镜像内 llama-server-guard 硬夹。许可 mistral-5-ecosystem-open-weight-license（kit 同）。",
+  "platforms": [
+    "amd-gfx1151"
+  ],
+  "requires": {
+    "memory_gib": 64,
+    "disk_gib": 60
+  },
+  "source": "unsloth/NemoChonk-Nano-95B-A7B-Preview-GGUF at 230bd63684ec5070de38c6feecec8ce2767de429: UD-Q4_K_XL/NemoChonk-Nano-95B-A7B-Preview-UD-Q4_K_XL-00001-of-00002.gguf (sha256 acaa1922b5c5ec587179a7781ae1d144a985b7929406e9a21c4d59dc0a594c8d, 49,524,185,280 B) and -00002-of-00002.gguf (sha256 c874ab8b2eac25887ac94889ef1bf966f91945e35f107f020d1f1b84b94ff5c4, 3,858,659,584 B) -- the only Q4-class quant unsloth publishes for this model (no plain Q4_K_M). GGUF metadata: general.architecture=nemochonk, 40 blocks, 3072 hidden, 16 heads, key/value length 256, expert_count 512 / expert_used_count 10 / expert_shared_count 1, context 1048576, tokenizer pre=tekken-num3; base mistralai/NemoChonk-Nano-95B-A7B-Preview, license mistral-5-ecosystem-open-weight-license. The two shards are also linked at the snapshot root (the permit's model-file is a bare name). Engine raytone/llamacpp-amd-gfx1151 (llama.cpp b13793, GGML_HIP gfx1151; nemochonk architecture support requires llama.cpp b13465 or newer, upstream PR #35028) built on this machine.",
+  "components": [
+    {
+      "role": "coder",
+      "served_name": "nemochonk-nano",
+      "model": {
+        "repo": "unsloth/NemoChonk-Nano-95B-A7B-Preview-GGUF",
+        "revision": "230bd63684ec5070de38c6feecec8ce2767de429",
+        "include": [
+          "UD-Q4_K_XL/NemoChonk-Nano-95B-A7B-Preview-UD-Q4_K_XL-00001-of-00002.gguf",
+          "UD-Q4_K_XL/NemoChonk-Nano-95B-A7B-Preview-UD-Q4_K_XL-00002-of-00002.gguf"
+        ]
+      },
+      "engine": "llamacpp",
+      "image": "raytone/llamacpp-amd-gfx1151@local",
+      "args": {
+        "model-file": "NemoChonk-Nano-95B-A7B-Preview-UD-Q4_K_XL-00001-of-00002.gguf",
+        "ctx-size": 32768,
+        "n-gpu-layers": 99,
+        "parallel": 1,
+        "batch-size": 2048,
+        "ubatch-size": 512,
+        "flash-attn": "auto",
+        "jinja": true
+      },
+      "env": {},
+      "memory_gib": 64
+    }
+  ],
+  "agents": {
+    "default_model": "nemochonk-nano"
+  }
+}

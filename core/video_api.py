@@ -10,7 +10,7 @@ import time
 import urllib.parse
 import uuid
 
-from . import activity, live, video
+from . import activity, live, platform as platform_mod, video
 
 
 class RequestError(Exception):
@@ -56,11 +56,12 @@ def _write(directory, job):
 
 
 class Jobs:
-    def __init__(self, directory=None):
+    def __init__(self, directory=None, *, platform=None):
         state = pathlib.Path(os.environ.get("XDG_STATE_HOME", pathlib.Path.home() / ".local/state"))
         self.directory = pathlib.Path(directory) if directory else state / "raytone-models/video-jobs"
         self.lock = threading.Lock()
         self.active = None
+        self.platform = platform if platform is not None else platform_mod.detect()
 
     def create(self, data, instances):
         name, prompt = data.get("model"), data.get("prompt")
@@ -73,7 +74,8 @@ class Jobs:
         seconds = str(data.get("seconds", 5))
         if seconds not in {str(i) for i in range(1, 16)}:
             raise RequestError(400, "seconds must be an integer from 1 to 15")
-        sizes = {f"{w}x{h}": size for size, (w, h) in video.SIZES.items() if size in live.video_sizes()}
+        sizes = {f"{w}x{h}": size for size, (w, h) in video.SIZES.items()
+                 if size in live.video_sizes(platform=self.platform)}
         size = data.get("size", "864x480")
         if not isinstance(size, str) or size not in sizes:
             raise RequestError(400, "supported size: " + ", ".join(sizes))

@@ -1,0 +1,58 @@
+{
+  "unsloth/Qwen4-35B-A3B-GGUF": {
+    "revision": "b068eeccbecff93347583944ec4d42bca763b8ce",
+    "files": {
+      "UD-Q4_K_M/Qwen4-35B-A3B-UD-Q4_K_M-00001-of-00002.gguf": {
+        "sha256": "d37d19099ff3c2eebc58c0bea9e0919fb4a1a4697d61e6081660762489b5f433",
+        "size": 23664328800
+      },
+      "UD-Q4_K_M/Qwen4-35B-A3B-UD-Q4_K_M-00002-of-00002.gguf": {
+        "sha256": "419b93856e79a6f2338160d98d3b6b75042c57786af92c3010405b7b808dc4b4",
+        "size": 11520258240
+      }
+    },
+    "aliases": {
+      "Qwen4-35B-A3B-UD-Q4_K_M-00001-of-00002.gguf": "UD-Q4_K_M/Qwen4-35B-A3B-UD-Q4_K_M-00001-of-00002.gguf",
+      "Qwen4-35B-A3B-UD-Q4_K_M-00002-of-00002.gguf": "UD-Q4_K_M/Qwen4-35B-A3B-UD-Q4_K_M-00002-of-00002.gguf"
+    }
+  },
+  "Comfy-Org/MiniMax-H3": {
+    "revision": "bf92c4091e333e69b8ca1998e0a669f15cb0832b",
+    "files": {
+      "diffusion_models/minimax_h3_fl2va_pruned_int8_convrot.safetensors": {
+        "sha256": "e889202c41dafb67b10d67b97f0d8541508036a6090af23425a5c2615d03c47a",
+        "size": 20970379616
+      },
+      "text_encoders/qwen3vl_32b_minimax_h3_nvfp4_awq.safetensors": {
+        "sha256": "35a88d51044231fe332301d7a62aa81e3f2cba62febeb446e2c1e3e0ef76f2c6",
+        "size": 15687142551
+      },
+      "vae/minimax_h3_video_vae_fp16.safetensors": {
+        "sha256": "7c1f131492e7eddacaac9069a61b81bdd39de5cc96561e677c5eab1cdce5e522",
+        "size": 5207808496
+      },
+      "vae/minimax_h3_audio_vae_fp32.safetensors": {
+        "sha256": "8e505d95dd1561d47abd43d4238fd40d9bb1ae9e147ed0a4cba778d76ae4db48",
+        "size": 605254808
+      },
+      "loras/minimax_pi_h3_2step_fl2va_pruned_rank_64_fp16.safetensors": {
+        "sha256": "30000a8dd368eae404d80f0f2aa559d16059325c2caa3340384b4a9abda7cc38",
+        "size": 582380600,
+        "source": {
+          "repo": "Kijai/MiniMax-H3_comfy",
+          "revision": "01187b7590c2b2d9a4317ad35570604b7f3e8267",
+          "path": "loras/pi-H3/minimax_pi_h3_2step_fl2va_pruned_rank_64_fp16.safetensors"
+        }
+      },
+      "loras/minimax_pi_h3_4step_fl2va_pruned_rank_64_fp16.safetensors": {
+        "sha256": "daa4c49d9a91992184531918666f87719588e5609a6f23625825e2415dac3ad9",
+        "size": 582380616,
+        "source": {
+          "repo": "Kijai/MiniMax-H3_comfy",
+          "revision": "01187b7590c2b2d9a4317ad35570604b7f3e8267",
+          "path": "loras/pi-H3/minimax_pi_h3_4step_fl2va_pruned_rank_64_fp16.safetensors"
+        }
+      }
+    }
+  }
+}

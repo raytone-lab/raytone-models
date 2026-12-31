@@ -40,7 +40,25 @@ def _engine_args(args):
     return out
 
 
-def docker_argv(spec, *, store, cache, user, groups):
+def _gpu_args(spec, platform):
+    """The device line of `docker run`: CPU engines get no device; an AMD gfx1151 host gets the
+    KFD node and the one render node certified for its PCI function; everything else keeps the
+    historical NVIDIA CDI device."""
+    if spec.engine in spec_mod.SCENE_CPU:
+        return ["--cpus=4"]
+    if platform is not None and platform.is_amd:
+        if spec.engine not in AMD_ENGINES:
+            raise ValueError(f"engine {spec.engine} has no AMD gfx1151 profile")
+        return ["--device=/dev/kfd", f"--device={platform.render_node}"]
+    return ["--device=nvidia.com/gpu=all"]
+
+
+# Engines with an AMD gfx1151 (ROCm/HIP) image path. Anything else on an AMD host is refused
+# rather than falling through to the NVIDIA defaults below (CUDA flags, CDI, NGC base images).
+AMD_ENGINES = frozenset(spec_mod.SCENE_CPU | {"llamacpp", "comfyui", "acestep"})
+
+
+def docker_argv(spec, *, store, cache, user, groups, platform=None):
     uid, gid = user
     if uid == 0 or gid == 0:
         raise ValueError("the engine never runs as root")
@@ -51,7 +69,7 @@ def docker_argv(spec, *, store, cache, user, groups):
         "--pull=never",
         "--cap-drop=ALL",
         "--security-opt=no-new-privileges",
-        "--cpus=4" if spec.engine in spec_mod.SCENE_CPU else "--device=nvidia.com/gpu=all",
+        *_gpu_args(spec, platform),
         "--shm-size=16g",
         f"--publish=127.0.0.1:{spec.port}:{CONTAINER_PORT}",
         f"--volume={store}:/hf:ro",
@@ -304,7 +322,10 @@ def docker_argv(spec, *, store, cache, user, groups):
         args = dict(spec.args)
         model = f"/hf/hub/{spec.model}/{args.pop('model-file')}"
         mmproj = args.pop("mmproj-file", None)
-        argv += ["llama-server", "-m", model] + (["--mmproj", f"/hf/hub/{spec.model}/{mmproj}"] if mmproj else [])
+        # the AMD gfx1151 image runs llama-server behind llama-server-guard, which hard-clamps
+        # the generation length of every request to the permit's --n-predict value
+        entry = "llama-server-guard" if spec.image.startswith("raytone/llamacpp-amd-gfx1151@") else "llama-server"
+        argv += [entry, "-m", model] + (["--mmproj", f"/hf/hub/{spec.model}/{mmproj}"] if mmproj else [])
         argv += ["--alias", spec.served_name, "--host", "0.0.0.0", "--port", str(CONTAINER_PORT), "--metrics"]
         argv += _engine_args(args)
         return argv

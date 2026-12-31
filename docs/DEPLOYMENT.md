@@ -19,3 +19,25 @@ python3 tests/ui/check_native_chat.py
 node --test tests/integration/*.cjs mobile/tests/*.test.mjs
 python3 mobile/tests/wifi_switch_test.py
 ```
+
+## AMD gfx1151：GPU 许可与 Docker 布局
+
+AMD 主机上的 GPU 引擎由 root 所有的 `/etc/raytone-models/gpu-handoff.json` 许可证放行（schema 2/3 单一 profile，schema 4 为多 profile 目录；mode `exclusive` / `shared-probe` / `workstation`）。`workstation` 是专用桌面机的模式：允许未按 pid 绑定的桌面 render 持有者，但 `/dev/kfd` 不得有持有者、不得有外部 GPU 工作（Strata、gpuworks agent），实例自身的容器进程按 Docker 给它的 cgroup scope 归属。许可有有效期与每次运行的 `deadline_s`，watch 每秒重读；到期、撤销、覆盖范围变化或超预算都会停引擎。
+
+该归属只支持**默认 Docker 布局**：rootful 守护进程、systemd cgroup 驱动、默认 cgroup parent（容器 scope 为 `/system.slice/docker-<容器 ID>.scope`）。布局由守护进程的 `/info`、容器列表与 inspect 记录（以及 root 所有的 `/etc/docker/daemon.json`）核对：不支持的 cgroup 驱动与 daemon.json 里的 `cgroup-parent` 在启动引擎之前就拒绝（不会先停旧实例）；每容器的 `cgroup-parent` 在容器创建后的首次监督 tick 由 inspect 发现并作为布局错误停掉引擎。rootless Docker 与自定义 `cgroup-parent` 都不支持。
+
+### gfx1151 引擎与许可 profile
+
+AMD 交付的 GPU 引擎记录名带 `-amd-gfx1151` 后缀（`scripts/build-engine llamacpp-amd-gfx1151`、`comfyui-amd-gfx1151`、`acestep-amd-gfx1151`），各自用 `engines/<name>/Dockerfile.amd-gfx1151` 在本机构建并写入 `/etc/raytone-models/engines.json`（含 `platform: amd-gfx1151`、`cpu_arch: x86_64`）；CPU 场景引擎共用 `scene-cpu-amd64`。`acestep-amd-gfx1151` 的镜像上下文是 `engines/acestep/`：适配器 `ace_server.py`（POST /v1/music → WAV）、ROCm 7.2 的 torch 2.13.0 轮子（可选 `wheels/` 目录离线安装）与适配器栈的 cp313 轮子闭包（可选 `pipwheels/` 目录离线安装）；两个目录都只放 README，空时从构建参数 `TORCH_INDEX` / `PYPI_INDEX` 获取。
+
+schema 4 的 `profiles` 里，每个 GPU 引擎的 profile 规则由引擎决定：`llamacpp` 绑定 GGUF `model_file` 与 `max_tokens` 生成上限；`comfyui` 需要 `task{workflow_sha256, max_tasks}` 任务准入；`acestep` 两者都不带（`model_file`、`max_tokens` 为 null，`args` 为空且不能有 `task` 字段），由 `gpu_budget_gib`、`gtt_free_floor_gib`、`mem_free_floor_gib` 与 `deadline_s` 约束。例如 workstation 目录的一个 profile：
+
+```json
+{"profile_id": "amd-ace-step1-5", "engine": "acestep",
+ "image": "raytone/acestep-amd-gfx1151@sha256:<镜像 ID>",
+ "snapshot": "models--AceStep--Ace-Step1.5/snapshots/<revision>",
+ "model_file": null, "args": {}, "memory_gib": 16, "max_tokens": null,
+ "gpu_budget_gib": 16, "gtt_free_floor_gib": 24, "mem_free_floor_gib": 24, "deadline_s": 3600}
+```
+
+同一实例命中两个 profile 会被拒绝（目录歧义）；畸形 profile（例如 acestep 带 `task` 或 `args`）使整份许可不被加载。

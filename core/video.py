@@ -5,6 +5,7 @@ template (video_minimax_h3_t2v): the pruned int8 transformer, the NVFP4 text enc
 and audio VAEs, and by default the 8-step turbo LoRA. generate() queues it, polls the history
 until it finishes, and fetches the video into the user's folder. Output is JSON lines, like chat.
 """
+import hashlib
 import json
 import pathlib
 import time
@@ -47,6 +48,15 @@ def frames(seconds):
     """Frames at 24 fps, snapped up to the model's 17k+5 grid (5 s -> 124)."""
     n = max(5, round(seconds * 24))
     return n + (5 - n % 17) % 17
+
+
+def workflow_sha256(wf):
+    """The digest a GPU permit binds a ComfyUI task to: sha256 of the workflow as canonical JSON
+    (sorted keys, no whitespace, UTF-8).  The engine's admission guard compares the submitted
+    workflow's digest with the one the permit names; any change to the graph (prompt, size,
+    frames, steps, seed, files) changes the digest."""
+    return hashlib.sha256(json.dumps(wf, sort_keys=True, separators=(",", ":"), ensure_ascii=False)
+                          .encode("utf-8")).hexdigest()
 
 
 def workflow(prompt, *, size="480p", seconds=5, seed=0, turbo=None, steps=None, files=FILES):

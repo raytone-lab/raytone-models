@@ -1,0 +1,65 @@
+{
+  "schema": 1,
+  "id": "amd-gfx1151-ace-step1-5",
+  "title": "ACE-Step 1.5 · 文生音乐（DiffSynth ROCm）",
+  "description": "ACE-Step 1.5 turbo 文生音乐在 AMD gfx1151 上：DiffSynth-Studio 2.2.4 管线（AceStepPipeline）加载 acestep-v15-turbo DiT（4.79 GB）+ vae（diffusion_pytorch_model.safetensors，337 MB）+ Qwen3-Embedding-0.6B 文本编码器（1.19 GB）与 acestep-v15-turbo/silence_latent.pt，外加仓库自带的 acestep-5Hz-lm-1.7B（3.71 GB，本适配器不加载）；全部 31 个文件与 kit-v4 的 weights/ace-step1.5 同 sha。引擎 raytone/acestep-amd-gfx1151（kit-v4 raytone/acestep-local 的 FastAPI 适配器 ace_server.py：POST /v1/music -> audio/wav、GET /health、/ready；PyTorch 2.13.0+rocm7.2、HSA_USE_SVM=0、DIFFSYNTH_SKIP_DOWNLOAD=true、HF_HUB_OFFLINE=1）。role=music：不进聊天清单，由 `raytone-models music` 调用。",
+  "platforms": [
+    "amd-gfx1151"
+  ],
+  "requires": {
+    "memory_gib": 16,
+    "disk_gib": 12
+  },
+  "source": "AceStep/Ace-Step1.5 at 43ddeb11a212a4efd19e4f1d6396ca70f45c7628 (31 files, 10,092,103,487 B): acestep-v15-turbo/model.safetensors sha256 3f6e0797fad420a39bd33979eb6e840e30989e34a3794e843d23b60ec6e422d7, vae/diffusion_pytorch_model.safetensors sha256 da17edb604c40deaf09e9b24974e590d1ca83a374070e5d0884cfa4bed9a99b0, Qwen3-Embedding-0.6B/model.safetensors sha256 0437e45c94563b09e13cb7a64478fc406947a93cb34a7e05870fc8dcd48e23fd -- the same files as kit-v4 weights/ace-step1.5/Ace-Step1.5. Engine raytone/acestep-amd-gfx1151 built on this machine (engines/acestep/Dockerfile.amd-gfx1151): the kit-v4 raytone/acestep-local adapter ace_server.py on python:3.13-slim-bookworm with torch 2.13.0+rocm7.2, diffsynth==2.2.4, transformers==4.57.3 (the kit image is an arm64 NGC CUDA image).",
+  "components": [
+    {
+      "role": "music",
+      "served_name": "ace-step1.5",
+      "model": {
+        "repo": "AceStep/Ace-Step1.5",
+        "revision": "43ddeb11a212a4efd19e4f1d6396ca70f45c7628",
+        "include": [
+          ".mdl",
+          ".msc",
+          ".mv",
+          "Qwen3-Embedding-0.6B/added_tokens.json",
+          "Qwen3-Embedding-0.6B/chat_template.jinja",
+          "Qwen3-Embedding-0.6B/config.json",
+          "Qwen3-Embedding-0.6B/merges.txt",
+          "Qwen3-Embedding-0.6B/model.safetensors",
+          "Qwen3-Embedding-0.6B/special_tokens_map.json",
+          "Qwen3-Embedding-0.6B/tokenizer.json",
+          "Qwen3-Embedding-0.6B/tokenizer_config.json",
+          "Qwen3-Embedding-0.6B/vocab.json",
+          "README.md",
+          "acestep-5Hz-lm-1.7B/added_tokens.json",
+          "acestep-5Hz-lm-1.7B/chat_template.jinja",
+          "acestep-5Hz-lm-1.7B/config.json",
+          "acestep-5Hz-lm-1.7B/merges.txt",
+          "acestep-5Hz-lm-1.7B/model.safetensors",
+          "acestep-5Hz-lm-1.7B/special_tokens_map.json",
+          "acestep-5Hz-lm-1.7B/tokenizer.json",
+          "acestep-5Hz-lm-1.7B/tokenizer_config.json",
+          "acestep-5Hz-lm-1.7B/vocab.json",
+          "acestep-v15-turbo/config.json",
+          "acestep-v15-turbo/configuration_acestep_v15.py",
+          "acestep-v15-turbo/model.safetensors",
+          "acestep-v15-turbo/modeling_acestep_v15_turbo.py",
+          "acestep-v15-turbo/silence_latent.pt",
+          "config.json",
+          "configuration.json",
+          "vae/config.json",
+          "vae/diffusion_pytorch_model.safetensors"
+        ]
+      },
+      "engine": "acestep",
+      "image": "raytone/acestep-amd-gfx1151@local",
+      "args": {},
+      "env": {},
+      "memory_gib": 16
+    }
+  ],
+  "agents": {
+    "default_model": "ace-step1.5"
+  }
+}

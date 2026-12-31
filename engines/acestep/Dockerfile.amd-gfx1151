@@ -1,0 +1,91 @@
+# ACE-Step 1.5 (turbo) music engine for Raytone Models on AMD gfx1151 (x86_64, ROCm/HIP): the
+# raytone/acestep-local FastAPI adapter (ace_server.py: POST /v1/music -> WAV, GET /health,
+# GET /ready) with DiffSynth-Studio 2.2.4 on Python 3.13 and the PyTorch 2.13.0 ROCm 7.2 wheels.
+# The kit-v4 raytone/acestep-local image is an arm64 NGC CUDA image with the same adapter; this
+# is the gfx1151 build. Built locally with scripts/build-engine acestep-amd-gfx1151; the engine
+# runs it by image ID.
+# ENGINE_BASE may be overridden with --build-arg on a host whose registry mirror serves the
+# same image under another name; the default is the official docker.io manifest digest.
+ARG ENGINE_BASE=python:3.13-slim-bookworm@sha256:e7eb637a371cde6969075753238611dfda78dc9eeea4b5790708ebf4f1addee7
+FROM ${ENGINE_BASE}
+
+# APT_MIRROR may point at a Debian mirror when the default host is slow; the default is the
+# base image's own source. PYPI_INDEX names a PyPI mirror; TORCH_INDEX the ROCm wheel index.
+ARG APT_MIRROR=http://deb.debian.org/debian
+ARG PYPI_INDEX=https://pypi.org/simple
+ARG TORCH_INDEX=https://download.pytorch.org/whl/rocm7.2
+ARG TORCH_VERSION=2.13.0+rocm7.2
+ARG TORCHVISION_VERSION=0.28.0+rocm7.2
+ARG TORCHAUDIO_VERSION=2.11.0+rocm7.2
+# DiffSynth-Studio and transformers are the versions of the kit-v4 Spark image's pip freeze
+# (/opt/ace-requirements-frozen.txt: diffsynth 2.2.4, transformers 4.57.3); the adapter's own
+# requirements-ace.txt pins transformers==4.57.3.
+ARG DIFFSYNTH_VERSION=2.2.4
+ARG TRANSFORMERS_VERSION=4.57.3
+
+# HSA_USE_SVM=0: the gfx1151 unified-memory fix (same as the ComfyUI gfx1151 image).
+# DIFFSYNTH_SKIP_DOWNLOAD=true: the adapter loads every weight through ModelConfig(path=...)
+# from ACE_MODEL_ROOT (the store snapshot); nothing is fetched at run time.
+ENV PYTHONUNBUFFERED=1 PYTHONDONTWRITEBYTECODE=1 \
+    HF_HUB_OFFLINE=1 HF_HUB_DISABLE_TELEMETRY=1 TOKENIZERS_PARALLELISM=false \
+    DIFFSYNTH_SKIP_DOWNLOAD=true HSA_USE_SVM=0 PIP_DISABLE_PIP_VERSION_CHECK=1
+
+# libsndfile1: soundfile writes the WAV response; ffmpeg: as in the kit image; libgomp1 and
+# libatomic1: the ROCm torch libraries' OpenMP runtime and 16-byte atomics (import torch fails
+# without libatomic1 on slim).
+RUN set -eu; \
+    if [ "$APT_MIRROR" != "http://deb.debian.org/debian" ]; then \
+      sed -i "s|http://deb.debian.org/debian|$APT_MIRROR|g" /etc/apt/sources.list.d/debian.sources; \
+      grep -qF "$APT_MIRROR" /etc/apt/sources.list.d/debian.sources && ! grep -qF deb.debian.org /etc/apt/sources.list.d/debian.sources \
+        || { echo "APT_MIRROR did not replace the base image's Debian sources" >&2; exit 1; }; \
+    fi; \
+    apt-get update && apt-get install -y --no-install-recommends ffmpeg libsndfile1 libgomp1 libatomic1 \
+ && rm -rf /var/lib/apt/lists/*
+
+RUN /usr/local/bin/python3 -m pip install --no-cache-dir --index-url "$PYPI_INDEX" \
+      "pip==26.3.1" "setuptools==84.2.1" "wheel==0.48.0"
+# A prepared wheels/ directory in the build context (the cp313 ROCm wheels: torch, torchvision,
+# torchaudio, triton_rocm) enables the offline install; without wheels they come from TORCH_INDEX.
+# Only wheels/ is bound, so editing the adapter or this Dockerfile does not invalidate this layer.
+RUN --mount=type=bind,source=wheels,target=/build/wheels \
+    set -eu; \
+    if ls /build/wheels/torch-*.whl >/dev/null 2>&1; then \
+      /usr/local/bin/python3 -m pip install --no-cache-dir --find-links /build/wheels --index-url "$PYPI_INDEX" \
+          "torch==${TORCH_VERSION}" "torchvision==${TORCHVISION_VERSION}" "torchaudio==${TORCHAUDIO_VERSION}"; \
+    else \
+      /usr/local/bin/python3 -m pip install --no-cache-dir --index-url "$TORCH_INDEX" --extra-index-url "$PYPI_INDEX" \
+          "torch==${TORCH_VERSION}" "torchvision==${TORCHVISION_VERSION}" "torchaudio==${TORCHAUDIO_VERSION}"; \
+    fi
+# fastapi/uvicorn/soundfile/transformers: the kit image's requirements-ace.txt; diffsynth pulls
+# its own dependencies (einops, ftfy, pandas, imageio[ffmpeg], safetensors, modelscope,
+# accelerate, peft, entropack). A prepared pipwheels/ directory in the build context (the
+# cp313 manylinux x86_64 wheel closure of those requirements, downloaded on another host)
+# enables the offline install; without pipwheels they come from PYPI_INDEX. Only pipwheels/
+# is bound, so editing the adapter or this Dockerfile does not invalidate this layer.
+RUN --mount=type=bind,source=pipwheels,target=/build/pipwheels \
+    set -eu; \
+    if ls /build/pipwheels/*.whl >/dev/null 2>&1; then \
+      /usr/local/bin/python3 -m pip install --no-cache-dir --no-index --find-links /build/pipwheels \
+          "fastapi>=0.110" "uvicorn>=0.29" "soundfile>=0.12" "transformers==${TRANSFORMERS_VERSION}" \
+          "diffsynth==${DIFFSYNTH_VERSION}"; \
+    else \
+      /usr/local/bin/python3 -m pip install --no-cache-dir --index-url "$PYPI_INDEX" \
+          "fastapi>=0.110" "uvicorn>=0.29" "soundfile>=0.12" "transformers==${TRANSFORMERS_VERSION}" \
+          "diffsynth==${DIFFSYNTH_VERSION}"; \
+    fi \
+ && /usr/local/bin/python3 -m pip check
+
+# the HIP runtime must be the one in the wheels and the ACE-Step pipeline must import offline
+RUN --network=none /usr/local/bin/python3 -c "import torch, torchvision, torchaudio; \
+    print(torch.__version__, torch.version.hip, torchvision.__version__, torchaudio.__version__); \
+    assert torch.version.hip and 'rocm' in torch.__version__; \
+    import diffsynth, transformers, fastapi, uvicorn, soundfile, safetensors; \
+    from diffsynth.pipelines.ace_step import AceStepPipeline; \
+    from diffsynth.core import ModelConfig; print('imports ok', transformers.__version__)"
+
+COPY ace_server.py /app/ace_server.py
+ENV ACE_PORT=8000 ACE_DEVICE=cuda:0 ACE_MODEL_ROOT=/models
+EXPOSE 8000
+WORKDIR /app
+LABEL org.raytone.models.engine=acestep org.raytone.models.platform=amd-gfx1151
+ENTRYPOINT []

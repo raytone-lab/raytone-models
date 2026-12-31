@@ -88,6 +88,31 @@ class SystemFilesTests(unittest.TestCase):
             self.assertIn(needle, pkg)
         self.assertTrue((ROOT / "engines/comfyui/Dockerfile").exists())
 
+    def test_new_core_modules_are_installed_by_the_package(self):
+        # the platform gates ship with the rest of core/: the package installs core/*.py wholesale.
+        # The PKGBUILD's own install commands run here against a throwaway pkgdir, and the
+        # installed tree is imported with only the package on sys.path.
+        import sys
+        pkg = (ROOT / "packaging/PKGBUILD").read_text()
+        self.assertIn('"$src"/core/*.py "$lib/core/"', pkg)
+        self.assertTrue((ROOT / "core/platform.py").is_file())
+        with tempfile.TemporaryDirectory() as d:
+            pkgdir = pathlib.Path(d)
+            lib = pkgdir / "usr/lib/raytone-models"
+            subprocess.run(
+                ["bash", "-eo", "pipefail", "-c",
+                 'src="$1"; pkgdir="$2"; lib="$pkgdir/usr/lib/raytone-models"; '
+                 'install -d "$lib/core"; install -m 0644 "$src"/core/*.py "$lib/core/"',
+                 "_", str(ROOT), str(pkgdir)], check=True)
+            installed = {p.name for p in (lib / "core").glob("*.py")}
+            self.assertEqual(installed, {p.name for p in (ROOT / "core").glob("*.py")})
+            self.assertIn("platform.py", installed)
+            r = subprocess.run([sys.executable, "-I", "-c",
+                                "import sys; sys.path.insert(0, sys.argv[1]); "
+                                "import core.platform, core.delivery, core.helper, core.recipes, core.cli; print('ok')",
+                                str(lib)], capture_output=True, text=True)
+            self.assertEqual((r.returncode, r.stdout.strip()), (0, "ok"), r.stderr)
+
     def test_polkit_allows_the_helper_only(self):
         policy = (ROOT / "polkit/org.raytone.models.policy").read_text()
         self.assertIn(f'<annotate key="org.freedesktop.policykit.exec.path">{HELPER}</annotate>', policy)

@@ -11,7 +11,12 @@ from contextlib import redirect_stderr, redirect_stdout
 
 from core import cli
 from core import ollama as ollama_mod
+from core import platform as platform_mod
 from tests.test_store import SHA, put
+
+# The legacy CLI tests describe the Spark/Thor delivery; pin the platform so they do not
+# depend on the host they run on (77.165 itself is an AMD gfx1151 host).
+NVIDIA = platform_mod.Platform(platform_mod.PROFILE_NVIDIA, "aarch64", vendor="nvidia")
 
 DIGEST = "sha256:" + "c" * 64
 
@@ -29,6 +34,8 @@ class CliTests(unittest.TestCase):
         self.current = t / "current"
         self.env = cli.Env(hf_home=self.hf, registry=self.reg, state=t / "state", home=t / "home", current=self.current,
                            recipe_dirs=[t / "recipes"],  # never load the host's provisioned catalog
+                           platform=NVIDIA, inspect_image=lambda ref: platform_mod.ImageInfo(
+                               "sha256:" + "a" * 64, "linux", "arm64"),
                            engines={"vllm": {"image": f"vllm/vllm-openai@{DIGEST}"}},
                            helper=lambda args, stdin=None: self.helper_calls.append((args, stdin)) or {"ok": True},
                            probe=lambda url: url.endswith(":18000/v1/models"),

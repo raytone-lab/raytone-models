@@ -97,7 +97,9 @@ SCENE_CPU = frozenset({"sensevoice", "kokoro", "ppocr", "bge-reranker"})
 # environment variables it may receive.
 ENGINES = {
     # The CPU image takes a fixed adapter name and a read-only snapshot, no user flags.
-    **{name: {"images": ("raytone/scene-cpu",), "local": True, "args": {}, "env": {}}
+    # raytone/scene-cpu-amd64 is the x86_64 build delivered to AMD hosts; the two architectures
+    # are told apart by the helper's docker inspect, never by the repository name alone.
+    **{name: {"images": ("raytone/scene-cpu", "raytone/scene-cpu-amd64"), "local": True, "args": {}, "env": {}}
        for name in SCENE_CPU},
     "vllm": {
         # raytone/vllm-NAME: a vLLM image built on this machine (with a model's own patches, say)
@@ -199,7 +201,8 @@ ENGINES = {
     },
     # GGUF models; llama.cpp built on this machine with CUDA 13.0 for sm_110 (engines/llamacpp)
     "llamacpp": {
-        "images": ("raytone/llamacpp",),
+        # raytone/llamacpp-amd-gfx1151 is the x86_64 ROCm/HIP build for the gfx1151 delivery
+        "images": ("raytone/llamacpp", "raytone/llamacpp-amd-gfx1151"),
         "local": True,
         "requires": ("model-file",),
         "args": {
@@ -216,13 +219,22 @@ ENGINES = {
             "reasoning-format": _choice("none", "deepseek", "auto"),
             "jinja": _flag,
             "no-mmap": _flag,
+            # embedding models (EmbeddingGemma-2 GGUF): --embedding turns the server into the
+            # embeddings endpoint; pooling and normalisation stay the model's own unless given
+            # (the GGUF's pooling_type, llama-server's L2 default --embd-normalize 2)
+            "embedding": _flag,
+            "pooling": _choice("none", "mean", "cls", "last", "rank"),
+            # llama-server's --embd-normalize: -1 none, 0 max-abs, 1 taxicab, 2 L2 (default);
+            # other p-norms the server accepts are not opened here (policy: the four named modes)
+            "embd-normalize": _int(-1, 2),
         },
         "env": {},
     },
     # video and image generation; the image is built on this machine (engines/comfyui), so it is
-    # pinned by its image ID rather than a registry digest
+    # pinned by its image ID rather than a registry digest. raytone/comfyui-amd-gfx1151 is the
+    # x86_64 ROCm build for the gfx1151 delivery (engines/comfyui/Dockerfile.amd-gfx1151).
     "comfyui": {
-        "images": ("raytone/comfyui",),
+        "images": ("raytone/comfyui", "raytone/comfyui-amd-gfx1151"),
         "local": True,
         "args": {
             "gpu-only": _flag,
@@ -259,9 +271,10 @@ ENGINES = {
         },
     },
     # Music generation (Ace-Step 1.5 turbo); image built on this machine.
-    # the adapter derives ACE_MODEL_ROOT from spec.model.
+    # the adapter derives ACE_MODEL_ROOT from spec.model. raytone/acestep-amd-gfx1151 is the
+    # x86_64 ROCm build for the gfx1151 delivery (engines/acestep/Dockerfile.amd-gfx1151).
     "acestep": {
-        "images": ("raytone/acestep",),
+        "images": ("raytone/acestep", "raytone/acestep-amd-gfx1151"),
         "local": True,
         "args": {},
         "env": {
